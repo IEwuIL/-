@@ -3,16 +3,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ChevronDown, ChevronUp, Download } from 'lucide-react';
-import { GRID_SIZE, TileCode } from '../data/magicTowerMap';
+import { MagicTowerProjectSource, sanitizeIdentifier } from '../schema/magicTowerSchema';
 import { createDungeonTextures, DungeonTextureSet } from '../three/proceduralTextures';
 import {
-  buildMagicTowerScene,
+  buildMagicTowerFromProject,
   BuiltTowerScene,
-  exportSceneToGLB,
+  exportProjectRootToGLB,
   LayerVisibility,
 } from '../three/magicTowerBuilder';
 
-export type CameraPresetId = 'topdown' | 'isometric' | 'corridor' | 'boss';
+export type CameraPresetId = 'topdown' | 'isometric' | 'corridor' | 'center';
 
 interface CameraPreset {
   id: CameraPresetId;
@@ -21,32 +21,32 @@ interface CameraPreset {
   target: [number, number, number];
 }
 
-function getCameraPresets(tileSize: number): CameraPreset[] {
-  const s = tileSize;
+function getCameraPresets(rows: number, cols: number, tileSize: number): CameraPreset[] {
+  const span = Math.max(rows, cols) * tileSize;
   return [
     {
       id: 'topdown',
       label: '经典魔塔俯视',
-      position: [0, 38 * s, 6 * s],
+      position: [0, span * 1.32, span * 0.16],
       target: [0, 0, 0],
     },
     {
       id: 'isometric',
       label: '斜 45° 等距',
-      position: [22 * s, 26 * s, 24 * s],
+      position: [span * 0.72, span * 0.86, span * 0.78],
       target: [0, 0, 0],
     },
     {
       id: 'corridor',
       label: '走廊平视',
-      position: [0, 4.2 * s, 18.5 * s],
-      target: [0, 0.5 * s, 4 * s],
+      position: [0, tileSize * 3.8, span * 0.56],
+      target: [0, tileSize * 0.4, 0],
     },
     {
-      id: 'boss',
-      label: 'Boss 殿堂',
-      position: [4.5 * s, 7.5 * s, 2.5 * s],
-      target: [0, 0.4 * s, -4.5 * s],
+      id: 'center',
+      label: '中心圣殿',
+      position: [tileSize * 4.5, tileSize * 6.5, tileSize * 5.2],
+      target: [0, tileSize * 0.4, 0],
     },
   ];
 }
@@ -59,16 +59,14 @@ interface HoverInfo {
 }
 
 interface MagicTowerViewportProps {
-  grid: TileCode[][];
-  tileSize: number;
+  project: MagicTowerProjectSource;
   onTileSizeChange: (size: number) => void;
   onExportSuccess: (message: string) => void;
   sceneRootRef: React.MutableRefObject<THREE.Group | null>;
 }
 
 export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
-  grid,
-  tileSize,
+  project,
   onTileSizeChange,
   onExportSuccess,
   sceneRootRef,
@@ -88,14 +86,15 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     items: true,
   });
 
-  // Refs shared with the imperative WebGL lifecycle
+  const { rows, cols, tile_size_m: tileSize } = project.grid;
+
   const cameraGoalRef = useRef<{
     active: boolean;
     pos: THREE.Vector3;
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(22, 26, 24),
+    pos: new THREE.Vector3(44, 52, 48),
     target: new THREE.Vector3(0, 0, 0),
   });
 
@@ -106,7 +105,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   const layersRef = useRef<LayerVisibility>(layers);
   layersRef.current = layers;
 
-  // Initialize Three.js WebGLRenderer once
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -140,60 +138,57 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#0b0e14');
-    scene.fog = new THREE.FogExp2('#0b0e14', 0.0085);
+    scene.fog = new THREE.FogExp2('#0b0e14', 0.0055);
     threeSceneRef.current = scene;
 
-    // Studio environment map for PBR reflections on doors, keys, weapons & gems
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
     pmremGenerator.dispose();
 
-    // 3-point lighting rig
     const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.72);
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff1db, 1.55);
-    keyLight.position.set(18, 34, 20);
+    keyLight.position.set(28, 52, 32);
     keyLight.castShadow = !isSoftwareGl;
     if (keyLight.castShadow) {
       keyLight.shadow.mapSize.set(2048, 2048);
-      const d = 36;
+      const d = 60;
       keyLight.shadow.camera.left = -d;
       keyLight.shadow.camera.right = d;
       keyLight.shadow.camera.top = d;
       keyLight.shadow.camera.bottom = -d;
       keyLight.shadow.camera.near = 2;
-      keyLight.shadow.camera.far = 90;
+      keyLight.shadow.camera.far = 140;
       keyLight.shadow.bias = -0.0005;
       keyLight.shadow.normalBias = 0.02;
     }
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x60a5fa, 0.55);
-    rimLight.position.set(-22, 16, -24);
+    rimLight.position.set(-32, 24, -36);
     scene.add(rimLight);
 
     const camera = new THREE.PerspectiveCamera(
       42,
       (container.clientWidth || 1280) / (container.clientHeight || 720),
       0.2,
-      240
+      360
     );
-    camera.position.set(22, 26, 24);
+    camera.position.set(44, 52, 48);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
-    controls.minDistance = 5;
-    controls.maxDistance = 120;
+    controls.minDistance = 4;
+    controls.maxDistance = 200;
     controls.target.set(0, 0, 0);
 
     const textures = createDungeonTextures(renderer.capabilities.getMaxAnisotropy());
     texturesRef.current = textures;
 
-    // On-demand render scheduler with software-WebGL afterDraw pacing
     let frameId = 0;
     let renderBusy = false;
     let renderDirty = false;
@@ -249,8 +244,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
           controls.target.z = THREE.MathUtils.damp(controls.target.z, goal.target.z, lambda, delta);
 
           if (
-            camera.position.distanceTo(goal.pos) < 0.05 &&
-            controls.target.distanceTo(goal.target) < 0.05
+            camera.position.distanceTo(goal.pos) < 0.06 &&
+            controls.target.distanceTo(goal.target) < 0.06
           ) {
             camera.position.copy(goal.pos);
             controls.target.copy(goal.target);
@@ -287,7 +282,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       requestRender();
     });
 
-    // Throttled hover raycast on interactables (doors, stairs, monsters, items)
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let lastRaycastMs = 0;
@@ -308,10 +302,10 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       const hits = raycaster.intersectObjects(built.interactables, true);
       if (hits.length > 0) {
         let obj: THREE.Object3D | null = hits[0].object;
-        while (obj && !obj.userData?.tileCode && obj.parent) {
+        while (obj && obj.userData?.row === undefined && obj.parent) {
           obj = obj.parent;
         }
-        if (obj && obj.userData?.tileCode) {
+        if (obj && obj.userData?.row !== undefined) {
           setHoverInfo({
             label: obj.userData.label,
             row: obj.userData.row,
@@ -378,7 +372,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     };
   }, []);
 
-  // Rebuild 3D map whenever grid or tileSize changes
+  // Rebuild 3D map whenever project changes
   useEffect(() => {
     const scene = threeSceneRef.current;
     const textures = texturesRef.current;
@@ -389,7 +383,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       builtSceneRef.current.dispose();
     }
 
-    const built = buildMagicTowerScene(grid, tileSize, textures);
+    const built = buildMagicTowerFromProject(project, textures);
     built.groups.walls.visible = layersRef.current.walls;
     built.groups.floor.visible = layersRef.current.floors;
     built.groups.doors.visible = layersRef.current.doors;
@@ -401,17 +395,15 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     builtSceneRef.current = built;
     sceneRootRef.current = built.root;
 
-    // Update camera preset position proportionally when tileSize changes
-    const presets = getCameraPresets(tileSize);
+    const presets = getCameraPresets(rows, cols, tileSize);
     const chosen = presets.find((p) => p.id === activePreset) ?? presets[1];
     cameraGoalRef.current.pos.set(...chosen.position);
     cameraGoalRef.current.target.set(...chosen.target);
     cameraGoalRef.current.active = true;
 
     requestRenderRef.current();
-  }, [grid, tileSize, sceneRootRef]);
+  }, [project, rows, cols, tileSize, sceneRootRef]);
 
-  // Apply layer toggles without rebuilding geometry
   useEffect(() => {
     const built = builtSceneRef.current;
     if (!built) return;
@@ -424,7 +416,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     requestRenderRef.current();
   }, [layers]);
 
-  // Keyboard shortcut H to toggle dock
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'h' || e.key === 'H') {
@@ -437,7 +428,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
 
   const selectPreset = (presetId: CameraPresetId) => {
     setActivePreset(presetId);
-    const presets = getCameraPresets(tileSize);
+    const presets = getCameraPresets(rows, cols, tileSize);
     const chosen = presets.find((p) => p.id === presetId);
     if (!chosen) return;
     cameraGoalRef.current.pos.set(...chosen.position);
@@ -454,39 +445,42 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     if (!builtSceneRef.current || exporting) return;
     setExporting(true);
     try {
-      await exportSceneToGLB(builtSceneRef.current.root, `magic_tower_${GRID_SIZE}x${GRID_SIZE}_godot4.glb`);
-      onExportSuccess('已导出带纹理的 GLB 模型文件（可直接拖入 Godot 4 使用）');
+      const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
+      await exportProjectRootToGLB(
+        builtSceneRef.current.root,
+        `${slug}_${rows}x${cols}_v${project.map_version}.glb`
+      );
+      onExportSuccess(`已导出带纹理的 ${slug}_${rows}x${cols}_v${project.map_version}.glb`);
     } finally {
       setExporting(false);
     }
   };
 
-  const presets = getCameraPresets(tileSize);
+  const presets = getCameraPresets(rows, cols, tileSize);
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#0b0e14]">
-      {/* Dedicated WebGL Mount */}
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Context Lost Graceful Fallback */}
       {contextLost && (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0b0e14] text-slate-200 z-20 p-6 text-center">
           <p className="text-base font-semibold">WebGL 渲染上下文已暂停</p>
-          <p className="mt-2 text-sm text-slate-400">正在等待图形设备恢复，你仍可切换至俯视参考图或导出模型。</p>
+          <p className="mt-2 text-sm text-slate-400">正在等待图形设备恢复，你仍可返回画板编辑或导出模型。</p>
         </div>
       )}
 
-      {/* Subtle Top-Left Coordinate & Entity Readout */}
       <div className="pointer-events-none absolute top-4 left-4 z-10 flex flex-col gap-1">
-        <div className="bg-[#0e131d]/90 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300">
-          <span className="font-mono-tabular text-slate-100">30 × 30</span>
+        <div className="bg-[#0e131d]/92 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300">
+          <span className="font-mono-tabular text-slate-100">
+            {rows} × {cols}
+          </span>
           <span className="mx-2 text-slate-500">·</span>
           <span>每格 {tileSize.toFixed(1)}m</span>
           <span className="mx-2 text-slate-500">·</span>
           <span>左键旋转 / 右键平移 / 滚轮缩放</span>
         </div>
         {hoverInfo && (
-          <div className="bg-[#0e131d]/95 border border-amber-500/30 rounded-lg px-3 py-1.5 text-xs text-slate-200">
+          <div className="bg-[#0e131d]/96 border border-amber-500/35 rounded-lg px-3 py-1.5 text-xs text-slate-200">
             <span className="font-mono-tabular text-amber-300">
               [{String(hoverInfo.row).padStart(2, '0')}, {String(hoverInfo.col).padStart(2, '0')}]
             </span>
@@ -498,9 +492,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         )}
       </div>
 
-      {/* Collapsible Unified Bottom Control Dock (Zero backdrop-blur over WebGL) */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 z-10 transition-transform duration-200 ease-out w-[min(960px,95vw)] ${
+        className={`absolute left-1/2 -translate-x-1/2 z-10 transition-transform duration-200 ease-out w-[min(980px,95vw)] ${
           dockCollapsed ? 'bottom-3 translate-y-[calc(100%-36px)]' : 'bottom-4 translate-y-0'
         }`}
       >
@@ -516,7 +509,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         </div>
 
         <div className="bg-[#111622]/96 border border-white/12 rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3">
-          {/* Camera Presets */}
           <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
             {presets.map((preset) => (
               <button
@@ -534,7 +526,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
             ))}
           </div>
 
-          {/* Layer Toggles */}
           <div className="flex items-center gap-1.5">
             {(
               [
@@ -561,10 +552,9 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
             ))}
           </div>
 
-          {/* Tile Scale + Quick Export */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
-              {[1, 2].map((sz) => (
+              {[1, 1.5, 2].map((sz) => (
                 <button
                   key={sz}
                   type="button"
@@ -575,7 +565,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {sz}.0m
+                  {sz.toFixed(1)}m
                 </button>
               ))}
             </div>

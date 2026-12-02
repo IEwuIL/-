@@ -1,7 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
-import { GRID_SIZE, TileCode, TILE_META } from '../data/magicTowerMap';
+import {
+  buildGlbNodeName,
+  cellKey,
+  cellToWorld,
+  CustomBrush,
+  MagicTowerProjectSource,
+  ModelId,
+} from '../schema/magicTowerSchema';
+import { buildBrushLookup, computeDoorRotationY } from '../schema/defaultProject';
 import { DungeonTextureSet } from './proceduralTextures';
 
 export interface LayerVisibility {
@@ -27,22 +35,6 @@ export interface BuiltTowerScene {
   dispose: () => void;
 }
 
-function scalePlaneUvs(geo: THREE.BufferGeometry, uScale: number, vScale: number) {
-  const uv = geo.attributes.uv;
-  if (!uv) return;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, uv.getX(i) * uScale, uv.getY(i) * vScale);
-  }
-  uv.needsUpdate = true;
-}
-
-function gridToWorld(row: number, col: number, tileSize: number): [number, number] {
-  const half = (GRID_SIZE * tileSize) / 2;
-  const x = col * tileSize + tileSize / 2 - half;
-  const z = row * tileSize + tileSize / 2 - half;
-  return [x, z];
-}
-
 function createPlaceholderPlinth(
   tileSize: number,
   ringColor: number,
@@ -50,9 +42,10 @@ function createPlaceholderPlinth(
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Mesh[] {
-  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.34, tileSize * 0.38, tileSize * 0.06, 16));
+  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.34, tileSize * 0.38, tileSize * 0.06, 14));
   baseGeo.translate(0, tileSize * 0.03, 0);
   const baseMesh = new THREE.Mesh(baseGeo, matDark);
+  baseMesh.name = 'Plinth_Base';
   baseMesh.castShadow = true;
   baseMesh.receiveShadow = true;
 
@@ -63,20 +56,31 @@ function createPlaceholderPlinth(
       metalness: 0.65,
     })
   );
-  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.025, 16));
+  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.025, 14));
   rimGeo.translate(0, tileSize * 0.0725, 0);
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+  rimMesh.name = 'Plinth_AccentRing';
   rimMesh.castShadow = true;
   rimMesh.receiveShadow = true;
 
   return [baseMesh, rimMesh];
 }
 
+function modelToDoorKind(modelId: ModelId): 'Y' | 'B' | 'R' | 'G' {
+  if (modelId === 'door_blue') return 'B';
+  if (modelId === 'door_red') return 'R';
+  if (modelId === 'door_iron') return 'G';
+  return 'Y';
+}
+
 function buildDoorGroup(
-  code: 'Y' | 'B' | 'R' | 'G',
+  brush: CustomBrush,
+  customName: string,
   row: number,
   col: number,
-  grid: TileCode[][],
+  rows: number,
+  cols: number,
+  rotationY: number,
   tileSize: number,
   wallHeight: number,
   textures: DungeonTextureSet,
@@ -85,71 +89,69 @@ function buildDoorGroup(
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Group {
   const group = new THREE.Group();
-  const prefix = TILE_META[code].godotNodePrefix;
-  group.name = `${prefix}_r${String(row).padStart(2, '0')}_c${String(col).padStart(2, '0')}`;
+  group.name = buildGlbNodeName('door', brush.id, row, col);
 
-  // Determine orientation: if walls are north & south, rotate 90deg so door spans Z
-  const nWall = row > 0 && grid[row - 1][col] === '#';
-  const sWall = row < GRID_SIZE - 1 && grid[row + 1][col] === '#';
-  const wWall = col > 0 && grid[row][col - 1] === '#';
-  const eWall = col < GRID_SIZE - 1 && grid[row][col + 1] === '#';
-  const verticalCorridor = nWall && sWall && !(wWall && eWall);
-
+  const kind = modelToDoorKind(brush.model_id);
   const doorH = wallHeight * 0.88;
   const pillarW = tileSize * 0.14;
   const pillarGeo = trackGeo(new THREE.BoxGeometry(pillarW, wallHeight * 0.94, tileSize * 0.28));
 
   const leftPillar = new THREE.Mesh(pillarGeo, matStoneTrim);
+  leftPillar.name = 'Door_Pillar_L';
   leftPillar.position.set(-tileSize * 0.43, wallHeight * 0.47, 0);
   leftPillar.castShadow = true;
   leftPillar.receiveShadow = true;
 
   const rightPillar = new THREE.Mesh(pillarGeo, matStoneTrim);
+  rightPillar.name = 'Door_Pillar_R';
   rightPillar.position.set(tileSize * 0.43, wallHeight * 0.47, 0);
   rightPillar.castShadow = true;
   rightPillar.receiveShadow = true;
 
   const lintelGeo = trackGeo(new THREE.BoxGeometry(tileSize, tileSize * 0.16, tileSize * 0.3));
   const lintel = new THREE.Mesh(lintelGeo, matStoneTrim);
+  lintel.name = 'Door_Lintel';
   lintel.position.set(0, wallHeight * 0.94, 0);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
 
   const leafMat = trackMat(
     new THREE.MeshStandardMaterial({
-      map: textures.doorMaps[code],
-      roughness: code === 'G' ? 0.35 : 0.42,
-      metalness: code === 'G' ? 0.82 : 0.45,
+      map: textures.doorMaps[kind],
+      roughness: kind === 'G' ? 0.35 : 0.42,
+      metalness: kind === 'G' ? 0.82 : 0.45,
     })
   );
   const leafGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, doorH, tileSize * 0.14));
   const leaf = new THREE.Mesh(leafGeo, leafMat);
+  leaf.name = 'Door_Leaf';
   leaf.position.set(0, doorH / 2, 0);
   leaf.castShadow = true;
   leaf.receiveShadow = true;
 
-  // Threshold sill flush on ground
   const sillGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.96, 0.04, tileSize * 0.32));
   const sill = new THREE.Mesh(sillGeo, matStoneTrim);
+  sill.name = 'Door_Sill';
   sill.position.set(0, 0.02, 0);
   sill.receiveShadow = true;
 
   group.add(leftPillar, rightPillar, lintel, leaf, sill);
+  group.rotation.y = rotationY;
 
-  if (verticalCorridor) {
-    group.rotation.y = Math.PI / 2;
-  }
-
-  const [wx, wz] = gridToWorld(row, col, tileSize);
+  const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
   group.position.set(wx, 0, wz);
-  group.userData = { tileCode: code, row, col, label: TILE_META[code].nameZh };
+  group.userData = { objectType: 'door', brushId: brush.id, row, col, label: customName };
   return group;
 }
 
 function buildStairGroup(
-  code: 'v' | '^',
+  brush: CustomBrush,
+  customName: string,
+  isUp: boolean,
   row: number,
   col: number,
+  rows: number,
+  cols: number,
   tileSize: number,
   textures: DungeonTextureSet,
   matStoneTrim: THREE.Material,
@@ -157,8 +159,7 @@ function buildStairGroup(
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Group {
   const group = new THREE.Group();
-  const isUp = code === '^';
-  group.name = `${TILE_META[code].godotNodePrefix}_r${String(row).padStart(2, '0')}_c${String(col).padStart(2, '0')}`;
+  group.name = buildGlbNodeName('stairs', brush.id, row, col);
 
   const stepMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -168,7 +169,6 @@ function buildStairGroup(
     })
   );
 
-  // 5 stepped treads
   const steps = 5;
   const width = tileSize * 0.76;
   const depth = (tileSize * 0.84) / steps;
@@ -176,6 +176,7 @@ function buildStairGroup(
     const h = isUp ? ((i + 1) / steps) * (tileSize * 0.68) : ((steps - i) / steps) * (tileSize * 0.45);
     const geo = trackGeo(new THREE.BoxGeometry(width, h, depth));
     const mesh = new THREE.Mesh(geo, stepMat);
+    mesh.name = `Stair_Step_${i + 1}`;
     const zOffset = -tileSize * 0.42 + depth * (i + 0.5);
     mesh.position.set(0, h / 2, zOffset);
     mesh.castShadow = true;
@@ -183,95 +184,89 @@ function buildStairGroup(
     group.add(mesh);
   }
 
-  // Side stone curbs
   const curbGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.1, tileSize * 0.55, tileSize * 0.88));
   const leftCurb = new THREE.Mesh(curbGeo, matStoneTrim);
+  leftCurb.name = 'Stair_Curb_L';
   leftCurb.position.set(-tileSize * 0.42, tileSize * 0.275, 0);
   leftCurb.castShadow = true;
   leftCurb.receiveShadow = true;
 
   const rightCurb = new THREE.Mesh(curbGeo, matStoneTrim);
+  rightCurb.name = 'Stair_Curb_R';
   rightCurb.position.set(tileSize * 0.42, tileSize * 0.275, 0);
   rightCurb.castShadow = true;
   rightCurb.receiveShadow = true;
 
-  // Directional beacon rim
+  const tintHex = new THREE.Color(brush.tint_color || (isUp ? '#fde047' : '#38bdf8')).getHex();
   const beaconMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isUp ? 0xfef08a : 0x38bdf8,
-      emissive: isUp ? 0xf59e0b : 0x0284c7,
-      emissiveIntensity: 0.65,
+      color: tintHex,
+      emissive: tintHex,
+      emissiveIntensity: 0.55,
       roughness: 0.25,
       metalness: 0.4,
     })
   );
   const beaconGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.68, tileSize * 0.04, tileSize * 0.12));
   const beacon = new THREE.Mesh(beaconGeo, beaconMat);
+  beacon.name = 'Stair_Beacon';
   beacon.position.set(0, isUp ? tileSize * 0.7 : tileSize * 0.04, isUp ? tileSize * 0.34 : -tileSize * 0.34);
 
   group.add(leftCurb, rightCurb, beacon);
 
-  const [wx, wz] = gridToWorld(row, col, tileSize);
+  const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
   group.position.set(wx, 0, wz);
-  group.userData = { tileCode: code, row, col, label: TILE_META[code].nameZh };
+  group.userData = { objectType: 'stairs', brushId: brush.id, row, col, label: customName };
   return group;
 }
 
 function buildMonsterGroup(
-  code: 'g' | 'r' | 's' | 'b' | 'k' | 'W',
+  brush: CustomBrush,
+  customName: string,
   row: number,
   col: number,
+  rows: number,
+  cols: number,
   tileSize: number,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = `${TILE_META[code].godotNodePrefix}_r${String(row).padStart(2, '0')}_c${String(col).padStart(2, '0')}`;
+  group.name = buildGlbNodeName('monster', brush.id, row, col);
 
-  const ringColor =
-    code === 'g'
-      ? 0x22c55e
-      : code === 'r'
-      ? 0xf43f5e
-      : code === 's'
-      ? 0xe2e8f0
-      : code === 'b'
-      ? 0xa855f7
-      : code === 'k'
-      ? 0x94a3b8
-      : 0xd946ef;
-
-  const plinth = createPlaceholderPlinth(tileSize, ringColor, matDarkPlinth, trackGeo, trackMat);
+  const tintColor = new THREE.Color(brush.tint_color || '#22c55e').getHex();
+  const plinth = createPlaceholderPlinth(tileSize, tintColor, matDarkPlinth, trackGeo, trackMat);
   group.add(...plinth);
 
   const yBase = tileSize * 0.085;
   const eyeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: code === 'W' ? 0xf43f5e : 0xfef08a,
+      emissive: brush.model_id === 'wizard_boss' ? 0xf43f5e : 0xfef08a,
       emissiveIntensity: 0.85,
       roughness: 0.2,
     })
   );
 
-  if (code === 'g' || code === 'r') {
-    const slimeColor = code === 'g' ? 0x22c55e : 0xef4444;
+  if (brush.model_id === 'slime_green' || brush.model_id === 'slime_red') {
     const slimeMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: slimeColor,
+        color: tintColor,
         roughness: 0.28,
         metalness: 0.05,
       })
     );
-    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.26, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.65));
+    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.26, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65));
     const body = new THREE.Mesh(bodyGeo, slimeMat);
+    body.name = 'Slime_Body';
     body.scale.set(1, 0.88, 1);
     body.position.set(0, yBase + tileSize * 0.04, 0);
     body.castShadow = true;
 
     const crestGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.1, 10, 8));
     const crest = new THREE.Mesh(crestGeo, slimeMat);
+    crest.name = 'Slime_Crest';
     crest.position.set(0, yBase + tileSize * 0.24, -tileSize * 0.04);
 
     const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.036, 8, 8));
@@ -281,9 +276,9 @@ function buildMonsterGroup(
     eyeR.position.set(tileSize * 0.09, yBase + tileSize * 0.14, tileSize * 0.21);
 
     group.add(body, crest, eyeL, eyeR);
-  } else if (code === 'b') {
-    const batMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x6b21a8, roughness: 0.55, metalness: 0.15 }));
-    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.65, metalness: 0.1 }));
+  } else if (brush.model_id === 'bat') {
+    const batMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.55, metalness: 0.15 }));
+    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.65, metalness: 0.1 }));
 
     const torsoGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.14, tileSize * 0.34, 8));
     const torso = new THREE.Mesh(torsoGeo, batMat);
@@ -312,8 +307,8 @@ function buildMonsterGroup(
     eyeR.position.set(tileSize * 0.045, yBase + tileSize * 0.46, tileSize * 0.12);
 
     group.add(torso, head, wingL, wingR, eyeL, eyeR);
-  } else if (code === 's') {
-    const boneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65, metalness: 0.05 }));
+  } else if (brush.model_id === 'skeleton') {
+    const boneMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.65, metalness: 0.05 }));
     const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.85 }));
 
     const torsoGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.12, tileSize * 0.1, tileSize * 0.32, 8));
@@ -321,7 +316,7 @@ function buildMonsterGroup(
     torso.position.set(0, yBase + tileSize * 0.18, 0);
     torso.castShadow = true;
 
-    const skullGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.12, 12, 10));
+    const skullGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.12, 10, 8));
     const skull = new THREE.Mesh(skullGeo, boneMat);
     skull.position.set(0, yBase + tileSize * 0.44, 0);
     skull.castShadow = true;
@@ -337,8 +332,8 @@ function buildMonsterGroup(
     shield.position.set(-tileSize * 0.18, yBase + tileSize * 0.22, tileSize * 0.1);
 
     group.add(torso, skull, sword, shield);
-  } else if (code === 'k') {
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.26, metalness: 0.88 }));
+  } else if (brush.model_id === 'guard') {
+    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.26, metalness: 0.88 }));
     const trimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.82 }));
 
     const bodyGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.18, tileSize * 0.22, tileSize * 0.42, 10));
@@ -365,8 +360,8 @@ function buildMonsterGroup(
 
     group.add(body, helm, crest, shield, blade);
   } else {
-    // Dark Wizard Boss ('W')
-    const robeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.68, metalness: 0.18 }));
+    // wizard_boss or fallback monster silhouette
+    const robeMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.68, metalness: 0.18 }));
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 }));
     const orbMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -383,7 +378,7 @@ function buildMonsterGroup(
     robe.position.set(0, yBase + tileSize * 0.32, 0);
     robe.castShadow = true;
 
-    const hoodGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.14, 12, 10));
+    const hoodGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.14, 10, 8));
     const hood = new THREE.Mesh(hoodGeo, robeMat);
     hood.position.set(0, yBase + tileSize * 0.66, 0);
 
@@ -403,42 +398,37 @@ function buildMonsterGroup(
     group.add(robe, hood, crown, staff, orb);
   }
 
-  const [wx, wz] = gridToWorld(row, col, tileSize);
+  const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
   group.position.set(wx, 0, wz);
-  group.userData = { tileCode: code, row, col, label: TILE_META[code].nameZh };
+  group.userData = { objectType: 'monster', brushId: brush.id, row, col, label: customName };
   return group;
 }
 
 function buildItemGroup(
-  code: '1' | '2' | '3' | 'p' | 'P' | 'a' | 'd' | 'S' | 'H',
+  brush: CustomBrush,
+  customName: string,
   row: number,
   col: number,
+  rows: number,
+  cols: number,
   tileSize: number,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = `${TILE_META[code].godotNodePrefix}_r${String(row).padStart(2, '0')}_c${String(col).padStart(2, '0')}`;
+  group.name = buildGlbNodeName('item', brush.id, row, col);
 
-  const ringColor =
-    code === '1'
-      ? 0xfacc15
-      : code === '2' || code === 'P' || code === 'd'
-      ? 0x3b82f6
-      : code === '3' || code === 'p' || code === 'a'
-      ? 0xef4444
-      : 0xcbd5e1;
-
-  const plinth = createPlaceholderPlinth(tileSize, ringColor, matDarkPlinth, trackGeo, trackMat);
+  const tintColor = new THREE.Color(brush.tint_color || '#facc15').getHex();
+  const plinth = createPlaceholderPlinth(tileSize, tintColor, matDarkPlinth, trackGeo, trackMat);
   group.add(...plinth);
 
   const yBase = tileSize * 0.085;
 
-  if (code === '1' || code === '2' || code === '3') {
+  if (brush.model_id === 'key_yellow' || brush.model_id === 'key_blue' || brush.model_id === 'key_red') {
     const keyMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: ringColor,
+        color: tintColor,
         roughness: 0.22,
         metalness: 0.88,
       })
@@ -457,12 +447,11 @@ function buildItemGroup(
     tooth.position.set(tileSize * 0.05, yBase + tileSize * 0.08, 0);
 
     group.add(bow, shaft, tooth);
-  } else if (code === 'p' || code === 'P') {
-    const liquidColor = code === 'p' ? 0xf43f5e : 0x38bdf8;
+  } else if (brush.model_id === 'potion_red' || brush.model_id === 'potion_blue') {
     const flaskMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: liquidColor,
-        emissive: liquidColor,
+        color: tintColor,
+        emissive: tintColor,
         emissiveIntensity: 0.25,
         roughness: 0.16,
         metalness: 0.1,
@@ -470,7 +459,7 @@ function buildItemGroup(
     );
     const corkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85, metalness: 0.0 }));
 
-    const bulbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.16, 14, 12));
+    const bulbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.16, 12, 10));
     const bulb = new THREE.Mesh(bulbGeo, flaskMat);
     bulb.position.set(0, yBase + tileSize * 0.16, 0);
     bulb.castShadow = true;
@@ -484,12 +473,11 @@ function buildItemGroup(
     cork.position.set(0, yBase + tileSize * 0.42, 0);
 
     group.add(bulb, neck, cork);
-  } else if (code === 'a' || code === 'd') {
-    const gemColor = code === 'a' ? 0xef4444 : 0x3b82f6;
+  } else if (brush.model_id === 'gem_atk' || brush.model_id === 'gem_def') {
     const gemMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: gemColor,
-        emissive: gemColor,
+        color: tintColor,
+        emissive: tintColor,
         emissiveIntensity: 0.35,
         roughness: 0.12,
         metalness: 0.25,
@@ -502,8 +490,8 @@ function buildItemGroup(
     gem.castShadow = true;
 
     group.add(gem);
-  } else if (code === 'S') {
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.92 }));
+  } else if (brush.model_id === 'sword') {
+    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.2, metalness: 0.92 }));
     const hiltMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.85 }));
 
     const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.44, tileSize * 0.03));
@@ -521,8 +509,8 @@ function buildItemGroup(
 
     group.add(blade, guard, grip);
   } else {
-    // Shield ('H')
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.88 }));
+    // Shield or fallback item
+    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.28, metalness: 0.88 }));
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.86 }));
 
     const faceGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.22, tileSize * 0.14, tileSize * 0.05, 6));
@@ -538,15 +526,14 @@ function buildItemGroup(
     group.add(face, boss);
   }
 
-  const [wx, wz] = gridToWorld(row, col, tileSize);
+  const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
   group.position.set(wx, 0, wz);
-  group.userData = { tileCode: code, row, col, label: TILE_META[code].nameZh };
+  group.userData = { objectType: 'item', brushId: brush.id, row, col, label: customName };
   return group;
 }
 
-export function buildMagicTowerScene(
-  grid: TileCode[][],
-  tileSize: number,
+export function buildMagicTowerFromProject(
+  project: MagicTowerProjectSource,
   textures: DungeonTextureSet
 ): BuiltTowerScene {
   const geometries: THREE.BufferGeometry[] = [];
@@ -561,31 +548,56 @@ export function buildMagicTowerScene(
     return m;
   };
 
+  const { rows, cols, tile_size_m: tileSize } = project.grid;
+  const brushMap = buildBrushLookup(project.brushes);
+
+  // Strict predictable Godot 4 Node Hierarchy
   const root = new THREE.Group();
-  root.name = 'MagicTower_30x30';
+  root.name = 'MT_MapRoot';
+
+  const staticGroup = new THREE.Group();
+  staticGroup.name = 'MT_Static';
 
   const floorGroup = new THREE.Group();
-  floorGroup.name = 'Environment_Floor';
-  const wallsGroup = new THREE.Group();
-  wallsGroup.name = 'Architecture_Walls';
-  const doorsGroup = new THREE.Group();
-  doorsGroup.name = 'Interactables_Doors';
-  const stairsGroup = new THREE.Group();
-  stairsGroup.name = 'Interactables_Stairs';
-  const monstersGroup = new THREE.Group();
-  monstersGroup.name = 'Actors_Monsters';
-  const itemsGroup = new THREE.Group();
-  itemsGroup.name = 'Pickups_Items';
+  floorGroup.name = 'MT_Static_Floor';
 
-  const totalSpan = GRID_SIZE * tileSize;
+  const wallsGroup = new THREE.Group();
+  wallsGroup.name = 'MT_Static_Walls';
+
+  staticGroup.add(floorGroup, wallsGroup);
+
+  const placeholdersGroup = new THREE.Group();
+  placeholdersGroup.name = 'MT_Placeholders';
+
+  const doorsGroup = new THREE.Group();
+  doorsGroup.name = 'MT_Doors';
+
+  const stairsGroup = new THREE.Group();
+  stairsGroup.name = 'MT_Stairs';
+
+  const monstersGroup = new THREE.Group();
+  monstersGroup.name = 'MT_Monsters';
+
+  const itemsGroup = new THREE.Group();
+  itemsGroup.name = 'MT_Items';
+
+  placeholdersGroup.add(doorsGroup, stairsGroup, monstersGroup, itemsGroup);
+  root.add(staticGroup, placeholdersGroup);
+
+  const totalWidth = cols * tileSize;
+  const totalDepth = rows * tileSize;
   const wallHeight = tileSize * 1.12;
 
-  // 1. Floor Base Mesh (UV scaled directly so Godot 4 tiles 30x30 cleanly without KHR_texture_transform)
-  const floorGeo = trackGeo(new THREE.BoxGeometry(totalSpan, 0.2, totalSpan));
-  // Scale UVs on top & bottom faces
+  // Floor Slab with direct UV scaling (cols x rows) for universal Godot 4 tiling
+  const floorGeo = trackGeo(new THREE.BoxGeometry(totalWidth, 0.2, totalDepth));
   const floorUv = floorGeo.attributes.uv;
+  // Top face (+Y) vertices are 8..11, bottom (-Y) 12..15
   for (let i = 0; i < floorUv.count; i++) {
-    floorUv.setXY(i, floorUv.getX(i) * GRID_SIZE, floorUv.getY(i) * GRID_SIZE);
+    if (i >= 8 && i < 16) {
+      floorUv.setXY(i, floorUv.getX(i) * cols, floorUv.getY(i) * rows);
+    } else {
+      floorUv.setXY(i, floorUv.getX(i) * Math.max(cols, rows), floorUv.getY(i));
+    }
   }
   floorUv.needsUpdate = true;
 
@@ -599,12 +611,11 @@ export function buildMagicTowerScene(
     })
   );
   const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-  floorMesh.name = 'Floor_Grid_30x30';
+  floorMesh.name = 'Floor_Grid';
   floorMesh.position.set(0, -0.1, 0);
   floorMesh.receiveShadow = true;
   floorGroup.add(floorMesh);
 
-  // Shared architectural trim & plinth materials
   const matStoneTrim = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0x334155,
@@ -620,21 +631,25 @@ export function buildMagicTowerScene(
     })
   );
 
-  // 2. Merged Walls Structure (Bodies + Top Caps for clean Godot 4 static collision & draw calls)
   const wallBodyGeos: THREE.BufferGeometry[] = [];
   const wallCapGeos: THREE.BufferGeometry[] = [];
   const baseWallGeo = new THREE.BoxGeometry(tileSize, wallHeight * 0.88, tileSize);
   const baseCapGeo = new THREE.BoxGeometry(tileSize * 1.02, wallHeight * 0.12, tileSize * 1.02);
-  scalePlaneUvs(baseCapGeo, 1, 1);
 
   const interactables: THREE.Object3D[] = [];
 
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      const code = grid[r][c];
-      const [wx, wz] = gridToWorld(r, c, tileSize);
+  // Strict deterministic row-major traversal (row ASC, col ASC)
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const brushId = project.cells[r]?.[c];
+      const brush = brushMap.get(brushId);
+      if (!brush || brush.object_type === 'floor') continue;
 
-      if (code === '#') {
+      const override = project.cell_overrides[cellKey(r, c)];
+      const customName = override?.custom_name?.trim() || brush.name;
+
+      if (brush.object_type === 'wall') {
+        const [wx, , wz] = cellToWorld(r, c, rows, cols, tileSize);
         const body = baseWallGeo.clone();
         body.translate(wx, (wallHeight * 0.88) / 2, wz);
         wallBodyGeos.push(body);
@@ -642,30 +657,72 @@ export function buildMagicTowerScene(
         const cap = baseCapGeo.clone();
         cap.translate(wx, wallHeight * 0.88 + (wallHeight * 0.12) / 2, wz);
         wallCapGeos.push(cap);
-      } else if (code === 'Y' || code === 'B' || code === 'R' || code === 'G') {
-        const door = buildDoorGroup(code, r, c, grid, tileSize, wallHeight, textures, matStoneTrim, trackGeo, trackMat);
+      } else if (brush.object_type === 'door') {
+        const rotY = computeDoorRotationY(project.cells, brushMap, r, c, rows, cols);
+        const door = buildDoorGroup(
+          brush,
+          customName,
+          r,
+          c,
+          rows,
+          cols,
+          rotY,
+          tileSize,
+          wallHeight,
+          textures,
+          matStoneTrim,
+          trackGeo,
+          trackMat
+        );
         doorsGroup.add(door);
         interactables.push(door);
-      } else if (code === 'v' || code === '^') {
-        const stair = buildStairGroup(code, r, c, tileSize, textures, matStoneTrim, trackGeo, trackMat);
+      } else if (brush.object_type === 'stairs') {
+        const sp = override?.stairs_props ?? brush.stairs_props;
+        const isUp = (sp?.direction ?? (brush.model_id === 'stairs_up' ? 'up' : 'down')) === 'up';
+        const stair = buildStairGroup(
+          brush,
+          customName,
+          isUp,
+          r,
+          c,
+          rows,
+          cols,
+          tileSize,
+          textures,
+          matStoneTrim,
+          trackGeo,
+          trackMat
+        );
         stairsGroup.add(stair);
         interactables.push(stair);
-      } else if (code === 'g' || code === 'r' || code === 's' || code === 'b' || code === 'k' || code === 'W') {
-        const monster = buildMonsterGroup(code, r, c, tileSize, matDarkPlinth, trackGeo, trackMat);
+      } else if (brush.object_type === 'monster') {
+        const monster = buildMonsterGroup(
+          brush,
+          customName,
+          r,
+          c,
+          rows,
+          cols,
+          tileSize,
+          matDarkPlinth,
+          trackGeo,
+          trackMat
+        );
         monstersGroup.add(monster);
         interactables.push(monster);
-      } else if (
-        code === '1' ||
-        code === '2' ||
-        code === '3' ||
-        code === 'p' ||
-        code === 'P' ||
-        code === 'a' ||
-        code === 'd' ||
-        code === 'S' ||
-        code === 'H'
-      ) {
-        const item = buildItemGroup(code, r, c, tileSize, matDarkPlinth, trackGeo, trackMat);
+      } else if (brush.object_type === 'item') {
+        const item = buildItemGroup(
+          brush,
+          customName,
+          r,
+          c,
+          rows,
+          cols,
+          tileSize,
+          matDarkPlinth,
+          trackGeo,
+          trackMat
+        );
         itemsGroup.add(item);
         interactables.push(item);
       }
@@ -709,8 +766,6 @@ export function buildMagicTowerScene(
     wallsGroup.add(wallCapsMesh);
   }
 
-  root.add(floorGroup, wallsGroup, doorsGroup, stairsGroup, monstersGroup, itemsGroup);
-
   return {
     root,
     groups: {
@@ -729,83 +784,51 @@ export function buildMagicTowerScene(
   };
 }
 
-export async function exportSceneToGLB(root: THREE.Group, filename = 'magic_tower_30x30_godot4.glb'): Promise<void> {
+export async function exportProjectRootToGLB(
+  root: THREE.Group,
+  filename: string
+): Promise<void> {
   const exporter = new GLTFExporter();
-  const prevVisibility: boolean[] = [];
+  const visibilitySnapshot: Array<{ obj: THREE.Object3D; visible: boolean }> = [];
 
-  // Export all children cleanly
-  root.children.forEach((child, idx) => {
-    prevVisibility[idx] = child.visible;
+  // Ensure every layer is visible during export so Godot 4 always receives complete static + placeholder hierarchy
+  root.traverse((obj) => {
+    visibilitySnapshot.push({ obj, visible: obj.visible });
+    obj.visible = true;
   });
 
-  const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
-    exporter.parse(
-      root,
-      (result) => {
-        if (result instanceof ArrayBuffer) {
-          resolve(result);
-        } else {
-          const json = JSON.stringify(result);
-          resolve(new TextEncoder().encode(json).buffer);
+  try {
+    const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+      exporter.parse(
+        root,
+        (result) => {
+          if (result instanceof ArrayBuffer) {
+            resolve(result);
+          } else {
+            resolve(new TextEncoder().encode(JSON.stringify(result)).buffer);
+          }
+        },
+        (error) => reject(error),
+        {
+          binary: true,
+          onlyVisible: false,
+          trs: false,
         }
-      },
-      (error) => reject(error),
-      {
-        binary: true,
-        onlyVisible: true,
-        trs: false,
-      }
-    );
-  });
+      );
+    });
 
-  const blob = new Blob([buffer], { type: 'model/gltf-binary' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function buildGodot4ManifestJson(grid: TileCode[][], tileSize: number): string {
-  const entities: Array<{
-    name: string;
-    code: TileCode;
-    category: string;
-    gridRow: number;
-    gridCol: number;
-    godotPosition: [number, number, number];
-  }> = [];
-
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      const code = grid[r][c];
-      if (code === '#' || code === '.') continue;
-      const meta = TILE_META[code];
-      const [wx, wz] = gridToWorld(r, c, tileSize);
-      entities.push({
-        name: `${meta.godotNodePrefix}_r${String(r).padStart(2, '0')}_c${String(c).padStart(2, '0')}`,
-        code,
-        category: meta.category,
-        gridRow: r,
-        gridCol: c,
-        godotPosition: [Number(wx.toFixed(3)), 0, Number(wz.toFixed(3))],
-      });
-    }
+    const blob = new Blob([buffer], { type: 'model/gltf-binary' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } finally {
+    visibilitySnapshot.forEach(({ obj, visible }) => {
+      obj.visible = visible;
+    });
   }
-
-  return JSON.stringify(
-    {
-      format: 'magic_tower_godot4_manifest_v1',
-      gridSize: GRID_SIZE,
-      tileSizeMeters: tileSize,
-      coordinateSystem: 'Godot4_Y_Up_RightHanded_Metric',
-      asciiGrid: grid.map((row) => row.join('')),
-      entities,
-    },
-    null,
-    2
-  );
 }

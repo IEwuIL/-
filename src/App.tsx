@@ -3,71 +3,115 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { createDefaultMap, GRID_SIZE, TileCode } from './data/magicTowerMap';
+import { MagicTowerProjectSource, sanitizeIdentifier } from './schema/magicTowerSchema';
+import {
+  buildRuntimeExport,
+  createDefaultProject,
+  parseProjectSourceFile,
+  resizeProjectGrid,
+} from './schema/defaultProject';
+import { validateMagicTowerProject } from './schema/validationEngine';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
 import { ReferenceBlueprintView } from './components/ReferenceBlueprintView';
 import { GridEditorView } from './components/GridEditorView';
 import { GodotExportView } from './components/GodotExportView';
+import { SchemaContractView } from './components/SchemaContractView';
 import { createDungeonTextures } from './three/proceduralTextures';
-import { buildMagicTowerScene, exportSceneToGLB } from './three/magicTowerBuilder';
+import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
-type WorkspaceTab = 'reference' | 'viewport3d' | 'editor' | 'godot';
+type WorkspaceTab = 'editor' | 'viewport3d' | 'schema' | 'godot' | 'reference';
+
+const STORAGE_KEY = 'magic_tower_editor_project_v1';
+
+function loadInitialProject(): MagicTowerProjectSource {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      return parseProjectSourceFile(saved);
+    }
+  } catch {
+    // Fallback to default 30x30 project
+  }
+  return createDefaultProject();
+}
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('reference');
-  const [grid, setGrid] = useState<TileCode[][]>(() => createDefaultMap());
-  const [tileSize, setTileSize] = useState<number>(2);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('editor');
+  const [project, setProject] = useState<MagicTowerProjectSource>(() => loadInitialProject());
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const sceneRootRef = useRef<THREE.Group | null>(null);
+
+  // Persist independent project source to localStorage automatically
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [project]);
+
+  const validation = useMemo(() => validateMagicTowerProject(project), [project]);
 
   const showNotice = (msg: string) => {
     setNotice(msg);
     window.setTimeout(() => {
       setNotice((curr) => (curr === msg ? null : curr));
-    }, 4000);
+    }, 4200);
   };
 
-  const handleChangeCell = (row: number, col: number, code: TileCode) => {
-    setGrid((prev) => {
-      if (prev[row][col] === code) return prev;
-      const next = prev.map((r) => [...r]);
-      next[row][col] = code;
-      return next;
-    });
+  const handleResizeGrid = (rows: number, cols: number, sealPerimeter: boolean) => {
+    setProject((prev) => resizeProjectGrid(prev, rows, cols, sealPerimeter));
   };
 
-  const handleResetGrid = () => {
-    setGrid(createDefaultMap());
-    showNotice('已恢复默认 30×30 经典魔塔布局');
+  const handleResetProject = () => {
+    const fresh = createDefaultProject();
+    setProject(fresh);
+    showNotice('已重置为默认 30×30 经典魔塔项目源文件');
   };
 
-  const handleExportGLB = async () => {
+  const handleExportBundle = async () => {
     if (exporting) return;
+    if (!validation.valid) {
+      setActiveTab('godot');
+      showNotice(`导出拦截：存在 ${validation.errorCount} 项结构校验错误，请先查看校验详情`);
+      return;
+    }
+
     setExporting(true);
     try {
+      const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
+      const baseName = `${slug}_${project.grid.rows}x${project.grid.cols}_v${project.map_version}`;
+
+      // 1. Export deterministic GLB
       if (sceneRootRef.current) {
-        await exportSceneToGLB(
-          sceneRootRef.current,
-          `magic_tower_${GRID_SIZE}x${GRID_SIZE}_godot4.glb`
-        );
+        await exportProjectRootToGLB(sceneRootRef.current, `${baseName}.glb`);
       } else {
-        // Build offscreen scene if user exports directly from Reference/Editor/Godot tab
         const textures = createDungeonTextures(4);
-        const built = buildMagicTowerScene(grid, tileSize, textures);
+        const built = buildMagicTowerFromProject(project, textures);
         try {
-          await exportSceneToGLB(
-            built.root,
-            `magic_tower_${GRID_SIZE}x${GRID_SIZE}_godot4.glb`
-          );
+          await exportProjectRootToGLB(built.root, `${baseName}.glb`);
         } finally {
           built.dispose();
           textures.dispose();
         }
       }
-      showNotice('已导出带纹理的 magic_tower_30x30_godot4.glb（可直接导入 Godot 4）');
+
+      // 2. Export deterministic Runtime JSON
+      const { jsonText, fingerprint } = buildRuntimeExport(project);
+      const blob = new Blob([jsonText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${baseName}.runtime.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      showNotice(`校验通过并已导出 .glb + .runtime.json（哈希 ${fingerprint}）`);
     } finally {
       setExporting(false);
     }
@@ -77,19 +121,18 @@ export default function App() {
     <div className="flex flex-col w-full h-screen bg-[#0b0e14] text-slate-100 overflow-hidden">
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="flex items-center justify-between gap-8 px-6 h-14 border-b border-white/10 bg-[#0d111a] shrink-0">
-        {/* Zone 1: Single text element wordmark */}
         <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-          魔塔 30×30 工坊
+          魔塔地图工坊
         </span>
 
-        {/* Zone 2: Clean single-line text nav links */}
-        <nav className="flex items-center gap-6 text-sm font-medium">
+        <nav className="flex items-center gap-6 text-sm font-medium overflow-x-auto">
           {(
             [
-              ['reference', '顶视参考图'],
-              ['viewport3d', '3D 实时预览'],
-              ['editor', '30×30 编辑'],
+              ['editor', '地图编辑器'],
+              ['viewport3d', '3D 预览'],
+              ['schema', '契约与样例'],
               ['godot', 'Godot 4 导出'],
+              ['reference', '顶视参考图'],
             ] as Array<[WorkspaceTab, string]>
           ).map(([id, label]) => {
             const isActive = activeTab === id;
@@ -110,55 +153,60 @@ export default function App() {
           })}
         </nav>
 
-        {/* Zone 3: Single primary action button */}
         <div className="flex items-center shrink-0">
           <button
             type="button"
-            onClick={handleExportGLB}
+            onClick={handleExportBundle}
             disabled={exporting}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            {exporting ? '正在导出...' : '导出 GLB 模型'}
+            {exporting ? '正在导出...' : '校验并导出 GLB + JSON'}
           </button>
         </div>
       </header>
 
-      {/* Main Workspace Canvas */}
       <main className="relative flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'reference' && (
-          <ReferenceBlueprintView
-            grid={grid}
-            onSwitchTo3D={() => setActiveTab('viewport3d')}
-            onExportGLB={handleExportGLB}
-            exporting={exporting}
+        {activeTab === 'editor' && (
+          <GridEditorView
+            project={project}
+            validation={validation}
+            onUpdateProject={setProject}
+            onResizeGrid={handleResizeGrid}
+            onResetProject={handleResetProject}
+            onNotice={showNotice}
           />
         )}
         {activeTab === 'viewport3d' && (
           <MagicTowerViewport
-            grid={grid}
-            tileSize={tileSize}
-            onTileSizeChange={setTileSize}
+            project={project}
+            onTileSizeChange={(sz) =>
+              setProject((prev) => ({
+                ...prev,
+                grid: { ...prev.grid, tile_size_m: sz },
+                updated_at: new Date().toISOString(),
+              }))
+            }
             onExportSuccess={showNotice}
             sceneRootRef={sceneRootRef}
           />
         )}
-        {activeTab === 'editor' && (
-          <GridEditorView
-            grid={grid}
-            onChangeCell={handleChangeCell}
-            onResetGrid={handleResetGrid}
-          />
-        )}
+        {activeTab === 'schema' && <SchemaContractView project={project} />}
         {activeTab === 'godot' && (
           <GodotExportView
-            grid={grid}
-            tileSize={tileSize}
-            onExportGLB={handleExportGLB}
+            project={project}
+            validation={validation}
+            onExportGLB={handleExportBundle}
             exporting={exporting}
           />
         )}
+        {activeTab === 'reference' && (
+          <ReferenceBlueprintView
+            project={project}
+            onSwitchTo3D={() => setActiveTab('viewport3d')}
+            onSwitchToEditor={() => setActiveTab('editor')}
+          />
+        )}
 
-        {/* Transient Non-Blocking Export Toast */}
         {notice && (
           <div className="pointer-events-none fixed bottom-6 right-6 z-30 bg-[#141b29] border border-amber-500/40 text-amber-100 text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl">
             {notice}
