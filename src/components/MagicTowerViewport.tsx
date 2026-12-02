@@ -3,7 +3,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { ChevronDown, ChevronUp, Download } from 'lucide-react';
-import { MagicTowerProjectSource, sanitizeIdentifier } from '../schema/magicTowerSchema';
+import {
+  getActiveFloor,
+  MagicTowerProjectSource,
+  sanitizeIdentifier,
+} from '../schema/magicTowerSchema';
+import { formatFloorTag } from '../schema/defaultProject';
 import { createDungeonTextures, DungeonTextureSet } from '../three/proceduralTextures';
 import {
   buildMagicTowerFromProject,
@@ -60,6 +65,7 @@ interface HoverInfo {
 
 interface MagicTowerViewportProps {
   project: MagicTowerProjectSource;
+  onSelectFloor: (floorId: string) => void;
   onTileSizeChange: (size: number) => void;
   onExportSuccess: (message: string) => void;
   sceneRootRef: React.MutableRefObject<THREE.Group | null>;
@@ -67,6 +73,7 @@ interface MagicTowerViewportProps {
 
 export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   project,
+  onSelectFloor,
   onTileSizeChange,
   onExportSuccess,
   sceneRootRef,
@@ -86,7 +93,9 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     items: true,
   });
 
-  const { rows, cols, tile_size_m: tileSize } = project.grid;
+  const activeFloor = getActiveFloor(project);
+  const { rows, cols, tile_size_m: tileSize } = activeFloor.grid;
+  const sortedFloorsDesc = [...project.floors].sort((a, b) => b.floor_level - a.floor_level);
 
   const cameraGoalRef = useRef<{
     active: boolean;
@@ -363,6 +372,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         builtSceneRef.current.dispose();
         builtSceneRef.current = null;
       }
+      sceneRootRef.current = null;
       textures.dispose();
       envTarget.dispose();
       renderer.dispose();
@@ -372,7 +382,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     };
   }, []);
 
-  // Rebuild 3D map whenever project changes
   useEffect(() => {
     const scene = threeSceneRef.current;
     const textures = texturesRef.current;
@@ -383,7 +392,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       builtSceneRef.current.dispose();
     }
 
-    const built = buildMagicTowerFromProject(project, textures);
+    const built = buildMagicTowerFromProject(project, textures, activeFloor.floor_id);
     built.groups.walls.visible = layersRef.current.walls;
     built.groups.floor.visible = layersRef.current.floors;
     built.groups.doors.visible = layersRef.current.doors;
@@ -402,7 +411,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     cameraGoalRef.current.active = true;
 
     requestRenderRef.current();
-  }, [project, rows, cols, tileSize, sceneRootRef]);
+  }, [project, activeFloor.floor_id, rows, cols, tileSize, sceneRootRef]);
 
   useEffect(() => {
     const built = builtSceneRef.current;
@@ -446,11 +455,9 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     setExporting(true);
     try {
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
-      await exportProjectRootToGLB(
-        builtSceneRef.current.root,
-        `${slug}_${rows}x${cols}_v${project.map_version}.glb`
-      );
-      onExportSuccess(`已导出带纹理的 ${slug}_${rows}x${cols}_v${project.map_version}.glb`);
+      const file = `${slug}_${activeFloor.floor_id}_${rows}x${cols}_v${project.map_version}.glb`;
+      await exportProjectRootToGLB(builtSceneRef.current.root, file);
+      onExportSuccess(`已导出 ${file}`);
     } finally {
       setExporting(false);
     }
@@ -469,18 +476,43 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         </div>
       )}
 
-      <div className="pointer-events-none absolute top-4 left-4 z-10 flex flex-col gap-1">
-        <div className="bg-[#0e131d]/92 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300">
+      {/* Top-Left Readout & Floor Switcher */}
+      <div className="absolute top-4 left-4 z-10 flex flex-col gap-1.5 items-start">
+        <div className="pointer-events-none bg-[#0e131d]/94 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300">
+          <span className="font-mono-tabular text-amber-300 font-semibold">
+            {formatFloorTag(activeFloor.floor_level)}
+          </span>
+          <span className="mx-2 text-slate-500">·</span>
+          <span>{activeFloor.floor_name}</span>
+          <span className="mx-2 text-slate-500">·</span>
           <span className="font-mono-tabular text-slate-100">
             {rows} × {cols}
           </span>
           <span className="mx-2 text-slate-500">·</span>
           <span>每格 {tileSize.toFixed(1)}m</span>
-          <span className="mx-2 text-slate-500">·</span>
-          <span>左键旋转 / 右键平移 / 滚轮缩放</span>
         </div>
+
+        {project.floors.length > 1 && (
+          <div className="flex items-center gap-1 bg-[#0e131d]/94 border border-white/10 rounded-lg p-1">
+            {sortedFloorsDesc.map((fl) => (
+              <button
+                key={fl.floor_id}
+                type="button"
+                onClick={() => onSelectFloor(fl.floor_id)}
+                className={`px-2 py-1 rounded text-xs font-mono-tabular cursor-pointer whitespace-nowrap ${
+                  fl.floor_id === activeFloor.floor_id
+                    ? 'bg-amber-500 text-slate-950 font-semibold'
+                    : 'text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {formatFloorTag(fl.floor_level)}
+              </button>
+            ))}
+          </div>
+        )}
+
         {hoverInfo && (
-          <div className="bg-[#0e131d]/96 border border-amber-500/35 rounded-lg px-3 py-1.5 text-xs text-slate-200">
+          <div className="pointer-events-none bg-[#0e131d]/96 border border-amber-500/35 rounded-lg px-3 py-1.5 text-xs text-slate-200">
             <span className="font-mono-tabular text-amber-300">
               [{String(hoverInfo.row).padStart(2, '0')}, {String(hoverInfo.col).padStart(2, '0')}]
             </span>
@@ -492,6 +524,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         )}
       </div>
 
+      {/* Collapsible Bottom Control Dock */}
       <div
         className={`absolute left-1/2 -translate-x-1/2 z-10 transition-transform duration-200 ease-out w-[min(980px,95vw)] ${
           dockCollapsed ? 'bottom-3 translate-y-[calc(100%-36px)]' : 'bottom-4 translate-y-0'

@@ -1,5 +1,5 @@
 export const SCHEMA_VERSION = '1.0.0' as const;
-export const PROJECT_FORMAT_VERSION = '1.0.0' as const;
+export const PROJECT_FORMAT_VERSION = '1.1.0' as const;
 export const MAX_GRID_DIM = 50;
 export const MIN_GRID_DIM = 5;
 
@@ -84,26 +84,33 @@ export interface CellOverride {
   item_props?: ItemProperties;
 }
 
-/**
- * 编辑器独立项目源文件格式 (*.mtproj.json)
- * 负责保存编辑器态的自定义画笔、画板尺寸、单元格画笔引用及单格覆盖属性。
- */
-export interface MagicTowerProjectSource {
-  project_format_version: string;
-  project_id: string;
-  map_name: string;
-  map_version: string;
+export interface TowerFloor {
   floor_id: string;
+  floor_name: string;
+  floor_level: number;
   grid: {
     rows: number;
     cols: number;
     tile_size_m: number;
   };
-  brushes: CustomBrush[];
   /** rows × cols 二维矩阵，每个元素为 brush.id */
   cells: string[][];
-  /** key 为 "r{row}_c{col}"，保存针对特定格子的实例属性覆盖（如不同楼梯的目标层/坐标） */
+  /** key 为 "r{row}_c{col}"，保存针对特定格子的实例属性覆盖 */
   cell_overrides: Record<string, CellOverride>;
+}
+
+/**
+ * 编辑器独立项目源文件格式 (*.mtproj.json, v1.1.0 多楼层支持)
+ * 负责保存塔楼多楼层地图、共享自定义画笔库与单格属性覆盖。
+ */
+export interface MagicTowerProjectSource {
+  project_format_version: string;
+  project_id: string;
+  map_version: string;
+  active_floor_id: string;
+  brushes: CustomBrush[];
+  /** 按 floor_level 升序排列（底层 -> 顶层） */
+  floors: TowerFloor[];
   updated_at: string;
 }
 
@@ -169,9 +176,7 @@ export interface MagicTowerRuntimeExport {
     object_type: ObjectType;
     model_id: ModelId;
   }>;
-  /** rows 行刷子ID矩阵（用于快速二维寻路/小地图），与 entities 严格同步 */
   layout_matrix: string[][];
-  /** 按 (row ASC, col ASC, id ASC) 稳定排序 */
   entities: RuntimeEntity[];
 }
 
@@ -191,12 +196,12 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'door_iron', label: '铁栅门模型', object_type: 'door', default_color: '#94a3b8' },
   { model_id: 'stairs_down', label: '下楼阶梯模型', object_type: 'stairs', default_color: '#38bdf8' },
   { model_id: 'stairs_up', label: '上楼阶梯模型', object_type: 'stairs', default_color: '#fde047' },
-  { model_id: 'slime_green', label: '绿史莱姆模型', object_type: 'monster', default_color: '#22c55e' },
-  { model_id: 'slime_red', label: '红史莱姆模型', object_type: 'monster', default_color: '#f43f5e' },
-  { model_id: 'skeleton', label: '骷髅士兵模型', object_type: 'monster', default_color: '#e2e8f0' },
-  { model_id: 'bat', label: '吸血蝙蝠模型', object_type: 'monster', default_color: '#a855f7' },
-  { model_id: 'guard', label: '重甲守卫模型', object_type: 'monster', default_color: '#cbd5e1' },
-  { model_id: 'wizard_boss', label: '暗黑巫师 Boss 模型', object_type: 'monster', default_color: '#c084fc' },
+  { model_id: 'slime_green', label: 'Q版绿史莱姆模型', object_type: 'monster', default_color: '#22c55e' },
+  { model_id: 'slime_red', label: 'Q版红史莱姆模型', object_type: 'monster', default_color: '#f43f5e' },
+  { model_id: 'skeleton', label: 'Q版骷髅士兵模型', object_type: 'monster', default_color: '#e2e8f0' },
+  { model_id: 'bat', label: 'Q版吸血蝙蝠模型', object_type: 'monster', default_color: '#a855f7' },
+  { model_id: 'guard', label: 'Q版重甲守卫模型', object_type: 'monster', default_color: '#cbd5e1' },
+  { model_id: 'wizard_boss', label: 'Q版暗黑巫师 Boss 模型', object_type: 'monster', default_color: '#c084fc' },
   { model_id: 'key_yellow', label: '黄钥匙模型', object_type: 'item', default_color: '#facc15' },
   { model_id: 'key_blue', label: '蓝钥匙模型', object_type: 'item', default_color: '#60a5fa' },
   { model_id: 'key_red', label: '红钥匙模型', object_type: 'item', default_color: '#f87171' },
@@ -259,9 +264,12 @@ export function computeDeterministicHash(input: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-/**
- * 标准 JSON Schema Draft 2020-12 文档对象（可在页面查看与下载）
- */
+export function getActiveFloor(project: MagicTowerProjectSource): TowerFloor {
+  return (
+    project.floors.find((f) => f.floor_id === project.active_floor_id) ?? project.floors[0]
+  );
+}
+
 export const RUNTIME_JSON_SCHEMA_DOC = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   $id: 'https://magic-tower-studio.local/schemas/magic-tower-runtime-v1.json',
@@ -337,62 +345,6 @@ export const RUNTIME_JSON_SCHEMA_DOC = {
           'world_position',
           'rotation_y_rad',
         ],
-        properties: {
-          id: { type: 'string' },
-          glb_node_name: { type: 'string' },
-          brush_id: { type: 'string' },
-          custom_name: { type: 'string' },
-          model_id: { type: 'string' },
-          object_type: { type: 'string', enum: ['door', 'stairs', 'monster', 'item'] },
-          cell: {
-            type: 'object',
-            required: ['row', 'col'],
-            properties: {
-              row: { type: 'integer', minimum: 0, maximum: 49 },
-              col: { type: 'integer', minimum: 0, maximum: 49 },
-            },
-          },
-          world_position: {
-            type: 'array',
-            items: { type: 'number' },
-            minItems: 3,
-            maxItems: 3,
-          },
-          rotation_y_rad: { type: 'number' },
-          door_props: {
-            type: 'object',
-            required: ['lock_type', 'required_key_id', 'locked'],
-            properties: {
-              lock_type: { type: 'string', enum: ['yellow', 'blue', 'red', 'iron', 'none'] },
-              required_key_id: { type: 'string' },
-              locked: { type: 'boolean' },
-            },
-          },
-          stairs_props: {
-            type: 'object',
-            required: ['direction', 'target_floor', 'target_cell'],
-            properties: {
-              direction: { type: 'string', enum: ['down', 'up'] },
-              target_floor: { type: 'string' },
-              target_cell: {
-                type: 'object',
-                required: ['row', 'col'],
-                properties: {
-                  row: { type: 'integer', minimum: 0, maximum: 49 },
-                  col: { type: 'integer', minimum: 0, maximum: 49 },
-                },
-              },
-            },
-          },
-          monster_props: {
-            type: 'object',
-            required: ['hp', 'atk', 'def', 'gold'],
-          },
-          item_props: {
-            type: 'object',
-            required: ['item_subtype', 'key_color', 'value'],
-          },
-        },
       },
     },
   },

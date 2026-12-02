@@ -1,5 +1,6 @@
 import {
   cellKey,
+  getActiveFloor,
   KeyColor,
   LockType,
   MagicTowerProjectSource,
@@ -35,10 +36,18 @@ export interface ValidationReport {
   };
 }
 
-export function validateMagicTowerProject(project: MagicTowerProjectSource): ValidationReport {
+export function validateMagicTowerProject(
+  project: MagicTowerProjectSource,
+  targetFloorId?: string
+): ValidationReport {
+  const floor =
+    (targetFloorId ? project.floors.find((f) => f.floor_id === targetFloorId) : undefined) ??
+    getActiveFloor(project);
+
   const issues: ValidationIssue[] = [];
-  const { rows, cols } = project.grid;
+  const { rows, cols } = floor.grid;
   const brushMap = buildBrushLookup(project.brushes);
+  const floorLookup = new Map(project.floors.map((f) => [f.floor_id, f]));
 
   const doorsByLock: Record<LockType, number> = {
     yellow: 0,
@@ -54,7 +63,6 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
     none: 0,
   };
 
-  // 1. 合法格子与画板边界校验
   if (rows < MIN_GRID_DIM || rows > MAX_GRID_DIM || cols < MIN_GRID_DIM || cols > MAX_GRID_DIM) {
     issues.push({
       id: 'bounds_invalid',
@@ -71,13 +79,14 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
   const downStairsCells: Array<{ row: number; col: number }> = [];
   const upStairsCells: Array<{ row: number; col: number }> = [];
   const invalidStairTargets: Array<{ row: number; col: number }> = [];
+  const crossFloorMismatchCells: Array<{ row: number; col: number }> = [];
   const doorMissingKeyDefs: Array<{ row: number; col: number }> = [];
 
   let totalWalkable = 0;
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const brushId = project.cells[r]?.[c];
+      const brushId = floor.cells[r]?.[c];
       const brush = brushMap.get(brushId);
       if (!brush) {
         invalidBrushCells.push({ row: r, col: c });
@@ -93,7 +102,7 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         totalWalkable++;
       }
 
-      const override = project.cell_overrides[cellKey(r, c)];
+      const override = floor.cell_overrides[cellKey(r, c)];
 
       if (brush.object_type === 'stairs') {
         const sp = override?.stairs_props ?? brush.stairs_props;
@@ -101,11 +110,20 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         if (dir === 'down') downStairsCells.push({ row: r, col: c });
         else upStairsCells.push({ row: r, col: c });
 
-        const targetFloor = sp?.target_floor?.trim() ?? '';
+        const targetFloorIdStr = sp?.target_floor?.trim() ?? '';
         const tr = sp?.target_cell?.row ?? -1;
         const tc = sp?.target_cell?.col ?? -1;
-        if (!targetFloor || tr < 0 || tr >= MAX_GRID_DIM || tc < 0 || tc >= MAX_GRID_DIM) {
+        if (!targetFloorIdStr || tr < 0 || tr >= MAX_GRID_DIM || tc < 0 || tc >= MAX_GRID_DIM) {
           invalidStairTargets.push({ row: r, col: c });
+        } else {
+          const targetFloor = floorLookup.get(targetFloorIdStr);
+          if (targetFloor) {
+            const targetBrushId = targetFloor.cells[tr]?.[tc];
+            const targetBrush = brushMap.get(targetBrushId);
+            if (!targetBrush || targetBrush.object_type === 'wall') {
+              crossFloorMismatchCells.push({ row: r, col: c });
+            }
+          }
         }
       } else if (brush.object_type === 'door') {
         const dp = override?.door_props ?? brush.door_props;
@@ -151,7 +169,6 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
     });
   }
 
-  // 2. 楼梯与目标校验
   if (downStairsCells.length === 0) {
     issues.push({
       id: 'missing_down_stairs',
@@ -182,12 +199,21 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
       cells: invalidStairTargets,
     });
   }
+  if (crossFloorMismatchCells.length > 0) {
+    issues.push({
+      id: 'cross_floor_stair_wall',
+      severity: 'warning',
+      category: 'stairs_targets',
+      title: '跨层楼梯落点指向了墙壁或越界格',
+      detail: `${crossFloorMismatchCells.length} 个楼梯在目标楼层的落点不是可行走区域，建议核对目标楼层的 target_cell。`,
+      cells: crossFloorMismatchCells,
+    });
+  }
 
-  // 3. 连通性校验（从第一个下楼楼梯或首个可行走格出发）
   const startCell = downStairsCells[0] ?? (() => {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const b = brushMap.get(project.cells[r][c]);
+        const b = brushMap.get(floor.cells[r][c]);
         if (b && b.object_type !== 'wall') return { row: r, col: c };
       }
     }
@@ -218,7 +244,7 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         const nc = curr.col + dc;
         if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
         if (visited[nr][nc]) continue;
-        const nb = brushMap.get(project.cells[nr][nc]);
+        const nb = brushMap.get(floor.cells[nr][nc]);
         if (!nb || nb.object_type === 'wall') continue;
         visited[nr][nc] = true;
         queue.push({ row: nr, col: nc });
@@ -227,7 +253,7 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        const b = brushMap.get(project.cells[r][c]);
+        const b = brushMap.get(floor.cells[r][c]);
         if (!b || b.object_type === 'wall') continue;
         if (!visited[r][c]) {
           unreachableWalkable.push({ row: r, col: c });
@@ -250,7 +276,6 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
     });
   }
 
-  // Check if Up Stairs is reachable
   const unreachableUp = upStairsCells.filter((pos) => !visited[pos.row]?.[pos.col]);
   if (unreachableUp.length > 0) {
     issues.push({
@@ -263,7 +288,6 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
     });
   }
 
-  // 4. 门与钥匙平衡及渐进可达校验
   if (doorMissingKeyDefs.length > 0) {
     issues.push({
       id: 'door_missing_key_id',
@@ -290,7 +314,7 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         severity: 'error',
         category: 'doors_keys',
         title: `缺少${colorLabels[color]}钥匙（有${colorLabels[color]}门无对应钥匙）`,
-        detail: `地图中放置了 ${dCount} 扇${colorLabels[color]}门，但本层没有任何${colorLabels[color]}钥匙。`,
+        detail: `本层放置了 ${dCount} 扇${colorLabels[color]}门，但没有任何${colorLabels[color]}钥匙。`,
         cells: [],
       });
     } else if (dCount > kCount) {
@@ -299,13 +323,12 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         severity: 'warning',
         category: 'doors_keys',
         title: `${colorLabels[color]}钥匙数量少于${colorLabels[color]}门`,
-        detail: `共有 ${dCount} 扇${colorLabels[color]}门，本层仅放置 ${kCount} 把${colorLabels[color]}钥匙（若设计需跨层带钥匙可忽略）。`,
+        detail: `共有 ${dCount} 扇${colorLabels[color]}门，本层仅放置 ${kCount} 把${colorLabels[color]}钥匙（若跨层带钥匙可忽略）。`,
         cells: [],
       });
     }
   });
 
-  // Progressive Key-Lock Simulation from startCell: ensure keys aren't locked exclusively behind their own doors!
   if (startCell && upStairsCells.length > 0) {
     const simVisited = Array.from({ length: rows }, () => Array(cols).fill(false));
     const heldKeys: Record<KeyColor, number> = { yellow: 0, blue: 0, red: 0, none: 0 };
@@ -323,8 +346,8 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
     const collectAndExpand = () => {
       while (queue.length > 0) {
         const curr = queue.shift()!;
-        const b = brushMap.get(project.cells[curr.row][curr.col]);
-        const ov = project.cell_overrides[cellKey(curr.row, curr.col)];
+        const b = brushMap.get(floor.cells[curr.row][curr.col]);
+        const ov = floor.cell_overrides[cellKey(curr.row, curr.col)];
         if (b?.object_type === 'item') {
           const ip = ov?.item_props ?? b.item_props;
           if (ip?.item_subtype === 'key' && ip.key_color !== 'none') {
@@ -337,11 +360,11 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
           const nc = curr.col + dc;
           if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
           if (simVisited[nr][nc]) continue;
-          const nb = brushMap.get(project.cells[nr][nc]);
+          const nb = brushMap.get(floor.cells[nr][nc]);
           if (!nb || nb.object_type === 'wall') continue;
 
           if (nb.object_type === 'door') {
-            const nov = project.cell_overrides[cellKey(nr, nc)];
+            const nov = floor.cell_overrides[cellKey(nr, nc)];
             const dp = nov?.door_props ?? nb.door_props;
             const lock = dp?.lock_type ?? 'yellow';
             if (dp?.locked !== false && lock !== 'none' && lock !== 'iron') {
@@ -382,7 +405,7 @@ export function validateMagicTowerProject(project: MagicTowerProjectSource): Val
         severity: 'warning',
         category: 'doors_keys',
         title: '门锁与钥匙顺序可能导致卡关',
-        detail: '以当前楼层可用钥匙模拟通关，未能解锁到达上楼楼梯的路径（可能存在钥匙被锁在同色门后或需跨层带钥匙）。',
+        detail: '以当前楼层可用钥匙模拟通关，未能解锁到达上楼楼梯的路径（可能需从其他楼层携带钥匙）。',
         cells: blockedUp,
       });
     }

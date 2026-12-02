@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
-import { MagicTowerProjectSource } from '../schema/magicTowerSchema';
-import { buildBrushLookup } from '../schema/defaultProject';
+import { getActiveFloor, MagicTowerProjectSource } from '../schema/magicTowerSchema';
+import { buildBrushLookup, formatFloorTag } from '../schema/defaultProject';
 
 const REFERENCE_IMAGE_URL = '/src/assets/images/magic_tower_topdown_layout_1796224739656.jpg';
 
@@ -18,7 +18,8 @@ export const ReferenceBlueprintView: React.FC<ReferenceBlueprintViewProps> = ({
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
   const brushMap = useMemo(() => buildBrushLookup(project.brushes), [project.brushes]);
-  const { rows, cols } = project.grid;
+  const activeFloor = getActiveFloor(project);
+  const { rows, cols } = activeFloor.grid;
 
   const handleDownloadRefImage = () => {
     const link = document.createElement('a');
@@ -35,10 +36,10 @@ export const ReferenceBlueprintView: React.FC<ReferenceBlueprintViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-6">
           <div className="space-y-2 max-w-2xl">
             <h1 className="text-2xl font-bold tracking-tight text-white text-balance">
-              顶视角参考图与当前画板拓扑对照
+              顶视角参考图与当前楼层拓扑对照
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
-              左侧为经典魔塔 30×30 顶视角视觉参考图；右侧同步展示当前编辑器项目（{rows}×{cols}）的实时画板网格。
+              左侧为经典魔塔 30×30 顶视角视觉参考图；右侧同步展示当前楼层（{formatFloorTag(activeFloor.floor_level)} · {rows}×{cols}）的实时网格。
             </p>
           </div>
 
@@ -96,8 +97,10 @@ export const ReferenceBlueprintView: React.FC<ReferenceBlueprintViewProps> = ({
 
           <section className="flex flex-col bg-[#111622] border border-white/10 rounded-xl p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-100">02. 当前项目实时网格 ({rows} × {cols})</h2>
-              <span className="text-xs text-slate-400 font-mono-tabular">{project.map_name}</span>
+              <h2 className="text-sm font-semibold text-slate-100">
+                02. 当前楼层网格 ({formatFloorTag(activeFloor.floor_level)} · {rows} × {cols})
+              </h2>
+              <span className="text-xs text-slate-400 font-mono-tabular">{activeFloor.floor_name}</span>
             </div>
 
             <div
@@ -107,7 +110,7 @@ export const ReferenceBlueprintView: React.FC<ReferenceBlueprintViewProps> = ({
                 gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
               }}
             >
-              {project.cells.map((rowArr, rIdx) =>
+              {activeFloor.cells.map((rowArr, rIdx) =>
                 rowArr.map((brushId, cIdx) => {
                   const b = brushMap.get(brushId);
                   const isWall = !b || b.object_type === 'wall';

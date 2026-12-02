@@ -5,12 +5,21 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { MagicTowerProjectSource, sanitizeIdentifier } from './schema/magicTowerSchema';
 import {
+  getActiveFloor,
+  MagicTowerProjectSource,
+  sanitizeIdentifier,
+} from './schema/magicTowerSchema';
+import {
+  addFloorRelative,
   buildRuntimeExport,
   createDefaultProject,
+  deleteFloor,
+  duplicateActiveFloor,
+  formatFloorTag,
   parseProjectSourceFile,
-  resizeProjectGrid,
+  resizeFloorGrid,
+  updateFloorInProject,
 } from './schema/defaultProject';
 import { validateMagicTowerProject } from './schema/validationEngine';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
@@ -37,6 +46,18 @@ function loadInitialProject(): MagicTowerProjectSource {
   return createDefaultProject();
 }
 
+function triggerJsonDownload(filename: string, jsonText: string) {
+  const blob = new Blob([jsonText], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('editor');
   const [project, setProject] = useState<MagicTowerProjectSource>(() => loadInitialProject());
@@ -44,7 +65,6 @@ export default function App() {
   const [notice, setNotice] = useState<string | null>(null);
   const sceneRootRef = useRef<THREE.Group | null>(null);
 
-  // Persist independent project source to localStorage automatically
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
@@ -53,7 +73,11 @@ export default function App() {
     }
   }, [project]);
 
-  const validation = useMemo(() => validateMagicTowerProject(project), [project]);
+  const activeFloor = getActiveFloor(project);
+  const validation = useMemo(
+    () => validateMagicTowerProject(project, activeFloor.floor_id),
+    [project, activeFloor.floor_id]
+  );
 
   const showNotice = (msg: string) => {
     setNotice(msg);
@@ -62,8 +86,62 @@ export default function App() {
     }, 4200);
   };
 
-  const handleResizeGrid = (rows: number, cols: number, sealPerimeter: boolean) => {
-    setProject((prev) => resizeProjectGrid(prev, rows, cols, sealPerimeter));
+  const handleSelectFloor = (floorId: string) => {
+    setProject((prev) => ({
+      ...prev,
+      active_floor_id: floorId,
+      updated_at: new Date().toISOString(),
+    }));
+  };
+
+  const handleAddFloor = (direction: 'above' | 'below') => {
+    setProject((prev) => {
+      const next = addFloorRelative(prev, direction);
+      const created = getActiveFloor(next);
+      showNotice(
+        `已在${direction === 'above' ? '上方' : '下方'}新增楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`
+      );
+      return next;
+    });
+  };
+
+  const handleDuplicateFloor = () => {
+    setProject((prev) => {
+      const next = duplicateActiveFloor(prev);
+      const created = getActiveFloor(next);
+      showNotice(`已复制生成新楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`);
+      return next;
+    });
+  };
+
+  const handleDeleteFloor = (floorId: string) => {
+    setProject((prev) => {
+      if (prev.floors.length <= 1) {
+        showNotice('至少需保留 1 个楼层，无法继续删除');
+        return prev;
+      }
+      const next = deleteFloor(prev, floorId);
+      showNotice('已删除选中楼层并切换至相邻楼层');
+      return next;
+    });
+  };
+
+  const handleResizeGrid = (
+    floorId: string,
+    rows: number,
+    cols: number,
+    sealPerimeter: boolean
+  ) => {
+    setProject((prev) => resizeFloorGrid(prev, floorId, rows, cols, sealPerimeter));
+  };
+
+  const handleTileSizeChange = (size: number) => {
+    setProject((prev) =>
+      updateFloorInProject(prev, getActiveFloor(prev).floor_id, (floor) => ({
+        ...floor,
+        grid: { ...floor.grid, tile_size_m: size },
+      }))
+    );
   };
 
   const handleResetProject = () => {
@@ -72,25 +150,25 @@ export default function App() {
     showNotice('已重置为默认 30×30 经典魔塔项目源文件');
   };
 
-  const handleExportBundle = async () => {
+  const handleExportCurrentFloor = async () => {
     if (exporting) return;
     if (!validation.valid) {
       setActiveTab('godot');
-      showNotice(`导出拦截：存在 ${validation.errorCount} 项结构校验错误，请先查看校验详情`);
+      showNotice(`导出拦截：当前楼层存在 ${validation.errorCount} 项校验错误，请先查看校验详情`);
       return;
     }
 
     setExporting(true);
     try {
+      const floor = getActiveFloor(project);
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
-      const baseName = `${slug}_${project.grid.rows}x${project.grid.cols}_v${project.map_version}`;
+      const baseName = `${slug}_${floor.floor_id}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
 
-      // 1. Export deterministic GLB
       if (sceneRootRef.current) {
         await exportProjectRootToGLB(sceneRootRef.current, `${baseName}.glb`);
       } else {
         const textures = createDungeonTextures(4);
-        const built = buildMagicTowerFromProject(project, textures);
+        const built = buildMagicTowerFromProject(project, textures, floor.floor_id);
         try {
           await exportProjectRootToGLB(built.root, `${baseName}.glb`);
         } finally {
@@ -99,20 +177,50 @@ export default function App() {
         }
       }
 
-      // 2. Export deterministic Runtime JSON
-      const { jsonText, fingerprint } = buildRuntimeExport(project);
-      const blob = new Blob([jsonText], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${baseName}.runtime.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const { jsonText, fingerprint } = buildRuntimeExport(project, floor.floor_id);
+      triggerJsonDownload(`${baseName}.runtime.json`, jsonText);
 
-      showNotice(`校验通过并已导出 .glb + .runtime.json（哈希 ${fingerprint}）`);
+      showNotice(
+        `已导出 ${formatFloorTag(floor.floor_level)} 的 .glb + .runtime.json（哈希 ${fingerprint}）`
+      );
     } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportAllFloors = async () => {
+    if (exporting) return;
+    const failedFloor = project.floors.find(
+      (f) => !validateMagicTowerProject(project, f.floor_id).valid
+    );
+    if (failedFloor) {
+      handleSelectFloor(failedFloor.floor_id);
+      setActiveTab('godot');
+      showNotice(
+        `批量导出拦截：${formatFloorTag(failedFloor.floor_level)}（${failedFloor.floor_name}）存在校验错误`
+      );
+      return;
+    }
+
+    setExporting(true);
+    const textures = createDungeonTextures(4);
+    try {
+      const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
+      for (const floor of project.floors) {
+        const baseName = `${slug}_${floor.floor_id}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
+        const built = buildMagicTowerFromProject(project, textures, floor.floor_id);
+        try {
+          await exportProjectRootToGLB(built.root, `${baseName}.glb`);
+        } finally {
+          built.dispose();
+        }
+        const { jsonText } = buildRuntimeExport(project, floor.floor_id);
+        triggerJsonDownload(`${baseName}.runtime.json`, jsonText);
+        await new Promise((resolve) => setTimeout(resolve, 180));
+      }
+      showNotice(`已批量导出全部 ${project.floors.length} 层地图的 .glb + .runtime.json`);
+    } finally {
+      textures.dispose();
       setExporting(false);
     }
   };
@@ -153,14 +261,17 @@ export default function App() {
           })}
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
+          <span className="hidden xl:inline text-xs font-mono-tabular text-slate-400 whitespace-nowrap shrink-0">
+            {formatFloorTag(activeFloor.floor_level)} · {project.floors.length} 层
+          </span>
           <button
             type="button"
-            onClick={handleExportBundle}
+            onClick={handleExportCurrentFloor}
             disabled={exporting}
             className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            {exporting ? '正在导出...' : '校验并导出 GLB + JSON'}
+            {exporting ? '正在导出...' : `导出 ${formatFloorTag(activeFloor.floor_level)} GLB + JSON`}
           </button>
         </div>
       </header>
@@ -171,6 +282,10 @@ export default function App() {
             project={project}
             validation={validation}
             onUpdateProject={setProject}
+            onSelectFloor={handleSelectFloor}
+            onAddFloor={handleAddFloor}
+            onDuplicateFloor={handleDuplicateFloor}
+            onDeleteFloor={handleDeleteFloor}
             onResizeGrid={handleResizeGrid}
             onResetProject={handleResetProject}
             onNotice={showNotice}
@@ -179,13 +294,8 @@ export default function App() {
         {activeTab === 'viewport3d' && (
           <MagicTowerViewport
             project={project}
-            onTileSizeChange={(sz) =>
-              setProject((prev) => ({
-                ...prev,
-                grid: { ...prev.grid, tile_size_m: sz },
-                updated_at: new Date().toISOString(),
-              }))
-            }
+            onSelectFloor={handleSelectFloor}
+            onTileSizeChange={handleTileSizeChange}
             onExportSuccess={showNotice}
             sceneRootRef={sceneRootRef}
           />
@@ -195,7 +305,8 @@ export default function App() {
           <GodotExportView
             project={project}
             validation={validation}
-            onExportGLB={handleExportBundle}
+            onExportCurrentFloor={handleExportCurrentFloor}
+            onExportAllFloors={handleExportAllFloors}
             exporting={exporting}
           />
         )}

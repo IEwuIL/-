@@ -4,6 +4,7 @@ import {
   cellToWorld,
   computeDeterministicHash,
   CustomBrush,
+  getActiveFloor,
   MagicTowerProjectSource,
   MagicTowerRuntimeExport,
   MAX_GRID_DIM,
@@ -11,6 +12,7 @@ import {
   PROJECT_FORMAT_VERSION,
   RuntimeEntity,
   SCHEMA_VERSION,
+  TowerFloor,
 } from './magicTowerSchema';
 
 export const DEFAULT_BRUSHES: CustomBrush[] = [
@@ -288,30 +290,186 @@ const DEFAULT_ASCII_30X30: string[] = [
   '##############################',
 ];
 
+export function formatFloorTag(level: number): string {
+  return level >= 1 ? `F${level}` : `B${Math.abs(level - 1)}`;
+}
+
+function makeFloorId(level: number, existingIds: Set<string>): string {
+  const base = level >= 1 ? `floor_${String(level).padStart(2, '0')}` : `floor_b${Math.abs(level - 1)}`;
+  if (!existingIds.has(base)) return base;
+  let idx = 2;
+  while (existingIds.has(`${base}_${idx}`)) idx++;
+  return `${base}_${idx}`;
+}
+
 export function createDefaultProject(): MagicTowerProjectSource {
   const cells = DEFAULT_ASCII_30X30.map((row) =>
     Array.from(row).map((ch) => CHAR_TO_BRUSH_ID[ch] ?? 'wall_stone')
   );
-  return {
-    project_format_version: PROJECT_FORMAT_VERSION,
-    project_id: 'mt_classic_floor_01',
-    map_name: '魔塔第 1 层 · 暗影回廊',
-    map_version: '1.0.0',
+  const floor1: TowerFloor = {
     floor_id: 'floor_01',
+    floor_name: '第 1 层 · 暗影回廊',
+    floor_level: 1,
     grid: {
       rows: 30,
       cols: 30,
       tile_size_m: 2.0,
     },
-    brushes: DEFAULT_BRUSHES.map((b) => ({ ...b })),
     cells,
     cell_overrides: {},
+  };
+
+  return {
+    project_format_version: PROJECT_FORMAT_VERSION,
+    project_id: 'mt_classic_tower',
+    map_version: '1.0.0',
+    active_floor_id: floor1.floor_id,
+    brushes: DEFAULT_BRUSHES.map((b) => ({ ...b })),
+    floors: [floor1],
     updated_at: '2026-12-02T00:00:00.000Z',
   };
 }
 
-export function resizeProjectGrid(
+export function addFloorRelative(
   project: MagicTowerProjectSource,
+  direction: 'above' | 'below'
+): MagicTowerProjectSource {
+  const active = getActiveFloor(project);
+  const sorted = [...project.floors].sort((a, b) => a.floor_level - b.floor_level);
+  const minLevel = sorted[0]?.floor_level ?? 1;
+  const maxLevel = sorted[sorted.length - 1]?.floor_level ?? 1;
+
+  const nextLevel = direction === 'above' ? maxLevel + 1 : minLevel - 1;
+  const existingIds = new Set(project.floors.map((f) => f.floor_id));
+  const newFloorId = makeFloorId(nextLevel, existingIds);
+
+  const { rows, cols, tile_size_m } = active.grid;
+  const cells: string[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const rowArr: string[] = [];
+    for (let c = 0; c < cols; c++) {
+      const isEdge = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
+      rowArr.push(isEdge ? 'wall_stone' : 'floor_slate');
+    }
+    cells.push(rowArr);
+  }
+
+  // Place starter down & up stairs with auto-linked target_floor
+  const midCol = Math.floor(cols / 2);
+  const downRow = Math.max(1, rows - 3);
+  const upRow = Math.min(rows - 2, 2);
+
+  cells[downRow][midCol] = 'stairs_down';
+  cells[upRow][midCol] = 'stairs_up';
+
+  const neighborFloor =
+    direction === 'above' ? sorted[sorted.length - 1] : sorted[0];
+
+  const newOverrides: Record<string, { stairs_props?: { direction: 'down' | 'up'; target_floor: string; target_cell: { row: number; col: number } } }> = {};
+
+  if (direction === 'above') {
+    newOverrides[cellKey(downRow, midCol)] = {
+      stairs_props: {
+        direction: 'down',
+        target_floor: neighborFloor.floor_id,
+        target_cell: { row: upRow, col: midCol },
+      },
+    };
+    newOverrides[cellKey(upRow, midCol)] = {
+      stairs_props: {
+        direction: 'up',
+        target_floor: `floor_${String(nextLevel + 1).padStart(2, '0')}`,
+        target_cell: { row: downRow, col: midCol },
+      },
+    };
+  } else {
+    newOverrides[cellKey(upRow, midCol)] = {
+      stairs_props: {
+        direction: 'up',
+        target_floor: neighborFloor.floor_id,
+        target_cell: { row: downRow, col: midCol },
+      },
+    };
+    newOverrides[cellKey(downRow, midCol)] = {
+      stairs_props: {
+        direction: 'down',
+        target_floor: `floor_b${Math.abs(nextLevel - 2)}`,
+        target_cell: { row: upRow, col: midCol },
+      },
+    };
+  }
+
+  const labelPrefix = nextLevel >= 1 ? `第 ${nextLevel} 层` : `地下 ${Math.abs(nextLevel - 1)} 层`;
+  const newFloor: TowerFloor = {
+    floor_id: newFloorId,
+    floor_name: `${labelPrefix} · 新建楼层`,
+    floor_level: nextLevel,
+    grid: { rows, cols, tile_size_m },
+    cells,
+    cell_overrides: newOverrides,
+  };
+
+  const nextFloors = [...project.floors, newFloor].sort((a, b) => a.floor_level - b.floor_level);
+  return {
+    ...project,
+    floors: nextFloors,
+    active_floor_id: newFloor.floor_id,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function duplicateActiveFloor(project: MagicTowerProjectSource): MagicTowerProjectSource {
+  const active = getActiveFloor(project);
+  const maxLevel = Math.max(...project.floors.map((f) => f.floor_level));
+  const nextLevel = maxLevel + 1;
+  const existingIds = new Set(project.floors.map((f) => f.floor_id));
+  const newFloorId = makeFloorId(nextLevel, existingIds);
+
+  const cloned: TowerFloor = {
+    floor_id: newFloorId,
+    floor_name: `${active.floor_name} (副本)`,
+    floor_level: nextLevel,
+    grid: { ...active.grid },
+    cells: active.cells.map((r) => [...r]),
+    cell_overrides: JSON.parse(JSON.stringify(active.cell_overrides)),
+  };
+
+  return {
+    ...project,
+    floors: [...project.floors, cloned].sort((a, b) => a.floor_level - b.floor_level),
+    active_floor_id: cloned.floor_id,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function deleteFloor(project: MagicTowerProjectSource, floorId: string): MagicTowerProjectSource {
+  if (project.floors.length <= 1) return project;
+  const remaining = project.floors.filter((f) => f.floor_id !== floorId);
+  const nextActive =
+    project.active_floor_id === floorId ? remaining[0].floor_id : project.active_floor_id;
+  return {
+    ...project,
+    floors: remaining,
+    active_floor_id: nextActive,
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function updateFloorInProject(
+  project: MagicTowerProjectSource,
+  floorId: string,
+  updater: (floor: TowerFloor) => TowerFloor
+): MagicTowerProjectSource {
+  return {
+    ...project,
+    floors: project.floors.map((f) => (f.floor_id === floorId ? updater(f) : f)),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+export function resizeFloorGrid(
+  project: MagicTowerProjectSource,
+  floorId: string,
   nextRowsRaw: number,
   nextColsRaw: number,
   sealPerimeter: boolean
@@ -319,56 +477,51 @@ export function resizeProjectGrid(
   const rows = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextRowsRaw)));
   const cols = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextColsRaw)));
 
-  const cells: string[][] = [];
-  for (let r = 0; r < rows; r++) {
-    const rowArr: string[] = [];
-    for (let c = 0; c < cols; c++) {
-      const isEdge = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
-      if (sealPerimeter && isEdge) {
-        rowArr.push('wall_stone');
-      } else if (r < project.grid.rows && c < project.grid.cols) {
-        const existing = project.cells[r][c];
-        // If old cell was an edge wall that is now interior, convert to floor if sealPerimeter
-        if (
-          sealPerimeter &&
-          existing === 'wall_stone' &&
-          (r === project.grid.rows - 1 || c === project.grid.cols - 1) &&
-          !isEdge
-        ) {
-          rowArr.push('floor_slate');
+  return updateFloorInProject(project, floorId, (floor) => {
+    const cells: string[][] = [];
+    for (let r = 0; r < rows; r++) {
+      const rowArr: string[] = [];
+      for (let c = 0; c < cols; c++) {
+        const isEdge = r === 0 || c === 0 || r === rows - 1 || c === cols - 1;
+        if (sealPerimeter && isEdge) {
+          rowArr.push('wall_stone');
+        } else if (r < floor.grid.rows && c < floor.grid.cols) {
+          const existing = floor.cells[r][c];
+          if (
+            sealPerimeter &&
+            existing === 'wall_stone' &&
+            (r === floor.grid.rows - 1 || c === floor.grid.cols - 1) &&
+            !isEdge
+          ) {
+            rowArr.push('floor_slate');
+          } else {
+            rowArr.push(existing);
+          }
         } else {
-          rowArr.push(existing);
+          rowArr.push(isEdge ? 'wall_stone' : 'floor_slate');
         }
-      } else {
-        rowArr.push(isEdge ? 'wall_stone' : 'floor_slate');
+      }
+      cells.push(rowArr);
+    }
+
+    const nextOverrides: TowerFloor['cell_overrides'] = {};
+    for (const [k, v] of Object.entries(floor.cell_overrides)) {
+      const m = /^r(\d+)_c(\d+)$/.exec(k);
+      if (!m) continue;
+      const r = Number(m[1]);
+      const c = Number(m[2]);
+      if (r < rows && c < cols) {
+        nextOverrides[k] = v;
       }
     }
-    cells.push(rowArr);
-  }
 
-  // Prune out-of-bounds cell_overrides
-  const nextOverrides: typeof project.cell_overrides = {};
-  for (const [k, v] of Object.entries(project.cell_overrides)) {
-    const m = /^r(\d+)_c(\d+)$/.exec(k);
-    if (!m) continue;
-    const r = Number(m[1]);
-    const c = Number(m[2]);
-    if (r < rows && c < cols) {
-      nextOverrides[k] = v;
-    }
-  }
-
-  return {
-    ...project,
-    grid: {
-      ...project.grid,
-      rows,
-      cols,
-    },
-    cells,
-    cell_overrides: nextOverrides,
-    updated_at: new Date().toISOString(),
-  };
+    return {
+      ...floor,
+      grid: { ...floor.grid, rows, cols },
+      cells,
+      cell_overrides: nextOverrides,
+    };
+  });
 }
 
 export function buildBrushLookup(brushes: CustomBrush[]): Map<string, CustomBrush> {
@@ -399,35 +552,38 @@ export function computeDoorRotationY(
   return verticalCorridor ? Number((Math.PI / 2).toFixed(4)) : 0;
 }
 
-/**
- * 生成确定性、可重复的运行时 JSON 数据契约
- * 保证字段顺序稳定、entities 按 (row ASC, col ASC, id ASC) 排序
- */
-export function buildRuntimeExport(project: MagicTowerProjectSource): {
+export function buildRuntimeExport(
+  project: MagicTowerProjectSource,
+  targetFloorId?: string
+): {
   runtime: MagicTowerRuntimeExport;
   jsonText: string;
   fingerprint: string;
 } {
-  const { rows, cols, tile_size_m } = project.grid;
+  const floor =
+    (targetFloorId ? project.floors.find((f) => f.floor_id === targetFloorId) : undefined) ??
+    getActiveFloor(project);
+
+  const { rows, cols, tile_size_m } = floor.grid;
   const brushMap = buildBrushLookup(project.brushes);
   const entities: RuntimeEntity[] = [];
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const brushId = project.cells[r][c];
+      const brushId = floor.cells[r][c];
       const brush = brushMap.get(brushId);
       if (!brush || brush.object_type === 'wall' || brush.object_type === 'floor') {
         continue;
       }
 
-      const override = project.cell_overrides[cellKey(r, c)];
+      const override = floor.cell_overrides[cellKey(r, c)];
       const customName = override?.custom_name?.trim() || brush.name;
       const glbNodeName = buildGlbNodeName(brush.object_type, brush.id, r, c);
       const id = `${brush.object_type}_r${String(r).padStart(2, '0')}_c${String(c).padStart(2, '0')}`;
       const worldPos = cellToWorld(r, c, rows, cols, tile_size_m);
       const rotationY =
         brush.object_type === 'door'
-          ? computeDoorRotationY(project.cells, brushMap, r, c, rows, cols)
+          ? computeDoorRotationY(floor.cells, brushMap, r, c, rows, cols)
           : 0;
 
       const entity: RuntimeEntity = {
@@ -470,7 +626,6 @@ export function buildRuntimeExport(project: MagicTowerProjectSource): {
     return a.id.localeCompare(b.id);
   });
 
-  // Deterministic sorted brush catalog (only keeping stable key order)
   const brushCatalog = [...project.brushes]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((b) => ({
@@ -483,9 +638,9 @@ export function buildRuntimeExport(project: MagicTowerProjectSource): {
   const runtime: MagicTowerRuntimeExport = {
     schema_version: SCHEMA_VERSION,
     project_id: project.project_id,
-    map_name: project.map_name,
+    map_name: floor.floor_name,
     map_version: project.map_version,
-    floor_id: project.floor_id,
+    floor_id: floor.floor_id,
     grid: {
       rows,
       cols,
@@ -512,7 +667,7 @@ export function buildRuntimeExport(project: MagicTowerProjectSource): {
       },
     },
     brush_catalog: brushCatalog,
-    layout_matrix: project.cells.map((row) => [...row]),
+    layout_matrix: floor.cells.map((row) => [...row]),
     entities,
   };
 
@@ -522,42 +677,80 @@ export function buildRuntimeExport(project: MagicTowerProjectSource): {
 }
 
 export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource {
-  const parsed = JSON.parse(rawJson) as Partial<MagicTowerProjectSource>;
+  const parsed = JSON.parse(rawJson) as Record<string, unknown>;
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('项目文件格式无效：根节点必须是 JSON 对象');
-  }
-  if (!parsed.grid || typeof parsed.grid.rows !== 'number' || typeof parsed.grid.cols !== 'number') {
-    throw new Error('项目文件缺少有效的 grid 尺寸配置');
-  }
-  if (
-    parsed.grid.rows < MIN_GRID_DIM ||
-    parsed.grid.rows > MAX_GRID_DIM ||
-    parsed.grid.cols < MIN_GRID_DIM ||
-    parsed.grid.cols > MAX_GRID_DIM
-  ) {
-    throw new Error(`画板尺寸必须在 ${MIN_GRID_DIM}×${MIN_GRID_DIM} 到 ${MAX_GRID_DIM}×${MAX_GRID_DIM} 之间`);
-  }
-  if (!Array.isArray(parsed.cells) || parsed.cells.length !== parsed.grid.rows) {
-    throw new Error('项目文件 cells 行数与 grid.rows 不匹配');
   }
   if (!Array.isArray(parsed.brushes) || parsed.brushes.length === 0) {
     throw new Error('项目文件缺少 brushes 画笔定义');
   }
 
-  return {
-    project_format_version: parsed.project_format_version ?? PROJECT_FORMAT_VERSION,
-    project_id: parsed.project_id ?? 'mt_imported_project',
-    map_name: parsed.map_name ?? '导入的魔塔地图',
-    map_version: parsed.map_version ?? '1.0.0',
-    floor_id: parsed.floor_id ?? 'floor_01',
+  // v1.1.0 multi-floor format
+  if (Array.isArray(parsed.floors) && parsed.floors.length > 0) {
+    const floors = (parsed.floors as TowerFloor[]).map((f, idx) => {
+      if (
+        !f.grid ||
+        f.grid.rows < MIN_GRID_DIM ||
+        f.grid.rows > MAX_GRID_DIM ||
+        f.grid.cols < MIN_GRID_DIM ||
+        f.grid.cols > MAX_GRID_DIM
+      ) {
+        throw new Error(`楼层 ${f.floor_id || idx} 尺寸超出 ${MIN_GRID_DIM}×${MIN_GRID_DIM} 至 ${MAX_GRID_DIM}×${MAX_GRID_DIM} 范围`);
+      }
+      return {
+        floor_id: f.floor_id || `floor_${String(idx + 1).padStart(2, '0')}`,
+        floor_name: f.floor_name || `第 ${idx + 1} 层`,
+        floor_level: typeof f.floor_level === 'number' ? f.floor_level : idx + 1,
+        grid: {
+          rows: f.grid.rows,
+          cols: f.grid.cols,
+          tile_size_m: Number(f.grid.tile_size_m) || 2.0,
+        },
+        cells: f.cells,
+        cell_overrides: f.cell_overrides ?? {},
+      };
+    });
+
+    return {
+      project_format_version: String(parsed.project_format_version ?? PROJECT_FORMAT_VERSION),
+      project_id: String(parsed.project_id ?? 'mt_imported_tower'),
+      map_version: String(parsed.map_version ?? '1.0.0'),
+      active_floor_id: String(parsed.active_floor_id ?? floors[0].floor_id),
+      brushes: parsed.brushes as CustomBrush[],
+      floors: floors.sort((a, b) => a.floor_level - b.floor_level),
+      updated_at: String(parsed.updated_at ?? new Date().toISOString()),
+    };
+  }
+
+  // Backward compatibility: v1.0.0 single-floor format
+  const legacyGrid = parsed.grid as { rows: number; cols: number; tile_size_m?: number } | undefined;
+  if (!legacyGrid || typeof legacyGrid.rows !== 'number' || typeof legacyGrid.cols !== 'number') {
+    throw new Error('项目文件缺少有效的 grid 或 floors 配置');
+  }
+  if (!Array.isArray(parsed.cells) || parsed.cells.length !== legacyGrid.rows) {
+    throw new Error('项目文件 cells 行数与 grid.rows 不匹配');
+  }
+
+  const singleFloor: TowerFloor = {
+    floor_id: String(parsed.floor_id ?? 'floor_01'),
+    floor_name: String(parsed.map_name ?? '第 1 层'),
+    floor_level: 1,
     grid: {
-      rows: parsed.grid.rows,
-      cols: parsed.grid.cols,
-      tile_size_m: Number(parsed.grid.tile_size_m) || 2.0,
+      rows: legacyGrid.rows,
+      cols: legacyGrid.cols,
+      tile_size_m: Number(legacyGrid.tile_size_m) || 2.0,
     },
-    brushes: parsed.brushes,
-    cells: parsed.cells,
-    cell_overrides: parsed.cell_overrides ?? {},
-    updated_at: parsed.updated_at ?? new Date().toISOString(),
+    cells: parsed.cells as string[][],
+    cell_overrides: (parsed.cell_overrides as TowerFloor['cell_overrides']) ?? {},
+  };
+
+  return {
+    project_format_version: PROJECT_FORMAT_VERSION,
+    project_id: String(parsed.project_id ?? 'mt_imported_tower'),
+    map_version: String(parsed.map_version ?? '1.0.0'),
+    active_floor_id: singleFloor.floor_id,
+    brushes: parsed.brushes as CustomBrush[],
+    floors: [singleFloor],
+    updated_at: String(parsed.updated_at ?? new Date().toISOString()),
   };
 }

@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 import {
+  getActiveFloor,
   MagicTowerProjectSource,
   RUNTIME_JSON_SCHEMA_DOC,
   SCHEMA_VERSION,
 } from '../schema/magicTowerSchema';
-import { buildRuntimeExport } from '../schema/defaultProject';
+import { buildRuntimeExport, formatFloorTag } from '../schema/defaultProject';
 
 interface SchemaContractViewProps {
   project: MagicTowerProjectSource;
@@ -15,7 +16,11 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({ project 
   const [sampleMode, setSampleMode] = useState<'runtime' | 'schema' | 'project'>('runtime');
   const [copied, setCopied] = useState(false);
 
-  const { jsonText, fingerprint } = useMemo(() => buildRuntimeExport(project), [project]);
+  const activeFloor = getActiveFloor(project);
+  const { jsonText, fingerprint } = useMemo(
+    () => buildRuntimeExport(project, activeFloor.floor_id),
+    [project, activeFloor.floor_id]
+  );
   const schemaText = useMemo(() => JSON.stringify(RUNTIME_JSON_SCHEMA_DOC, null, 2), []);
   const projectText = useMemo(() => JSON.stringify(project, null, 2), [project]);
 
@@ -53,14 +58,12 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({ project 
               数据契约、JSON Schema 与可重复导出样例
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
-              编辑器内部使用独立项目源文件（.mtproj.json）持久化自定义画笔与地图状态；导出时编译生成确定性的运行时 JSON 与层级可预测的 GLB 模型。
+              编辑器内部使用多楼层项目源文件（.mtproj.json v1.1.0）持久化各楼层与共享画笔库；导出时按楼层编译为标准运行时 JSON 与节点名可预测的 GLB。
             </p>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 font-mono-tabular pt-1">
+              <span>当前预览楼层: {formatFloorTag(activeFloor.floor_level)} ({activeFloor.floor_id})</span>
+              <span aria-hidden="true">·</span>
               <span>schema_version: {SCHEMA_VERSION}</span>
-              <span aria-hidden="true">·</span>
-              <span>坐标系: +Y Up / 右手系</span>
-              <span aria-hidden="true">·</span>
-              <span>原点: 网格几何中心 (Y=0)</span>
               <span aria-hidden="true">·</span>
               <span>确定性校验哈希: {fingerprint}</span>
             </div>
@@ -76,9 +79,7 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({ project 
           </button>
         </div>
 
-        {/* Specification Table + Live Sample */}
         <div className="grid grid-cols-1 lg:grid-cols-[440px_1fr] gap-6 items-start">
-          {/* Spec Table */}
           <section className="bg-[#111622] border border-white/10 rounded-xl p-5 space-y-4">
             <h2 className="text-sm font-semibold text-white">01. 核心字段与坐标映射契约</h2>
 
@@ -104,7 +105,6 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({ project 
             </div>
           </section>
 
-          {/* Live Deterministic JSON Preview */}
           <section className="bg-[#111622] border border-white/10 rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
@@ -112,7 +112,7 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({ project 
                   [
                     ['runtime', '运行时导出 JSON 样例'],
                     ['schema', 'JSON Schema 定义'],
-                    ['project', '项目源文件 (.mtproj)'],
+                    ['project', '多楼层源文件 (.mtproj)'],
                   ] as const
                 ).map(([id, label]) => (
                   <button

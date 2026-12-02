@@ -6,6 +6,7 @@ import {
   cellKey,
   cellToWorld,
   CustomBrush,
+  getActiveFloor,
   MagicTowerProjectSource,
   ModelId,
 } from '../schema/magicTowerSchema';
@@ -42,7 +43,7 @@ function createPlaceholderPlinth(
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
   trackMat: (m: THREE.Material) => THREE.Material
 ): THREE.Mesh[] {
-  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.34, tileSize * 0.38, tileSize * 0.06, 14));
+  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.38, tileSize * 0.42, tileSize * 0.06, 16));
   baseGeo.translate(0, tileSize * 0.03, 0);
   const baseMesh = new THREE.Mesh(baseGeo, matDark);
   baseMesh.name = 'Plinth_Base';
@@ -52,11 +53,11 @@ function createPlaceholderPlinth(
   const rimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: ringColor,
-      roughness: 0.35,
+      roughness: 0.32,
       metalness: 0.65,
     })
   );
-  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.025, 14));
+  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.35, tileSize * 0.35, tileSize * 0.025, 16));
   rimGeo.translate(0, tileSize * 0.0725, 0);
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
   rimMesh.name = 'Plinth_AccentRing';
@@ -92,26 +93,26 @@ function buildDoorGroup(
   group.name = buildGlbNodeName('door', brush.id, row, col);
 
   const kind = modelToDoorKind(brush.model_id);
-  const doorH = wallHeight * 0.88;
-  const pillarW = tileSize * 0.14;
-  const pillarGeo = trackGeo(new THREE.BoxGeometry(pillarW, wallHeight * 0.94, tileSize * 0.28));
+  const doorH = wallHeight * 0.92;
+  const pillarW = tileSize * 0.15;
+  const pillarGeo = trackGeo(new THREE.BoxGeometry(pillarW, wallHeight * 0.96, tileSize * 0.3));
 
   const leftPillar = new THREE.Mesh(pillarGeo, matStoneTrim);
   leftPillar.name = 'Door_Pillar_L';
-  leftPillar.position.set(-tileSize * 0.43, wallHeight * 0.47, 0);
+  leftPillar.position.set(-tileSize * 0.425, wallHeight * 0.48, 0);
   leftPillar.castShadow = true;
   leftPillar.receiveShadow = true;
 
   const rightPillar = new THREE.Mesh(pillarGeo, matStoneTrim);
   rightPillar.name = 'Door_Pillar_R';
-  rightPillar.position.set(tileSize * 0.43, wallHeight * 0.47, 0);
+  rightPillar.position.set(tileSize * 0.425, wallHeight * 0.48, 0);
   rightPillar.castShadow = true;
   rightPillar.receiveShadow = true;
 
-  const lintelGeo = trackGeo(new THREE.BoxGeometry(tileSize, tileSize * 0.16, tileSize * 0.3));
+  const lintelGeo = trackGeo(new THREE.BoxGeometry(tileSize, tileSize * 0.18, tileSize * 0.34));
   const lintel = new THREE.Mesh(lintelGeo, matStoneTrim);
   lintel.name = 'Door_Lintel';
-  lintel.position.set(0, wallHeight * 0.94, 0);
+  lintel.position.set(0, wallHeight * 0.96, 0);
   lintel.castShadow = true;
   lintel.receiveShadow = true;
 
@@ -122,14 +123,14 @@ function buildDoorGroup(
       metalness: kind === 'G' ? 0.82 : 0.45,
     })
   );
-  const leafGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, doorH, tileSize * 0.14));
+  const leafGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, doorH, tileSize * 0.16));
   const leaf = new THREE.Mesh(leafGeo, leafMat);
   leaf.name = 'Door_Leaf';
   leaf.position.set(0, doorH / 2, 0);
   leaf.castShadow = true;
   leaf.receiveShadow = true;
 
-  const sillGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.96, 0.04, tileSize * 0.32));
+  const sillGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.96, 0.04, tileSize * 0.34));
   const sill = new THREE.Mesh(sillGeo, matStoneTrim);
   sill.name = 'Door_Sill';
   sill.position.set(0, 0.02, 0);
@@ -170,30 +171,30 @@ function buildStairGroup(
   );
 
   const steps = 5;
-  const width = tileSize * 0.76;
-  const depth = (tileSize * 0.84) / steps;
+  const width = tileSize * 0.8;
+  const depth = (tileSize * 0.88) / steps;
   for (let i = 0; i < steps; i++) {
-    const h = isUp ? ((i + 1) / steps) * (tileSize * 0.68) : ((steps - i) / steps) * (tileSize * 0.45);
+    const h = isUp ? ((i + 1) / steps) * (tileSize * 0.72) : ((steps - i) / steps) * (tileSize * 0.5);
     const geo = trackGeo(new THREE.BoxGeometry(width, h, depth));
     const mesh = new THREE.Mesh(geo, stepMat);
     mesh.name = `Stair_Step_${i + 1}`;
-    const zOffset = -tileSize * 0.42 + depth * (i + 0.5);
+    const zOffset = -tileSize * 0.44 + depth * (i + 0.5);
     mesh.position.set(0, h / 2, zOffset);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   }
 
-  const curbGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.1, tileSize * 0.55, tileSize * 0.88));
+  const curbGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.1, tileSize * 0.58, tileSize * 0.92));
   const leftCurb = new THREE.Mesh(curbGeo, matStoneTrim);
   leftCurb.name = 'Stair_Curb_L';
-  leftCurb.position.set(-tileSize * 0.42, tileSize * 0.275, 0);
+  leftCurb.position.set(-tileSize * 0.44, tileSize * 0.29, 0);
   leftCurb.castShadow = true;
   leftCurb.receiveShadow = true;
 
   const rightCurb = new THREE.Mesh(curbGeo, matStoneTrim);
   rightCurb.name = 'Stair_Curb_R';
-  rightCurb.position.set(tileSize * 0.42, tileSize * 0.275, 0);
+  rightCurb.position.set(tileSize * 0.44, tileSize * 0.29, 0);
   rightCurb.castShadow = true;
   rightCurb.receiveShadow = true;
 
@@ -207,10 +208,10 @@ function buildStairGroup(
       metalness: 0.4,
     })
   );
-  const beaconGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.68, tileSize * 0.04, tileSize * 0.12));
+  const beaconGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, tileSize * 0.05, tileSize * 0.14));
   const beacon = new THREE.Mesh(beaconGeo, beaconMat);
   beacon.name = 'Stair_Beacon';
-  beacon.position.set(0, isUp ? tileSize * 0.7 : tileSize * 0.04, isUp ? tileSize * 0.34 : -tileSize * 0.34);
+  beacon.position.set(0, isUp ? tileSize * 0.74 : tileSize * 0.05, isUp ? tileSize * 0.36 : -tileSize * 0.36);
 
   group.add(leftCurb, rightCurb, beacon);
 
@@ -220,6 +221,9 @@ function buildStairGroup(
   return group;
 }
 
+/**
+ * 更大尺寸、高辨识度的 Q版（Chibi）多部件怪物模型
+ */
 function buildMonsterGroup(
   brush: CustomBrush,
   customName: string,
@@ -240,162 +244,270 @@ function buildMonsterGroup(
   group.add(...plinth);
 
   const yBase = tileSize * 0.085;
-  const eyeMat = trackMat(
+  const whiteMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.05 }));
+  const darkEyeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.1 }));
+  const glowEyeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: brush.model_id === 'wizard_boss' ? 0xf43f5e : 0xfef08a,
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.9,
       roughness: 0.2,
     })
   );
 
   if (brush.model_id === 'slime_green' || brush.model_id === 'slime_red') {
+    // Q版大史莱姆：肥圆果冻身 + 顶部萌芽触角 + 大圆眼 + 腮红点
     const slimeMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: tintColor,
-        roughness: 0.28,
-        metalness: 0.05,
+        roughness: 0.22,
+        metalness: 0.06,
       })
     );
-    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.26, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65));
+    const cheekMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: brush.model_id === 'slime_red' ? 0xfde047 : 0xfb7185,
+        roughness: 0.4,
+      })
+    );
+
+    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.34, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.68));
     const body = new THREE.Mesh(bodyGeo, slimeMat);
     body.name = 'Slime_Body';
-    body.scale.set(1, 0.88, 1);
-    body.position.set(0, yBase + tileSize * 0.04, 0);
+    body.scale.set(1.06, 0.88, 1.02);
+    body.position.set(0, yBase + tileSize * 0.08, 0);
     body.castShadow = true;
 
-    const crestGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.1, 10, 8));
-    const crest = new THREE.Mesh(crestGeo, slimeMat);
-    crest.name = 'Slime_Crest';
-    crest.position.set(0, yBase + tileSize * 0.24, -tileSize * 0.04);
+    const dropGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.09, 10, 8));
+    const drop = new THREE.Mesh(dropGeo, slimeMat);
+    drop.name = 'Slime_TopDrop';
+    drop.scale.set(0.85, 1.35, 0.85);
+    drop.position.set(0, yBase + tileSize * 0.4, -tileSize * 0.02);
+    drop.castShadow = true;
 
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.036, 8, 8));
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-tileSize * 0.09, yBase + tileSize * 0.14, tileSize * 0.21);
-    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(tileSize * 0.09, yBase + tileSize * 0.14, tileSize * 0.21);
+    const scleraGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.065, 10, 8));
+    const scleraL = new THREE.Mesh(scleraGeo, whiteMat);
+    scleraL.position.set(-tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.27);
+    const scleraR = new THREE.Mesh(scleraGeo, whiteMat);
+    scleraR.position.set(tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.27);
 
-    group.add(body, crest, eyeL, eyeR);
+    const pupilGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.036, 8, 8));
+    const pupilL = new THREE.Mesh(pupilGeo, darkEyeMat);
+    pupilL.position.set(-tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.32);
+    const pupilR = new THREE.Mesh(pupilGeo, darkEyeMat);
+    pupilR.position.set(tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.32);
+
+    const cheekGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.042, 8, 8));
+    const cheekL = new THREE.Mesh(cheekGeo, cheekMat);
+    cheekL.scale.set(1.2, 0.7, 0.6);
+    cheekL.position.set(-tileSize * 0.22, yBase + tileSize * 0.15, tileSize * 0.24);
+    const cheekR = new THREE.Mesh(cheekGeo, cheekMat);
+    cheekR.scale.set(1.2, 0.7, 0.6);
+    cheekR.position.set(tileSize * 0.22, yBase + tileSize * 0.15, tileSize * 0.24);
+
+    group.add(body, drop, scleraL, scleraR, pupilL, pupilR, cheekL, cheekR);
   } else if (brush.model_id === 'bat') {
-    const batMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.55, metalness: 0.15 }));
-    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.65, metalness: 0.1 }));
+    // Q版吸血蝙蝠：大圆头 + 尖长耳朵 + 虎牙 + 双段展开翼
+    const batMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.48, metalness: 0.15 }));
+    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.6, metalness: 0.12 }));
+    const earInnerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 }));
 
-    const torsoGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.14, tileSize * 0.34, 8));
-    const torso = new THREE.Mesh(torsoGeo, batMat);
-    torso.position.set(0, yBase + tileSize * 0.28, 0);
-    torso.castShadow = true;
+    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.19, 14, 10));
+    const body = new THREE.Mesh(bodyGeo, batMat);
+    body.scale.set(1.0, 1.15, 0.9);
+    body.position.set(0, yBase + tileSize * 0.32, 0);
+    body.castShadow = true;
 
-    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.11, 10, 8));
+    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.21, 14, 12));
     const head = new THREE.Mesh(headGeo, batMat);
-    head.position.set(0, yBase + tileSize * 0.44, tileSize * 0.03);
+    head.position.set(0, yBase + tileSize * 0.58, tileSize * 0.04);
+    head.castShadow = true;
 
-    const wingGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.28, tileSize * 0.16, tileSize * 0.03));
-    const wingL = new THREE.Mesh(wingGeo, wingMat);
-    wingL.position.set(-tileSize * 0.2, yBase + tileSize * 0.34, -tileSize * 0.02);
-    wingL.rotation.z = 0.35;
-    wingL.castShadow = true;
+    const earGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.08, tileSize * 0.22, 6));
+    const earL = new THREE.Mesh(earGeo, earInnerMat);
+    earL.position.set(-tileSize * 0.14, yBase + tileSize * 0.8, tileSize * 0.02);
+    earL.rotation.z = 0.28;
+    const earR = new THREE.Mesh(earGeo, earInnerMat);
+    earR.position.set(tileSize * 0.14, yBase + tileSize * 0.8, tileSize * 0.02);
+    earR.rotation.z = -0.28;
 
-    const wingR = new THREE.Mesh(wingGeo, wingMat);
-    wingR.position.set(tileSize * 0.2, yBase + tileSize * 0.34, -tileSize * 0.02);
-    wingR.rotation.z = -0.35;
-    wingR.castShadow = true;
+    const wingInnerGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.26, tileSize * 0.2, tileSize * 0.04));
+    const wingOuterGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.22, tileSize * 0.16, tileSize * 0.035));
 
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.028, 6, 6));
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-tileSize * 0.045, yBase + tileSize * 0.46, tileSize * 0.12);
-    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(tileSize * 0.045, yBase + tileSize * 0.46, tileSize * 0.12);
+    const wingL1 = new THREE.Mesh(wingInnerGeo, wingMat);
+    wingL1.position.set(-tileSize * 0.24, yBase + tileSize * 0.44, -tileSize * 0.04);
+    wingL1.rotation.z = 0.28;
+    wingL1.castShadow = true;
 
-    group.add(torso, head, wingL, wingR, eyeL, eyeR);
+    const wingL2 = new THREE.Mesh(wingOuterGeo, wingMat);
+    wingL2.position.set(-tileSize * 0.4, yBase + tileSize * 0.4, -tileSize * 0.02);
+    wingL2.rotation.z = -0.35;
+
+    const wingR1 = new THREE.Mesh(wingInnerGeo, wingMat);
+    wingR1.position.set(tileSize * 0.24, yBase + tileSize * 0.44, -tileSize * 0.04);
+    wingR1.rotation.z = -0.28;
+    wingR1.castShadow = true;
+
+    const wingR2 = new THREE.Mesh(wingOuterGeo, wingMat);
+    wingR2.position.set(tileSize * 0.4, yBase + tileSize * 0.4, -tileSize * 0.02);
+    wingR2.rotation.z = 0.35;
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.045, 8, 8));
+    const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.6, tileSize * 0.21);
+    const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.6, tileSize * 0.21);
+
+    const fangGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.022, tileSize * 0.06, 6));
+    fangGeo.rotateX(Math.PI);
+    const fangL = new THREE.Mesh(fangGeo, whiteMat);
+    fangL.position.set(-tileSize * 0.045, yBase + tileSize * 0.48, tileSize * 0.22);
+    const fangR = new THREE.Mesh(fangGeo, whiteMat);
+    fangR.position.set(tileSize * 0.045, yBase + tileSize * 0.48, tileSize * 0.22);
+
+    group.add(body, head, earL, earR, wingL1, wingL2, wingR1, wingR2, eyeL, eyeR, fangL, fangR);
   } else if (brush.model_id === 'skeleton') {
-    const boneMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.65, metalness: 0.05 }));
-    const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.85 }));
+    // Q版骷髅士兵：大头颅 + 黑眼眶发光瞳孔 + 宽阔肋骨躯干 + 铁剑圆盾 + 小短靴
+    const boneMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.6, metalness: 0.06 }));
+    const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.88 }));
+    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 }));
 
-    const torsoGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.12, tileSize * 0.1, tileSize * 0.32, 8));
+    const footGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.11, tileSize * 0.08, tileSize * 0.16));
+    const footL = new THREE.Mesh(footGeo, boneMat);
+    footL.position.set(-tileSize * 0.1, yBase + tileSize * 0.04, tileSize * 0.02);
+    const footR = new THREE.Mesh(footGeo, boneMat);
+    footR.position.set(tileSize * 0.1, yBase + tileSize * 0.04, tileSize * 0.02);
+
+    const torsoGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.26, tileSize * 0.24, tileSize * 0.18));
     const torso = new THREE.Mesh(torsoGeo, boneMat);
-    torso.position.set(0, yBase + tileSize * 0.18, 0);
+    torso.position.set(0, yBase + tileSize * 0.22, 0);
     torso.castShadow = true;
 
-    const skullGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.12, 10, 8));
+    const skullGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.34, tileSize * 0.32, tileSize * 0.32));
     const skull = new THREE.Mesh(skullGeo, boneMat);
-    skull.position.set(0, yBase + tileSize * 0.44, 0);
+    skull.position.set(0, yBase + tileSize * 0.54, 0);
     skull.castShadow = true;
 
-    const swordGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.05, tileSize * 0.36, tileSize * 0.03));
+    const socketGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.09, tileSize * 0.09, tileSize * 0.04));
+    const socketL = new THREE.Mesh(socketGeo, darkEyeMat);
+    socketL.position.set(-tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.155);
+    const socketR = new THREE.Mesh(socketGeo, darkEyeMat);
+    socketR.position.set(tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.155);
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.024, 6, 6));
+    const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.175);
+    const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.175);
+
+    const swordGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.07, tileSize * 0.42, tileSize * 0.035));
     const sword = new THREE.Mesh(swordGeo, ironMat);
-    sword.position.set(tileSize * 0.2, yBase + tileSize * 0.28, tileSize * 0.06);
+    sword.position.set(tileSize * 0.26, yBase + tileSize * 0.34, tileSize * 0.08);
     sword.rotation.x = 0.25;
+    sword.castShadow = true;
 
-    const shieldGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.13, tileSize * 0.13, tileSize * 0.04, 12));
+    const shieldGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.18, tileSize * 0.18, tileSize * 0.05, 14));
     shieldGeo.rotateX(Math.PI / 2);
-    const shield = new THREE.Mesh(shieldGeo, ironMat);
-    shield.position.set(-tileSize * 0.18, yBase + tileSize * 0.22, tileSize * 0.1);
+    const shield = new THREE.Mesh(shieldGeo, woodMat);
+    shield.position.set(-tileSize * 0.24, yBase + tileSize * 0.26, tileSize * 0.12);
+    shield.castShadow = true;
 
-    group.add(torso, skull, sword, shield);
+    group.add(footL, footR, torso, skull, socketL, socketR, eyeL, eyeR, sword, shield);
   } else if (brush.model_id === 'guard') {
+    // Q版重甲守卫：大号肩甲 + 罐头重甲身 + 巨型十字盾 + 高冠红金羽盔
     const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.26, metalness: 0.88 }));
-    const trimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.82 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.84 }));
+    const plumeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 }));
 
-    const bodyGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.18, tileSize * 0.22, tileSize * 0.42, 10));
+    const bodyGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.24, tileSize * 0.28, tileSize * 0.38, 12));
     const body = new THREE.Mesh(bodyGeo, steelMat);
-    body.position.set(0, yBase + tileSize * 0.21, 0);
+    body.position.set(0, yBase + tileSize * 0.2, 0);
     body.castShadow = true;
 
-    const helmGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.13, tileSize * 0.15, tileSize * 0.2, 10));
+    const pauldronGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.13, 10, 8));
+    const pauldronL = new THREE.Mesh(pauldronGeo, steelMat);
+    pauldronL.position.set(-tileSize * 0.24, yBase + tileSize * 0.34, 0);
+    const pauldronR = new THREE.Mesh(pauldronGeo, steelMat);
+    pauldronR.position.set(tileSize * 0.24, yBase + tileSize * 0.34, 0);
+
+    const helmGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.21, tileSize * 0.22, tileSize * 0.32, 12));
     const helm = new THREE.Mesh(helmGeo, steelMat);
-    helm.position.set(0, yBase + tileSize * 0.51, 0);
+    helm.position.set(0, yBase + tileSize * 0.56, 0);
+    helm.castShadow = true;
 
-    const crestGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.05, tileSize * 0.12, tileSize * 0.2));
-    const crest = new THREE.Mesh(crestGeo, trimMat);
-    crest.position.set(0, yBase + tileSize * 0.65, 0);
+    const visorGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.28, tileSize * 0.06, tileSize * 0.08));
+    const visor = new THREE.Mesh(visorGeo, darkEyeMat);
+    visor.position.set(0, yBase + tileSize * 0.56, tileSize * 0.18);
 
-    const shieldGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.06, tileSize * 0.36, tileSize * 0.24));
+    const plumeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.18, tileSize * 0.26));
+    const plume = new THREE.Mesh(plumeGeo, plumeMat);
+    plume.position.set(0, yBase + tileSize * 0.78, -tileSize * 0.02);
+
+    const shieldGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.07, tileSize * 0.44, tileSize * 0.32));
     const shield = new THREE.Mesh(shieldGeo, steelMat);
-    shield.position.set(-tileSize * 0.24, yBase + tileSize * 0.26, tileSize * 0.06);
+    shield.position.set(-tileSize * 0.32, yBase + tileSize * 0.28, tileSize * 0.1);
+    shield.castShadow = true;
 
-    const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.05, tileSize * 0.48, tileSize * 0.06));
-    const blade = new THREE.Mesh(bladeGeo, trimMat);
-    blade.position.set(tileSize * 0.24, yBase + tileSize * 0.34, tileSize * 0.08);
-    blade.rotation.x = 0.2;
+    const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.58, tileSize * 0.06));
+    const blade = new THREE.Mesh(bladeGeo, goldMat);
+    blade.position.set(tileSize * 0.32, yBase + tileSize * 0.4, tileSize * 0.1);
+    blade.rotation.x = 0.22;
+    blade.castShadow = true;
 
-    group.add(body, helm, crest, shield, blade);
+    group.add(body, pauldronL, pauldronR, helm, visor, plume, shield, blade);
   } else {
-    // wizard_boss or fallback monster silhouette
-    const robeMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.68, metalness: 0.18 }));
-    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.25, metalness: 0.85 }));
+    // Q版暗黑巫师 Boss：大斗篷 + 黄金法帽环 + 弯尖巫师帽 + 发光魔杖水晶球
+    const robeMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.62, metalness: 0.2 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.86 }));
     const orbMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xe879f9,
         emissive: 0xc026d3,
-        emissiveIntensity: 0.9,
+        emissiveIntensity: 0.95,
         roughness: 0.15,
         metalness: 0.2,
       })
     );
 
-    const robeGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.28, tileSize * 0.64, 12));
+    const robeGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.34, tileSize * 0.52, 14));
     const robe = new THREE.Mesh(robeGeo, robeMat);
-    robe.position.set(0, yBase + tileSize * 0.32, 0);
+    robe.position.set(0, yBase + tileSize * 0.26, 0);
     robe.castShadow = true;
 
-    const hoodGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.14, 10, 8));
-    const hood = new THREE.Mesh(hoodGeo, robeMat);
-    hood.position.set(0, yBase + tileSize * 0.66, 0);
+    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.21, 14, 12));
+    const head = new THREE.Mesh(headGeo, darkEyeMat);
+    head.position.set(0, yBase + tileSize * 0.54, 0);
 
-    const crownGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.12, tileSize * 0.024, 8, 16));
-    crownGeo.rotateX(Math.PI / 2);
-    const crown = new THREE.Mesh(crownGeo, goldMat);
-    crown.position.set(0, yBase + tileSize * 0.76, 0);
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.04, 8, 8));
+    const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.55, tileSize * 0.18);
+    const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.55, tileSize * 0.18);
 
-    const staffGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.025, tileSize * 0.025, tileSize * 0.78, 8));
+    const brimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.36, tileSize * 0.36, tileSize * 0.04, 16));
+    const brim = new THREE.Mesh(brimGeo, robeMat);
+    brim.position.set(0, yBase + tileSize * 0.68, 0);
+
+    const bandGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.21, tileSize * 0.032, 8, 16));
+    bandGeo.rotateX(Math.PI / 2);
+    const band = new THREE.Mesh(bandGeo, goldMat);
+    band.position.set(0, yBase + tileSize * 0.72, 0);
+
+    const coneGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.22, tileSize * 0.42, 12));
+    const hatCone = new THREE.Mesh(coneGeo, robeMat);
+    hatCone.position.set(0, yBase + tileSize * 0.9, -tileSize * 0.02);
+    hatCone.rotation.x = -0.15;
+    hatCone.castShadow = true;
+
+    const staffGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.032, tileSize * 0.032, tileSize * 0.88, 8));
     const staff = new THREE.Mesh(staffGeo, goldMat);
-    staff.position.set(tileSize * 0.24, yBase + tileSize * 0.39, tileSize * 0.08);
+    staff.position.set(tileSize * 0.32, yBase + tileSize * 0.44, tileSize * 0.1);
 
-    const orbGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.085, 0));
+    const orbGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.115, 0));
     const orb = new THREE.Mesh(orbGeo, orbMat);
-    orb.position.set(tileSize * 0.24, yBase + tileSize * 0.82, tileSize * 0.08);
+    orb.position.set(tileSize * 0.32, yBase + tileSize * 0.94, tileSize * 0.1);
 
-    group.add(robe, hood, crown, staff, orb);
+    group.add(robe, head, eyeL, eyeR, brim, band, hatCone, staff, orb);
   }
 
   const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
@@ -433,18 +545,18 @@ function buildItemGroup(
         metalness: 0.88,
       })
     );
-    const bowGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.11, tileSize * 0.032, 8, 16));
+    const bowGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.15, tileSize * 0.042, 8, 16));
     const bow = new THREE.Mesh(bowGeo, keyMat);
-    bow.position.set(0, yBase + tileSize * 0.34, 0);
+    bow.position.set(0, yBase + tileSize * 0.44, 0);
     bow.castShadow = true;
 
-    const shaftGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.028, tileSize * 0.028, tileSize * 0.24, 8));
+    const shaftGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.036, tileSize * 0.036, tileSize * 0.3, 8));
     const shaft = new THREE.Mesh(shaftGeo, keyMat);
-    shaft.position.set(0, yBase + tileSize * 0.16, 0);
+    shaft.position.set(0, yBase + tileSize * 0.2, 0);
 
-    const toothGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.09, tileSize * 0.04, tileSize * 0.03));
+    const toothGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.12, tileSize * 0.055, tileSize * 0.04));
     const tooth = new THREE.Mesh(toothGeo, keyMat);
-    tooth.position.set(tileSize * 0.05, yBase + tileSize * 0.08, 0);
+    tooth.position.set(tileSize * 0.07, yBase + tileSize * 0.1, 0);
 
     group.add(bow, shaft, tooth);
   } else if (brush.model_id === 'potion_red' || brush.model_id === 'potion_blue') {
@@ -459,18 +571,18 @@ function buildItemGroup(
     );
     const corkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85, metalness: 0.0 }));
 
-    const bulbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.16, 12, 10));
+    const bulbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.22, 14, 12));
     const bulb = new THREE.Mesh(bulbGeo, flaskMat);
-    bulb.position.set(0, yBase + tileSize * 0.16, 0);
+    bulb.position.set(0, yBase + tileSize * 0.22, 0);
     bulb.castShadow = true;
 
-    const neckGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.06, tileSize * 0.075, tileSize * 0.12, 10));
+    const neckGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.08, tileSize * 0.1, tileSize * 0.15, 10));
     const neck = new THREE.Mesh(neckGeo, flaskMat);
-    neck.position.set(0, yBase + tileSize * 0.34, 0);
+    neck.position.set(0, yBase + tileSize * 0.44, 0);
 
-    const corkGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.052, tileSize * 0.045, tileSize * 0.07, 10));
+    const corkGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.07, tileSize * 0.06, tileSize * 0.09, 10));
     const cork = new THREE.Mesh(corkGeo, corkMat);
-    cork.position.set(0, yBase + tileSize * 0.42, 0);
+    cork.position.set(0, yBase + tileSize * 0.54, 0);
 
     group.add(bulb, neck, cork);
   } else if (brush.model_id === 'gem_atk' || brush.model_id === 'gem_def') {
@@ -483,10 +595,10 @@ function buildItemGroup(
         metalness: 0.25,
       })
     );
-    const gemGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.18, 0));
+    const gemGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.24, 0));
     const gem = new THREE.Mesh(gemGeo, gemMat);
     gem.scale.set(1, 1.35, 1);
-    gem.position.set(0, yBase + tileSize * 0.24, 0);
+    gem.position.set(0, yBase + tileSize * 0.32, 0);
     gem.castShadow = true;
 
     group.add(gem);
@@ -494,34 +606,33 @@ function buildItemGroup(
     const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.2, metalness: 0.92 }));
     const hiltMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.85 }));
 
-    const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.44, tileSize * 0.03));
+    const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.11, tileSize * 0.54, tileSize * 0.04));
     const blade = new THREE.Mesh(bladeGeo, steelMat);
-    blade.position.set(0, yBase + tileSize * 0.34, 0);
+    blade.position.set(0, yBase + tileSize * 0.42, 0);
     blade.castShadow = true;
 
-    const guardGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.28, tileSize * 0.05, tileSize * 0.06));
+    const guardGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.36, tileSize * 0.07, tileSize * 0.08));
     const guard = new THREE.Mesh(guardGeo, hiltMat);
-    guard.position.set(0, yBase + tileSize * 0.14, 0);
+    guard.position.set(0, yBase + tileSize * 0.18, 0);
 
-    const gripGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.03, tileSize * 0.03, tileSize * 0.12, 8));
+    const gripGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.04, tileSize * 0.04, tileSize * 0.15, 8));
     const grip = new THREE.Mesh(gripGeo, hiltMat);
-    grip.position.set(0, yBase + tileSize * 0.06, 0);
+    grip.position.set(0, yBase + tileSize * 0.08, 0);
 
     group.add(blade, guard, grip);
   } else {
-    // Shield or fallback item
     const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.28, metalness: 0.88 }));
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.86 }));
 
-    const faceGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.22, tileSize * 0.14, tileSize * 0.05, 6));
+    const faceGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.28, tileSize * 0.18, tileSize * 0.06, 6));
     faceGeo.rotateX(Math.PI / 2);
     const face = new THREE.Mesh(faceGeo, steelMat);
-    face.position.set(0, yBase + tileSize * 0.25, 0);
+    face.position.set(0, yBase + tileSize * 0.32, 0);
     face.castShadow = true;
 
-    const bossGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.06, 10, 8));
+    const bossGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.08, 10, 8));
     const boss = new THREE.Mesh(bossGeo, goldMat);
-    boss.position.set(0, yBase + tileSize * 0.25, tileSize * 0.03);
+    boss.position.set(0, yBase + tileSize * 0.32, tileSize * 0.04);
 
     group.add(face, boss);
   }
@@ -534,7 +645,8 @@ function buildItemGroup(
 
 export function buildMagicTowerFromProject(
   project: MagicTowerProjectSource,
-  textures: DungeonTextureSet
+  textures: DungeonTextureSet,
+  targetFloorId?: string
 ): BuiltTowerScene {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -548,10 +660,13 @@ export function buildMagicTowerFromProject(
     return m;
   };
 
-  const { rows, cols, tile_size_m: tileSize } = project.grid;
+  const floor =
+    (targetFloorId ? project.floors.find((f) => f.floor_id === targetFloorId) : undefined) ??
+    getActiveFloor(project);
+
+  const { rows, cols, tile_size_m: tileSize } = floor.grid;
   const brushMap = buildBrushLookup(project.brushes);
 
-  // Strict predictable Godot 4 Node Hierarchy
   const root = new THREE.Group();
   root.name = 'MT_MapRoot';
 
@@ -588,10 +703,8 @@ export function buildMagicTowerFromProject(
   const totalDepth = rows * tileSize;
   const wallHeight = tileSize * 1.12;
 
-  // Floor Slab with direct UV scaling (cols x rows) for universal Godot 4 tiling
   const floorGeo = trackGeo(new THREE.BoxGeometry(totalWidth, 0.2, totalDepth));
   const floorUv = floorGeo.attributes.uv;
-  // Top face (+Y) vertices are 8..11, bottom (-Y) 12..15
   for (let i = 0; i < floorUv.count; i++) {
     if (i >= 8 && i < 16) {
       floorUv.setXY(i, floorUv.getX(i) * cols, floorUv.getY(i) * rows);
@@ -638,14 +751,13 @@ export function buildMagicTowerFromProject(
 
   const interactables: THREE.Object3D[] = [];
 
-  // Strict deterministic row-major traversal (row ASC, col ASC)
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const brushId = project.cells[r]?.[c];
+      const brushId = floor.cells[r]?.[c];
       const brush = brushMap.get(brushId);
       if (!brush || brush.object_type === 'floor') continue;
 
-      const override = project.cell_overrides[cellKey(r, c)];
+      const override = floor.cell_overrides[cellKey(r, c)];
       const customName = override?.custom_name?.trim() || brush.name;
 
       if (brush.object_type === 'wall') {
@@ -658,7 +770,7 @@ export function buildMagicTowerFromProject(
         cap.translate(wx, wallHeight * 0.88 + (wallHeight * 0.12) / 2, wz);
         wallCapGeos.push(cap);
       } else if (brush.object_type === 'door') {
-        const rotY = computeDoorRotationY(project.cells, brushMap, r, c, rows, cols);
+        const rotY = computeDoorRotationY(floor.cells, brushMap, r, c, rows, cols);
         const door = buildDoorGroup(
           brush,
           customName,
@@ -791,7 +903,6 @@ export async function exportProjectRootToGLB(
   const exporter = new GLTFExporter();
   const visibilitySnapshot: Array<{ obj: THREE.Object3D; visible: boolean }> = [];
 
-  // Ensure every layer is visible during export so Godot 4 always receives complete static + placeholder hierarchy
   root.traverse((obj) => {
     visibilitySnapshot.push({ obj, visible: obj.visible });
     obj.visible = true;
