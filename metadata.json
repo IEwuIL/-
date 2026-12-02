@@ -1,0 +1,6 @@
+{
+  "name": "魔塔 30×30 3D 地图工坊",
+  "description": "经典魔塔俯视风格 30×30 单格走廊 3D 地图设计器与 Godot 4 GLB 资产导出工作台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
