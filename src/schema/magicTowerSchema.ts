@@ -2,6 +2,7 @@ export const SCHEMA_VERSION = '1.0.0' as const;
 export const PROJECT_FORMAT_VERSION = '1.1.0' as const;
 export const MAX_GRID_DIM = 50;
 export const MIN_GRID_DIM = 5;
+export const RAINBOW_TINT = 'rainbow' as const;
 
 export type ObjectType = 'wall' | 'floor' | 'door' | 'stairs' | 'monster' | 'item';
 
@@ -14,15 +15,17 @@ export type ModelId =
   | 'door_iron'
   | 'stairs_down'
   | 'stairs_up'
-  | 'slime_green'
-  | 'slime_red'
+  | 'slime'
   | 'skeleton'
   | 'bat'
   | 'guard'
   | 'wizard_boss'
-  | 'key_yellow'
-  | 'key_blue'
-  | 'key_red'
+  | 'key'
+  | 'chest'
+  | 'altar_demon'
+  | 'altar_goddess'
+  | 'corpse'
+  | 'pouch'
   | 'potion_red'
   | 'potion_blue'
   | 'gem_atk'
@@ -33,7 +36,7 @@ export type ModelId =
 export type LockType = 'yellow' | 'blue' | 'red' | 'iron' | 'none';
 export type KeyColor = 'yellow' | 'blue' | 'red' | 'none';
 export type StairDirection = 'down' | 'up';
-export type ItemSubtype = 'key' | 'potion' | 'gem' | 'weapon' | 'shield';
+export type ItemSubtype = 'key' | 'chest' | 'altar' | 'corpse' | 'pouch' | 'potion' | 'gem' | 'weapon' | 'shield';
 
 export interface DoorProperties {
   lock_type: LockType;
@@ -68,6 +71,7 @@ export interface CustomBrush {
   name: string;
   object_type: ObjectType;
   model_id: ModelId;
+  /** Hex color like "#22c55e" or special multi-color keyword "rainbow" */
   tint_color: string;
   builtin: boolean;
   door_props?: DoorProperties;
@@ -175,6 +179,7 @@ export interface MagicTowerRuntimeExport {
     name: string;
     object_type: ObjectType;
     model_id: ModelId;
+    tint_color: string;
   }>;
   layout_matrix: string[][];
   entities: RuntimeEntity[];
@@ -196,15 +201,17 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'door_iron', label: '铁栅门模型', object_type: 'door', default_color: '#94a3b8' },
   { model_id: 'stairs_down', label: '下楼阶梯模型', object_type: 'stairs', default_color: '#38bdf8' },
   { model_id: 'stairs_up', label: '上楼阶梯模型', object_type: 'stairs', default_color: '#fde047' },
-  { model_id: 'slime_green', label: 'Q版绿史莱姆模型', object_type: 'monster', default_color: '#22c55e' },
-  { model_id: 'slime_red', label: 'Q版红史莱姆模型', object_type: 'monster', default_color: '#f43f5e' },
-  { model_id: 'skeleton', label: 'Q版骷髅士兵模型', object_type: 'monster', default_color: '#e2e8f0' },
-  { model_id: 'bat', label: 'Q版吸血蝙蝠模型', object_type: 'monster', default_color: '#a855f7' },
-  { model_id: 'guard', label: 'Q版重甲守卫模型', object_type: 'monster', default_color: '#cbd5e1' },
-  { model_id: 'wizard_boss', label: 'Q版暗黑巫师 Boss 模型', object_type: 'monster', default_color: '#c084fc' },
-  { model_id: 'key_yellow', label: '黄钥匙模型', object_type: 'item', default_color: '#facc15' },
-  { model_id: 'key_blue', label: '蓝钥匙模型', object_type: 'item', default_color: '#60a5fa' },
-  { model_id: 'key_red', label: '红钥匙模型', object_type: 'item', default_color: '#f87171' },
+  { model_id: 'slime', label: '史莱姆 (Q版)', object_type: 'monster', default_color: '#22c55e' },
+  { model_id: 'skeleton', label: '骷髅士兵 (Q版)', object_type: 'monster', default_color: '#e2e8f0' },
+  { model_id: 'bat', label: '吸血蝙蝠 (Q版)', object_type: 'monster', default_color: '#a855f7' },
+  { model_id: 'guard', label: '重甲守卫 (Q版)', object_type: 'monster', default_color: '#cbd5e1' },
+  { model_id: 'wizard_boss', label: '暗黑巫师 Boss (Q版)', object_type: 'monster', default_color: '#c084fc' },
+  { model_id: 'key', label: '钥匙', object_type: 'item', default_color: '#facc15' },
+  { model_id: 'chest', label: '宝箱', object_type: 'item', default_color: '#f59e0b' },
+  { model_id: 'altar_demon', label: '恶魔祭坛', object_type: 'item', default_color: '#dc2626' },
+  { model_id: 'altar_goddess', label: '女神祭坛', object_type: 'item', default_color: '#38bdf8' },
+  { model_id: 'corpse', label: '冒险者尸体', object_type: 'item', default_color: '#cbd5e1' },
+  { model_id: 'pouch', label: '杂物袋子', object_type: 'item', default_color: '#d97706' },
   { model_id: 'potion_red', label: '红药水瓶模型', object_type: 'item', default_color: '#fb7185' },
   { model_id: 'potion_blue', label: '蓝药水瓶模型', object_type: 'item', default_color: '#38bdf8' },
   { model_id: 'gem_atk', label: '攻击红宝石模型', object_type: 'item', default_color: '#ef4444' },
@@ -212,6 +219,41 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'sword', label: '骑士剑模型', object_type: 'item', default_color: '#e2e8f0' },
   { model_id: 'shield', label: '骑士盾模型', object_type: 'item', default_color: '#94a3b8' },
 ];
+
+export function normalizeModelId(rawId: string): ModelId {
+  if (rawId === 'slime_green' || rawId === 'slime_red') return 'slime';
+  if (rawId === 'key_yellow' || rawId === 'key_blue' || rawId === 'key_red') return 'key';
+  const valid = MODEL_CATALOG.some((m) => m.model_id === rawId);
+  return valid ? (rawId as ModelId) : 'slime';
+}
+
+export function isRainbowTint(tint: string | undefined): boolean {
+  return tint === RAINBOW_TINT;
+}
+
+export const RAINBOW_CSS_GRADIENT =
+  'linear-gradient(135deg, #f43f5e 0%, #f59e0b 25%, #22c55e 50%, #38bdf8 75%, #a855f7 100%)';
+
+export function getSwatchBackgroundStyle(tint: string | undefined): {
+  background?: string;
+  backgroundColor?: string;
+} {
+  if (isRainbowTint(tint)) {
+    return { background: RAINBOW_CSS_GRADIENT };
+  }
+  return { backgroundColor: tint || '#eab308' };
+}
+
+export function getContrastTextColor(tint: string | undefined): string {
+  if (isRainbowTint(tint)) return '#ffffff';
+  const hex = (tint || '#ffffff').replace('#', '');
+  if (hex.length !== 6) return '#090d16';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.48 ? '#f8fafc' : '#090d16';
+}
 
 export function cellKey(row: number, col: number): string {
   return `r${row}_c${col}`;
@@ -323,7 +365,7 @@ export const RUNTIME_JSON_SCHEMA_DOC = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['id', 'name', 'object_type', 'model_id'],
+        required: ['id', 'name', 'object_type', 'model_id', 'tint_color'],
       },
     },
     layout_matrix: {

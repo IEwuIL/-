@@ -19,6 +19,9 @@ import {
   CellOverride,
   CustomBrush,
   getActiveFloor,
+  getContrastTextColor,
+  getSwatchBackgroundStyle,
+  isRainbowTint,
   KeyColor,
   LockType,
   MagicTowerProjectSource,
@@ -27,6 +30,7 @@ import {
   MODEL_CATALOG,
   ModelId,
   ObjectType,
+  RAINBOW_TINT,
   sanitizeIdentifier,
 } from '../schema/magicTowerSchema';
 import {
@@ -36,6 +40,10 @@ import {
   updateFloorInProject,
 } from '../schema/defaultProject';
 import { ValidationReport } from '../schema/validationEngine';
+
+function calcAutoCellPx(rows: number, cols: number): number {
+  return Math.max(14, Math.min(44, Math.floor(620 / Math.max(rows, cols))));
+}
 
 interface GridEditorViewProps {
   project: MagicTowerProjectSource;
@@ -80,10 +88,20 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const [draftRows, setDraftRows] = useState<number>(activeFloor.grid.rows);
   const [draftCols, setDraftCols] = useState<number>(activeFloor.grid.cols);
   const [sealPerimeter, setSealPerimeter] = useState<boolean>(true);
+  const [pendingResize, setPendingResize] = useState<{
+    rows: number;
+    cols: number;
+    croppedEntities: number;
+  } | null>(null);
+  const [cellSizePx, setCellSizePx] = useState<number>(() =>
+    calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols)
+  );
 
   useEffect(() => {
     setDraftRows(activeFloor.grid.rows);
     setDraftCols(activeFloor.grid.cols);
+    setPendingResize(null);
+    setCellSizePx(calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols));
     setSelectedCell(null);
     setHighlightedSet(new Set());
   }, [activeFloor.floor_id, activeFloor.grid.rows, activeFloor.grid.cols]);
@@ -91,7 +109,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   // Custom brush creator state
   const [showNewBrush, setShowNewBrush] = useState(false);
   const [newBrushName, setNewBrushName] = useState('');
-  const [newBrushModel, setNewBrushModel] = useState<ModelId>('slime_green');
+  const [newBrushModel, setNewBrushModel] = useState<ModelId>('slime');
   const [newBrushColor, setNewBrushColor] = useState('#22c55e');
   const [newBrushLock, setNewBrushLock] = useState<LockType>('yellow');
   const [newBrushKeyColor, setNewBrushKeyColor] = useState<KeyColor>('yellow');
@@ -136,13 +154,56 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     }
   };
 
-  const handleApplyResize = () => {
-    const r = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Number(draftRows) || 30));
-    const c = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Number(draftCols) || 30));
+  const requestGridResize = (nextRowsRaw: number, nextColsRaw: number) => {
+    const r = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextRowsRaw) || 30));
+    const c = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextColsRaw) || 30));
+    if (r === activeFloor.grid.rows && c === activeFloor.grid.cols) return;
+
+    const isShrinking = r < activeFloor.grid.rows || c < activeFloor.grid.cols;
+    if (isShrinking) {
+      let croppedEntities = 0;
+      for (let rowIdx = 0; rowIdx < activeFloor.grid.rows; rowIdx++) {
+        for (let colIdx = 0; colIdx < activeFloor.grid.cols; colIdx++) {
+          const isOutside = rowIdx >= r || colIdx >= c;
+          const isNewSealEdge =
+            sealPerimeter && (rowIdx === r - 1 || colIdx === c - 1) && rowIdx < r && colIdx < c;
+          if (!isOutside && !isNewSealEdge) continue;
+          const bid = activeFloor.cells[rowIdx]?.[colIdx];
+          if (bid && bid !== 'wall_stone' && bid !== 'floor_slate') {
+            croppedEntities++;
+          }
+        }
+      }
+      setDraftRows(r);
+      setDraftCols(c);
+      setPendingResize({ rows: r, cols: c, croppedEntities });
+      return;
+    }
+
     setDraftRows(r);
     setDraftCols(c);
     onResizeGrid(activeFloor.floor_id, r, c, sealPerimeter);
     onNotice(`楼层 ${formatFloorTag(activeFloor.floor_level)} 画板已调整为 ${r} × ${c}`);
+  };
+
+  const handleConfirmPendingResize = () => {
+    if (!pendingResize) return;
+    const { rows: r, cols: c } = pendingResize;
+    setPendingResize(null);
+    setDraftRows(r);
+    setDraftCols(c);
+    onResizeGrid(activeFloor.floor_id, r, c, sealPerimeter);
+    onNotice(`已确认裁剪并调整为 ${r} × ${c}`);
+  };
+
+  const handleCancelPendingResize = () => {
+    setPendingResize(null);
+    setDraftRows(activeFloor.grid.rows);
+    setDraftCols(activeFloor.grid.cols);
+  };
+
+  const handleApplyResize = () => {
+    requestGridResize(draftRows, draftCols);
   };
 
   const handleCreateBrush = () => {
@@ -183,20 +244,33 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     } else if (objectType === 'monster') {
       created.monster_props = { hp: 100, atk: 30, def: 8, gold: 10 };
     } else if (objectType === 'item') {
-      const isKey = modelItem.model_id.startsWith('key_');
+      const mId = modelItem.model_id;
+      const isKey = mId === 'key';
+      const isChest = mId === 'chest';
+      const isAltar = mId === 'altar_demon' || mId === 'altar_goddess';
+      const isCorpse = mId === 'corpse';
+      const isPouch = mId === 'pouch';
       const subtype = isKey
         ? 'key'
-        : modelItem.model_id.startsWith('potion_')
+        : isChest
+        ? 'chest'
+        : isAltar
+        ? 'altar'
+        : isCorpse
+        ? 'corpse'
+        : isPouch
+        ? 'pouch'
+        : mId.startsWith('potion_')
         ? 'potion'
-        : modelItem.model_id.startsWith('gem_')
+        : mId.startsWith('gem_')
         ? 'gem'
-        : modelItem.model_id === 'sword'
+        : mId === 'sword'
         ? 'weapon'
         : 'shield';
       created.item_props = {
         item_subtype: subtype,
         key_color: isKey ? newBrushKeyColor : 'none',
-        value: isKey ? 1 : 50,
+        value: isKey ? 1 : isChest ? 100 : isAltar || isCorpse || isPouch ? 1 : 50,
       };
     }
 
@@ -212,10 +286,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     onNotice(`已创建自定义画笔「${created.name}」`);
   };
 
-  const handleRenameActiveBrush = (nextName: string) => {
+  const handleUpdateActiveBrush = (patch: Partial<CustomBrush>) => {
     onUpdateProject((prev) => ({
       ...prev,
-      brushes: prev.brushes.map((b) => (b.id === activeBrush.id ? { ...b, name: nextName } : b)),
+      brushes: prev.brushes.map((b) => (b.id === activeBrush.id ? { ...b, ...patch } : b)),
       updated_at: new Date().toISOString(),
     }));
   };
@@ -455,12 +529,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <button
                       key={dim}
                       type="button"
-                      onClick={() => {
-                        setDraftRows(dim);
-                        setDraftCols(dim);
-                        onResizeGrid(activeFloor.floor_id, dim, dim, sealPerimeter);
-                        onNotice(`${formatFloorTag(activeFloor.floor_level)} 画板已切换为 ${dim} × ${dim}`);
-                      }}
+                      onClick={() => requestGridResize(dim, dim)}
                       className={`px-2 py-1 rounded text-xs font-mono-tabular cursor-pointer ${
                         activeFloor.grid.rows === dim && activeFloor.grid.cols === dim
                           ? 'bg-amber-500 text-slate-950 font-semibold'
@@ -544,8 +613,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     />
                   </label>
 
-                  <div className="grid grid-cols-[1fr_44px] gap-2 items-end">
-                    <label className="text-xs text-slate-400 space-y-1">
+                  <div className="space-y-2">
+                    <label className="block text-xs text-slate-400 space-y-1">
                       <span>选择默认 3D 模型</span>
                       <select
                         value={newBrushModel}
@@ -553,7 +622,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           const mId = e.target.value as ModelId;
                           setNewBrushModel(mId);
                           const found = MODEL_CATALOG.find((m) => m.model_id === mId);
-                          if (found) setNewBrushColor(found.default_color);
+                          if (found && !isRainbowTint(newBrushColor)) {
+                            setNewBrushColor(found.default_color);
+                          }
                         }}
                         className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-xs text-white"
                       >
@@ -565,15 +636,38 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       </select>
                     </label>
 
-                    <label className="text-xs text-slate-400 space-y-1">
-                      <span>色调</span>
-                      <input
-                        type="color"
-                        value={newBrushColor}
-                        onChange={(e) => setNewBrushColor(e.target.value)}
-                        className="w-full h-8 rounded bg-[#111622] border border-white/12 cursor-pointer"
-                      />
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-slate-400">画笔与模型色调</span>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="color"
+                          value={isRainbowTint(newBrushColor) ? '#f43f5e' : newBrushColor}
+                          onChange={(e) => setNewBrushColor(e.target.value)}
+                          title="选择单色"
+                          className="w-8 h-7 rounded bg-[#111622] border border-white/12 cursor-pointer"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewBrushColor(
+                              isRainbowTint(newBrushColor) ? '#22c55e' : RAINBOW_TINT
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded text-xs font-medium border cursor-pointer whitespace-nowrap ${
+                            isRainbowTint(newBrushColor)
+                              ? 'border-white text-white font-semibold'
+                              : 'border-white/15 bg-[#111622] text-slate-300 hover:text-white'
+                          }`}
+                          style={
+                            isRainbowTint(newBrushColor)
+                              ? getSwatchBackgroundStyle(RAINBOW_TINT)
+                              : undefined
+                          }
+                        >
+                          彩色系列
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   {(() => {
@@ -623,10 +717,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         </div>
                       );
                     }
-                    if (m.model_id.startsWith('key_')) {
+                    if (m.model_id === 'key') {
                       return (
                         <label className="block text-xs text-slate-400 space-y-1">
-                          <span>钥匙颜色 (key_color)</span>
+                          <span>钥匙颜色标识 (key_color)</span>
                           <select
                             value={newBrushKeyColor}
                             onChange={(e) => setNewBrushKeyColor(e.target.value as KeyColor)}
@@ -635,6 +729,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             <option value="yellow">黄钥匙 (yellow)</option>
                             <option value="blue">蓝钥匙 (blue)</option>
                             <option value="red">红钥匙 (red)</option>
+                            <option value="none">通用/彩色 (none)</option>
                           </select>
                         </label>
                       );
@@ -680,7 +775,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     >
                       <span
                         className="w-3 h-3 rounded-sm shrink-0 border border-white/20"
-                        style={{ backgroundColor: b.tint_color }}
+                        style={getSwatchBackgroundStyle(b.tint_color)}
                       />
                       <span className="truncate flex-1">{b.name}</span>
                     </button>
@@ -691,22 +786,54 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               {activeBrush && (
                 <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>编辑当前画笔名称</span>
+                    <span>编辑当前画笔名称与色调</span>
                     <span className="font-mono-tabular">{activeBrush.model_id}</span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <input
                       type="text"
                       value={activeBrush.name}
-                      onChange={(e) => handleRenameActiveBrush(e.target.value)}
-                      className="flex-1 px-2.5 py-1 rounded bg-[#111622] border border-white/12 text-xs text-white"
+                      onChange={(e) => handleUpdateActiveBrush({ name: e.target.value })}
+                      className="flex-1 min-w-0 px-2.5 py-1 rounded bg-[#111622] border border-white/12 text-xs text-white"
                     />
+                    <input
+                      type="color"
+                      value={
+                        isRainbowTint(activeBrush.tint_color) ? '#f43f5e' : activeBrush.tint_color
+                      }
+                      onChange={(e) => handleUpdateActiveBrush({ tint_color: e.target.value })}
+                      title="调整单色"
+                      className="w-7 h-7 rounded bg-[#111622] border border-white/12 cursor-pointer shrink-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleUpdateActiveBrush({
+                          tint_color: isRainbowTint(activeBrush.tint_color)
+                            ? '#22c55e'
+                            : RAINBOW_TINT,
+                        })
+                      }
+                      title="切换彩色系列"
+                      className={`px-2 py-1 rounded text-[11px] border cursor-pointer whitespace-nowrap shrink-0 ${
+                        isRainbowTint(activeBrush.tint_color)
+                          ? 'border-white text-white font-semibold'
+                          : 'border-white/15 bg-[#111622] text-slate-300 hover:text-white'
+                      }`}
+                      style={
+                        isRainbowTint(activeBrush.tint_color)
+                          ? getSwatchBackgroundStyle(RAINBOW_TINT)
+                          : undefined
+                      }
+                    >
+                      彩色
+                    </button>
                     {!activeBrush.builtin && (
                       <button
                         type="button"
                         onClick={() => handleDeleteCustomBrush(activeBrush.id)}
                         title="删除此自定义画笔"
-                        className="p-1.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 cursor-pointer"
+                        className="p-1.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -718,7 +845,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </aside>
 
           {/* Center Panel: 2D Grid Canvas */}
-          <section className="bg-[#111622] border border-white/10 rounded-xl p-4 flex flex-col gap-3">
+          <section className="bg-[#111622] border border-white/10 rounded-xl p-4 flex flex-col gap-3 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
               <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
                 <button
@@ -747,6 +874,47 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </button>
               </div>
 
+              {/* Zoom Slider Bar */}
+              <div className="flex items-center gap-2 bg-[#0a0d14] px-2.5 py-1 rounded-lg border border-white/8">
+                <span className="text-[11px] text-slate-400 whitespace-nowrap">画布缩放</span>
+                <button
+                  type="button"
+                  onClick={() => setCellSizePx((s) => Math.max(12, s - 4))}
+                  className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-xs text-slate-200 cursor-pointer flex items-center justify-center"
+                >
+                  -
+                </button>
+                <input
+                  type="range"
+                  min={12}
+                  max={56}
+                  step={1}
+                  value={cellSizePx}
+                  onChange={(e) => setCellSizePx(Number(e.target.value))}
+                  aria-label="网格缩放滑动条"
+                  className="w-24 sm:w-32 accent-amber-500 cursor-pointer"
+                />
+                <button
+                  type="button"
+                  onClick={() => setCellSizePx((s) => Math.min(56, s + 4))}
+                  className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-xs text-slate-200 cursor-pointer flex items-center justify-center"
+                >
+                  +
+                </button>
+                <span className="text-[11px] font-mono-tabular text-amber-300 w-9 text-right">
+                  {cellSizePx}px
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCellSizePx(calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols))
+                  }
+                  className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"
+                >
+                  适应
+                </button>
+              </div>
+
               <div className="text-xs text-slate-400 font-mono-tabular">
                 {hoveredCell && hoverBrush ? (
                   <span>
@@ -762,12 +930,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
             </div>
 
-            <div className="w-full flex justify-center overflow-auto">
+            <div className="w-full max-h-[72vh] overflow-auto rounded-lg border border-white/10 bg-[#070a0f] p-3">
               <div
-                className="w-full max-w-[660px] aspect-square bg-[#070a0f] border border-white/12 rounded-lg p-1 grid gap-[1px] select-none"
+                className="mx-auto grid select-none"
                 style={{
-                  gridTemplateColumns: `repeat(${activeFloor.grid.cols}, minmax(0, 1fr))`,
-                  gridTemplateRows: `repeat(${activeFloor.grid.rows}, minmax(0, 1fr))`,
+                  width: 'fit-content',
+                  gridTemplateColumns: `repeat(${activeFloor.grid.cols}, ${cellSizePx}px)`,
+                  gridTemplateRows: `repeat(${activeFloor.grid.rows}, ${cellSizePx}px)`,
+                  gap: cellSizePx >= 24 ? '2px' : '1px',
                 }}
               >
                 {activeFloor.cells.map((rowArr, rIdx) =>
@@ -779,6 +949,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     const isHighlighted = highlightedSet.has(`${rIdx}_${cIdx}`);
                     const ov = activeFloor.cell_overrides[cellKey(rIdx, cIdx)];
                     const label = ov?.custom_name || b?.name || brushId;
+                    const fontSizePx = Math.max(7, Math.round(cellSizePx * 0.48));
+                    const rainbowCell = !isWall && !isFloor && isRainbowTint(b?.tint_color);
+                    const bgStyle = isWall
+                      ? { backgroundColor: '#1e293b' }
+                      : isFloor
+                      ? { backgroundColor: '#334155' }
+                      : getSwatchBackgroundStyle(b?.tint_color);
 
                     return (
                       <button
@@ -787,15 +964,16 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         onMouseDown={() => handleCellPointerDown(rIdx, cIdx)}
                         onMouseEnter={() => handleCellEnter(rIdx, cIdx)}
                         title={`[${rIdx}, ${cIdx}] ${label}`}
-                        className={`w-full h-full flex items-center justify-center rounded-[1px] font-bold leading-none transition-opacity hover:opacity-85 ${
+                        className={`w-full h-full flex items-center justify-center rounded-[2px] font-bold leading-none transition-opacity hover:opacity-85 ${
                           toolMode === 'inspect' ? 'cursor-pointer' : 'cursor-crosshair'
                         } ${isSelected ? 'ring-2 ring-white z-10' : ''} ${
                           isHighlighted ? 'ring-2 ring-rose-400 z-10' : ''
                         }`}
                         style={{
-                          backgroundColor: isWall ? '#1e293b' : isFloor ? '#334155' : b.tint_color,
-                          color: isWall || isFloor ? 'transparent' : '#090d16',
-                          fontSize: activeFloor.grid.cols > 36 ? '7px' : '9px',
+                          ...bgStyle,
+                          color: isWall || isFloor ? 'transparent' : getContrastTextColor(b?.tint_color),
+                          fontSize: `${fontSizePx}px`,
+                          textShadow: rainbowCell ? '0 1px 2px rgba(0, 0, 0, 0.85)' : undefined,
                         }}
                       >
                         {!isWall && !isFloor ? label.slice(0, 1) : ''}
@@ -1075,6 +1253,53 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </aside>
         </div>
       </div>
+
+      {/* Grid Shrink Confirmation Modal */}
+      {pendingResize && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
+          <div className="w-full max-w-md rounded-xl border border-amber-500/35 bg-[#111622] p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1.5">
+                <h3 className="text-sm font-semibold text-white">确认缩小画板尺寸？</h3>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  当前画板为{' '}
+                  <span className="font-mono-tabular text-white font-semibold">
+                    {activeFloor.grid.rows} × {activeFloor.grid.cols}
+                  </span>
+                  ，即将缩小为{' '}
+                  <span className="font-mono-tabular text-amber-300 font-semibold">
+                    {pendingResize.rows} × {pendingResize.cols}
+                  </span>
+                  。超出新边界的地块与单格覆盖属性将被永久裁剪，后续再放大回原尺寸也无法恢复被裁掉的地块。
+                </p>
+                {pendingResize.croppedEntities > 0 && (
+                  <p className="text-xs text-rose-300 font-medium">
+                    注意：被裁剪区域内包含 {pendingResize.croppedEntities} 个已放置的门 / 楼梯 / 怪物 / 道具格。
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleCancelPendingResize}
+                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
+              >
+                取消并保持原尺寸
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPendingResize}
+                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
+              >
+                确认裁剪并切换
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

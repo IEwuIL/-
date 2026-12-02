@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Download, Image as ImageIcon, CheckCircle2 } from 'lucide-react';
-import { getActiveFloor, MagicTowerProjectSource } from '../schema/magicTowerSchema';
+import {
+  getActiveFloor,
+  getContrastTextColor,
+  getSwatchBackgroundStyle,
+  isRainbowTint,
+  MagicTowerProjectSource,
+} from '../schema/magicTowerSchema';
 import { buildBrushLookup, formatFloorTag } from '../schema/defaultProject';
 
 const REFERENCE_IMAGE_URL = '/src/assets/images/magic_tower_topdown_layout_1796224739656.jpg';
@@ -115,14 +121,26 @@ export const ReferenceBlueprintView: React.FC<ReferenceBlueprintViewProps> = ({
                   const b = brushMap.get(brushId);
                   const isWall = !b || b.object_type === 'wall';
                   const isFloor = b?.object_type === 'floor';
+                  const approxCellPx = 560 / Math.max(rows, cols);
+                  const fontSizePx = Math.max(7, Math.round(approxCellPx * 0.46));
+                  const bgStyle = isWall
+                    ? { backgroundColor: '#1e293b' }
+                    : isFloor
+                    ? { backgroundColor: '#334155' }
+                    : getSwatchBackgroundStyle(b?.tint_color);
                   return (
                     <div
                       key={`${rIdx}-${cIdx}`}
                       title={`[${rIdx}, ${cIdx}] ${b?.name ?? brushId}`}
-                      className="flex items-center justify-center rounded-[1px] text-[8px] font-bold leading-none select-none"
+                      className="flex items-center justify-center rounded-[1px] font-bold leading-none select-none"
                       style={{
-                        backgroundColor: isWall ? '#1e293b' : isFloor ? '#334155' : b.tint_color,
-                        color: isWall || isFloor ? 'transparent' : '#090d16',
+                        ...bgStyle,
+                        color: isWall || isFloor ? 'transparent' : getContrastTextColor(b?.tint_color),
+                        fontSize: `${fontSizePx}px`,
+                        textShadow:
+                          !isWall && !isFloor && isRainbowTint(b?.tint_color)
+                            ? '0 1px 2px rgba(0, 0, 0, 0.85)'
+                            : undefined,
                       }}
                     >
                       {!isWall && !isFloor ? b.name.slice(0, 1) : ''}

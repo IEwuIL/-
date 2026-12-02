@@ -7,8 +7,10 @@ import {
   cellToWorld,
   CustomBrush,
   getActiveFloor,
+  isRainbowTint,
   MagicTowerProjectSource,
   ModelId,
+  normalizeModelId,
 } from '../schema/magicTowerSchema';
 import { buildBrushLookup, computeDoorRotationY } from '../schema/defaultProject';
 import { DungeonTextureSet } from './proceduralTextures';
@@ -36,15 +38,58 @@ export interface BuiltTowerScene {
   dispose: () => void;
 }
 
+function resolveColorHex(tint: string | undefined, fallbackHex: number): number {
+  if (!tint || isRainbowTint(tint)) return fallbackHex;
+  try {
+    return new THREE.Color(tint).getHex();
+  } catch {
+    return fallbackHex;
+  }
+}
+
+function createTintMaterial(
+  tint: string | undefined,
+  fallbackHex: number,
+  textures: DungeonTextureSet,
+  opts: { roughness?: number; metalness?: number; emissiveIntensity?: number },
+  trackMat: <T extends THREE.Material>(m: T) => T
+): THREE.MeshStandardMaterial {
+  if (isRainbowTint(tint)) {
+    return trackMat(
+      new THREE.MeshStandardMaterial({
+        map: textures.rainbowMap,
+        emissive: 0xffffff,
+        emissiveMap: textures.rainbowMap,
+        emissiveIntensity: opts.emissiveIntensity ?? 0.22,
+        roughness: opts.roughness ?? 0.28,
+        metalness: opts.metalness ?? 0.22,
+      })
+    );
+  }
+  const hex = resolveColorHex(tint, fallbackHex);
+  return trackMat(
+    new THREE.MeshStandardMaterial({
+      color: hex,
+      emissive: opts.emissiveIntensity ? hex : 0x000000,
+      emissiveIntensity: opts.emissiveIntensity ?? 0,
+      roughness: opts.roughness ?? 0.45,
+      metalness: opts.metalness ?? 0.15,
+    })
+  );
+}
+
 function createPlaceholderPlinth(
   tileSize: number,
-  ringColor: number,
+  _tint: string | undefined,
+  _fallbackHex: number,
+  _textures: DungeonTextureSet,
   matDark: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: (m: THREE.Material) => THREE.Material
+  trackMat: <T extends THREE.Material>(m: T) => T
 ): THREE.Mesh[] {
-  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.38, tileSize * 0.42, tileSize * 0.06, 16));
-  baseGeo.translate(0, tileSize * 0.03, 0);
+  // 固定中性深石座 + 浅灰斜边环 + 极暗内盘，彻底与上方模型颜色区隔（避免同色融合）
+  const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.39, tileSize * 0.43, tileSize * 0.055, 16));
+  baseGeo.translate(0, tileSize * 0.0275, 0);
   const baseMesh = new THREE.Mesh(baseGeo, matDark);
   baseMesh.name = 'Plinth_Base';
   baseMesh.castShadow = true;
@@ -52,19 +97,32 @@ function createPlaceholderPlinth(
 
   const rimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: ringColor,
-      roughness: 0.32,
-      metalness: 0.65,
+      color: 0x64748b,
+      roughness: 0.62,
+      metalness: 0.28,
     })
   );
-  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.35, tileSize * 0.35, tileSize * 0.025, 16));
-  rimGeo.translate(0, tileSize * 0.0725, 0);
+  const rimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.36, tileSize * 0.375, tileSize * 0.02, 16));
+  rimGeo.translate(0, tileSize * 0.065, 0);
   const rimMesh = new THREE.Mesh(rimGeo, rimMat);
   rimMesh.name = 'Plinth_AccentRing';
   rimMesh.castShadow = true;
   rimMesh.receiveShadow = true;
 
-  return [baseMesh, rimMesh];
+  const innerMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x070b12,
+      roughness: 0.9,
+      metalness: 0.05,
+    })
+  );
+  const innerGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.022, 16));
+  innerGeo.translate(0, tileSize * 0.068, 0);
+  const innerMesh = new THREE.Mesh(innerGeo, innerMat);
+  innerMesh.name = 'Plinth_InnerPad';
+  innerMesh.receiveShadow = true;
+
+  return [baseMesh, rimMesh, innerMesh];
 }
 
 function modelToDoorKind(modelId: ModelId): 'Y' | 'B' | 'R' | 'G' {
@@ -87,7 +145,7 @@ function buildDoorGroup(
   textures: DungeonTextureSet,
   matStoneTrim: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: (m: THREE.Material) => THREE.Material
+  trackMat: <T extends THREE.Material>(m: T) => T
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = buildGlbNodeName('door', brush.id, row, col);
@@ -116,13 +174,21 @@ function buildDoorGroup(
   lintel.castShadow = true;
   lintel.receiveShadow = true;
 
-  const leafMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      map: textures.doorMaps[kind],
-      roughness: kind === 'G' ? 0.35 : 0.42,
-      metalness: kind === 'G' ? 0.82 : 0.45,
-    })
-  );
+  const leafMat = isRainbowTint(brush.tint_color)
+    ? createTintMaterial(
+        brush.tint_color,
+        0xffffff,
+        textures,
+        { roughness: 0.32, metalness: 0.45, emissiveIntensity: 0.25 },
+        trackMat
+      )
+    : trackMat(
+        new THREE.MeshStandardMaterial({
+          map: textures.doorMaps[kind],
+          roughness: kind === 'G' ? 0.35 : 0.42,
+          metalness: kind === 'G' ? 0.82 : 0.45,
+        })
+      );
   const leafGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, doorH, tileSize * 0.16));
   const leaf = new THREE.Mesh(leafGeo, leafMat);
   leaf.name = 'Door_Leaf';
@@ -157,7 +223,7 @@ function buildStairGroup(
   textures: DungeonTextureSet,
   matStoneTrim: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: (m: THREE.Material) => THREE.Material
+  trackMat: <T extends THREE.Material>(m: T) => T
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = buildGlbNodeName('stairs', brush.id, row, col);
@@ -198,15 +264,12 @@ function buildStairGroup(
   rightCurb.castShadow = true;
   rightCurb.receiveShadow = true;
 
-  const tintHex = new THREE.Color(brush.tint_color || (isUp ? '#fde047' : '#38bdf8')).getHex();
-  const beaconMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: tintHex,
-      emissive: tintHex,
-      emissiveIntensity: 0.55,
-      roughness: 0.25,
-      metalness: 0.4,
-    })
+  const beaconMat = createTintMaterial(
+    brush.tint_color,
+    isUp ? 0xfde047 : 0x38bdf8,
+    textures,
+    { roughness: 0.25, metalness: 0.4, emissiveIntensity: 0.55 },
+    trackMat
   );
   const beaconGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, tileSize * 0.05, tileSize * 0.14));
   const beacon = new THREE.Mesh(beaconGeo, beaconMat);
@@ -232,15 +295,25 @@ function buildMonsterGroup(
   rows: number,
   cols: number,
   tileSize: number,
+  textures: DungeonTextureSet,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: (m: THREE.Material) => THREE.Material
+  trackMat: <T extends THREE.Material>(m: T) => T
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = buildGlbNodeName('monster', brush.id, row, col);
 
-  const tintColor = new THREE.Color(brush.tint_color || '#22c55e').getHex();
-  const plinth = createPlaceholderPlinth(tileSize, tintColor, matDarkPlinth, trackGeo, trackMat);
+  const modelId = normalizeModelId(brush.model_id);
+  const rainbow = isRainbowTint(brush.tint_color);
+  const plinth = createPlaceholderPlinth(
+    tileSize,
+    brush.tint_color,
+    0x22c55e,
+    textures,
+    matDarkPlinth,
+    trackGeo,
+    trackMat
+  );
   group.add(...plinth);
 
   const yBase = tileSize * 0.085;
@@ -249,24 +322,24 @@ function buildMonsterGroup(
   const glowEyeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: brush.model_id === 'wizard_boss' ? 0xf43f5e : 0xfef08a,
+      emissive: modelId === 'wizard_boss' ? 0xf43f5e : rainbow ? 0x38bdf8 : 0xfef08a,
       emissiveIntensity: 0.9,
       roughness: 0.2,
     })
   );
 
-  if (brush.model_id === 'slime_green' || brush.model_id === 'slime_red') {
-    // Q版大史莱姆：肥圆果冻身 + 顶部萌芽触角 + 大圆眼 + 腮红点
-    const slimeMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: tintColor,
-        roughness: 0.22,
-        metalness: 0.06,
-      })
+  if (modelId === 'slime') {
+    // Q版大史莱姆：肥圆果冻身 + 顶部萌芽触角 + 大圆眼 + 腮红点（支持任意单色与彩色）
+    const slimeMat = createTintMaterial(
+      brush.tint_color,
+      0x22c55e,
+      textures,
+      { roughness: 0.22, metalness: 0.06, emissiveIntensity: rainbow ? 0.22 : 0 },
+      trackMat
     );
     const cheekMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: brush.model_id === 'slime_red' ? 0xfde047 : 0xfb7185,
+        color: rainbow ? 0x38bdf8 : resolveColorHex(brush.tint_color, 0x22c55e) === 0xf43f5e ? 0xfde047 : 0xfb7185,
         roughness: 0.4,
       })
     );
@@ -306,10 +379,18 @@ function buildMonsterGroup(
     cheekR.position.set(tileSize * 0.22, yBase + tileSize * 0.15, tileSize * 0.24);
 
     group.add(body, drop, scleraL, scleraR, pupilL, pupilR, cheekL, cheekR);
-  } else if (brush.model_id === 'bat') {
+  } else if (modelId === 'bat') {
     // Q版吸血蝙蝠：大圆头 + 尖长耳朵 + 虎牙 + 双段展开翼
-    const batMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.48, metalness: 0.15 }));
-    const wingMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.6, metalness: 0.12 }));
+    const batMat = createTintMaterial(
+      brush.tint_color,
+      0xa855f7,
+      textures,
+      { roughness: 0.45, metalness: 0.15, emissiveIntensity: rainbow ? 0.2 : 0 },
+      trackMat
+    );
+    const wingMat = rainbow
+      ? createTintMaterial(brush.tint_color, 0x3b0764, textures, { roughness: 0.5, metalness: 0.2, emissiveIntensity: 0.18 }, trackMat)
+      : trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.6, metalness: 0.12 }));
     const earInnerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 }));
 
     const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.19, 14, 10));
@@ -366,9 +447,15 @@ function buildMonsterGroup(
     fangR.position.set(tileSize * 0.045, yBase + tileSize * 0.48, tileSize * 0.22);
 
     group.add(body, head, earL, earR, wingL1, wingL2, wingR1, wingR2, eyeL, eyeR, fangL, fangR);
-  } else if (brush.model_id === 'skeleton') {
+  } else if (modelId === 'skeleton') {
     // Q版骷髅士兵：大头颅 + 黑眼眶发光瞳孔 + 宽阔肋骨躯干 + 铁剑圆盾 + 小短靴
-    const boneMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.6, metalness: 0.06 }));
+    const boneMat = createTintMaterial(
+      brush.tint_color,
+      0xe2e8f0,
+      textures,
+      { roughness: 0.55, metalness: 0.08, emissiveIntensity: rainbow ? 0.18 : 0 },
+      trackMat
+    );
     const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.88 }));
     const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 }));
 
@@ -413,9 +500,15 @@ function buildMonsterGroup(
     shield.castShadow = true;
 
     group.add(footL, footR, torso, skull, socketL, socketR, eyeL, eyeR, sword, shield);
-  } else if (brush.model_id === 'guard') {
+  } else if (modelId === 'guard') {
     // Q版重甲守卫：大号肩甲 + 罐头重甲身 + 巨型十字盾 + 高冠红金羽盔
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.26, metalness: 0.88 }));
+    const steelMat = createTintMaterial(
+      brush.tint_color,
+      0xcbd5e1,
+      textures,
+      { roughness: 0.26, metalness: 0.84, emissiveIntensity: rainbow ? 0.2 : 0 },
+      trackMat
+    );
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.84 }));
     const plumeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 }));
 
@@ -457,7 +550,13 @@ function buildMonsterGroup(
     group.add(body, pauldronL, pauldronR, helm, visor, plume, shield, blade);
   } else {
     // Q版暗黑巫师 Boss：大斗篷 + 黄金法帽环 + 弯尖巫师帽 + 发光魔杖水晶球
-    const robeMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.62, metalness: 0.2 }));
+    const robeMat = createTintMaterial(
+      brush.tint_color,
+      0xc084fc,
+      textures,
+      { roughness: 0.58, metalness: 0.22, emissiveIntensity: rainbow ? 0.2 : 0 },
+      trackMat
+    );
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.86 }));
     const orbMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -524,26 +623,36 @@ function buildItemGroup(
   rows: number,
   cols: number,
   tileSize: number,
+  textures: DungeonTextureSet,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: (m: THREE.Material) => THREE.Material
+  trackMat: <T extends THREE.Material>(m: T) => T
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = buildGlbNodeName('item', brush.id, row, col);
 
-  const tintColor = new THREE.Color(brush.tint_color || '#facc15').getHex();
-  const plinth = createPlaceholderPlinth(tileSize, tintColor, matDarkPlinth, trackGeo, trackMat);
+  const modelId = normalizeModelId(brush.model_id);
+  const rainbow = isRainbowTint(brush.tint_color);
+  const plinth = createPlaceholderPlinth(
+    tileSize,
+    brush.tint_color,
+    0xfacc15,
+    textures,
+    matDarkPlinth,
+    trackGeo,
+    trackMat
+  );
   group.add(...plinth);
 
   const yBase = tileSize * 0.085;
 
-  if (brush.model_id === 'key_yellow' || brush.model_id === 'key_blue' || brush.model_id === 'key_red') {
-    const keyMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: tintColor,
-        roughness: 0.22,
-        metalness: 0.88,
-      })
+  if (modelId === 'key') {
+    const keyMat = createTintMaterial(
+      brush.tint_color,
+      0xfacc15,
+      textures,
+      { roughness: 0.22, metalness: 0.84, emissiveIntensity: rainbow ? 0.28 : 0 },
+      trackMat
     );
     const bowGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.15, tileSize * 0.042, 8, 16));
     const bow = new THREE.Mesh(bowGeo, keyMat);
@@ -559,15 +668,294 @@ function buildItemGroup(
     tooth.position.set(tileSize * 0.07, yBase + tileSize * 0.1, 0);
 
     group.add(bow, shaft, tooth);
-  } else if (brush.model_id === 'potion_red' || brush.model_id === 'potion_blue') {
-    const flaskMat = trackMat(
+  } else if (modelId === 'chest') {
+    // 新增【宝箱】模型：底座箱体 + 弧形盖顶 + 双金属加固带 + 锁扣宝石
+    const chestBodyMat = createTintMaterial(
+      brush.tint_color,
+      0xf59e0b,
+      textures,
+      { roughness: 0.48, metalness: 0.28, emissiveIntensity: rainbow ? 0.22 : 0.06 },
+      trackMat
+    );
+    const trimMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: tintColor,
-        emissive: tintColor,
-        emissiveIntensity: 0.25,
-        roughness: 0.16,
-        metalness: 0.1,
+        color: 0xfde047,
+        roughness: 0.24,
+        metalness: 0.88,
       })
+    );
+    const claspMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.55,
+        roughness: 0.15,
+        metalness: 0.3,
+      })
+    );
+
+    const baseW = tileSize * 0.62;
+    const baseH = tileSize * 0.24;
+    const baseD = tileSize * 0.44;
+
+    const bodyGeo = trackGeo(new THREE.BoxGeometry(baseW, baseH, baseD));
+    const body = new THREE.Mesh(bodyGeo, chestBodyMat);
+    body.name = 'Chest_Body';
+    body.position.set(0, yBase + baseH / 2, 0);
+    body.castShadow = true;
+    body.receiveShadow = true;
+
+    const lidGeo = trackGeo(
+      new THREE.CylinderGeometry(baseD * 0.5, baseD * 0.5, baseW, 14, 1, false, 0, Math.PI)
+    );
+    lidGeo.rotateZ(Math.PI / 2);
+    const lid = new THREE.Mesh(lidGeo, chestBodyMat);
+    lid.name = 'Chest_Lid';
+    lid.position.set(0, yBase + baseH, 0);
+    lid.castShadow = true;
+
+    const bandGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.07, baseH + tileSize * 0.21, baseD * 1.05));
+    const bandL = new THREE.Mesh(bandGeo, trimMat);
+    bandL.name = 'Chest_Band_L';
+    bandL.position.set(-baseW * 0.31, yBase + baseH * 0.62, 0);
+    const bandR = new THREE.Mesh(bandGeo, trimMat);
+    bandR.name = 'Chest_Band_R';
+    bandR.position.set(baseW * 0.31, yBase + baseH * 0.62, 0);
+
+    const rimGeo = trackGeo(new THREE.BoxGeometry(baseW * 1.04, tileSize * 0.045, baseD * 1.06));
+    const rim = new THREE.Mesh(rimGeo, trimMat);
+    rim.name = 'Chest_Rim';
+    rim.position.set(0, yBase + baseH, 0);
+
+    const lockPlateGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.13, tileSize * 0.14, tileSize * 0.05));
+    const lockPlate = new THREE.Mesh(lockPlateGeo, trimMat);
+    lockPlate.name = 'Chest_LockPlate';
+    lockPlate.position.set(0, yBase + baseH * 0.92, baseD * 0.52);
+
+    const gemGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.05, 0));
+    const gem = new THREE.Mesh(gemGeo, claspMat);
+    gem.name = 'Chest_LockGem';
+    gem.position.set(0, yBase + baseH * 0.92, baseD * 0.55);
+
+    group.add(body, lid, bandL, bandR, rim, lockPlate, gem);
+  } else if (modelId === 'altar_demon') {
+    // 恶魔祭坛：深黑阶梯祭台 + 暗红/定制色祭坛核心台面 + 双尖恶魔角柱 + 悬浮魔能晶核
+    const obsidianMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.65, metalness: 0.22 })
+    );
+    const demonMat = createTintMaterial(
+      brush.tint_color,
+      0xdc2626,
+      textures,
+      { roughness: 0.32, metalness: 0.25, emissiveIntensity: 0.38 },
+      trackMat
+    );
+    const hornMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.4, metalness: 0.35 })
+    );
+
+    const step1Geo = trackGeo(new THREE.BoxGeometry(tileSize * 0.68, tileSize * 0.14, tileSize * 0.56));
+    const step1 = new THREE.Mesh(step1Geo, obsidianMat);
+    step1.name = 'DemonAltar_Step1';
+    step1.position.set(0, yBase + tileSize * 0.07, 0);
+    step1.castShadow = true;
+
+    const slabGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.52, tileSize * 0.18, tileSize * 0.4));
+    const slab = new THREE.Mesh(slabGeo, obsidianMat);
+    slab.name = 'DemonAltar_Slab';
+    slab.position.set(0, yBase + tileSize * 0.23, 0);
+    slab.castShadow = true;
+
+    const sigilGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.4, tileSize * 0.04, tileSize * 0.28));
+    const sigil = new THREE.Mesh(sigilGeo, demonMat);
+    sigil.name = 'DemonAltar_Sigil';
+    sigil.position.set(0, yBase + tileSize * 0.33, 0);
+
+    const hornGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.08, tileSize * 0.42, 8));
+    const hornL = new THREE.Mesh(hornGeo, hornMat);
+    hornL.name = 'DemonAltar_Horn_L';
+    hornL.position.set(-tileSize * 0.25, yBase + tileSize * 0.46, -tileSize * 0.1);
+    hornL.rotation.z = 0.28;
+    hornL.castShadow = true;
+
+    const hornR = new THREE.Mesh(hornGeo, hornMat);
+    hornR.name = 'DemonAltar_Horn_R';
+    hornR.position.set(tileSize * 0.25, yBase + tileSize * 0.46, -tileSize * 0.1);
+    hornR.rotation.z = -0.28;
+    hornR.castShadow = true;
+
+    const coreGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.12, 0));
+    const core = new THREE.Mesh(coreGeo, demonMat);
+    core.name = 'DemonAltar_Core';
+    core.scale.set(1, 1.35, 1);
+    core.position.set(0, yBase + tileSize * 0.54, 0);
+    core.castShadow = true;
+
+    group.add(step1, slab, sigil, hornL, hornR, core);
+  } else if (modelId === 'altar_goddess') {
+    // 女神祭坛：象牙白圣洁石阶 + 双侧天使翼柱 + 圣环光圈 + 发光神圣宝珠
+    const marbleMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.42, metalness: 0.12 })
+    );
+    const goldTrimMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.26, metalness: 0.84 })
+    );
+    const divineMat = createTintMaterial(
+      brush.tint_color,
+      0x38bdf8,
+      textures,
+      { roughness: 0.18, metalness: 0.2, emissiveIntensity: 0.48 },
+      trackMat
+    );
+
+    const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.34, tileSize * 0.38, tileSize * 0.14, 12));
+    const base = new THREE.Mesh(baseGeo, marbleMat);
+    base.name = 'GoddessAltar_Base';
+    base.position.set(0, yBase + tileSize * 0.07, 0);
+    base.castShadow = true;
+
+    const pillarGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.14, tileSize * 0.19, tileSize * 0.26, 12));
+    const pillar = new THREE.Mesh(pillarGeo, marbleMat);
+    pillar.name = 'GoddessAltar_Pillar';
+    pillar.position.set(0, yBase + tileSize * 0.26, 0);
+    pillar.castShadow = true;
+
+    const basinGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.24, tileSize * 0.14, tileSize * 0.08, 12));
+    const basin = new THREE.Mesh(basinGeo, goldTrimMat);
+    basin.name = 'GoddessAltar_Basin';
+    basin.position.set(0, yBase + tileSize * 0.41, 0);
+
+    const wingGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.16, tileSize * 0.32, tileSize * 0.05));
+    const wingL = new THREE.Mesh(wingGeo, marbleMat);
+    wingL.name = 'GoddessAltar_Wing_L';
+    wingL.position.set(-tileSize * 0.24, yBase + tileSize * 0.48, -tileSize * 0.06);
+    wingL.rotation.z = 0.35;
+    wingL.castShadow = true;
+
+    const wingR = new THREE.Mesh(wingGeo, marbleMat);
+    wingR.name = 'GoddessAltar_Wing_R';
+    wingR.position.set(tileSize * 0.24, yBase + tileSize * 0.48, -tileSize * 0.06);
+    wingR.rotation.z = -0.35;
+    wingR.castShadow = true;
+
+    const haloGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.2, tileSize * 0.025, 8, 20));
+    const halo = new THREE.Mesh(haloGeo, goldTrimMat);
+    halo.name = 'GoddessAltar_Halo';
+    halo.position.set(0, yBase + tileSize * 0.62, -tileSize * 0.06);
+
+    const orbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.11, 12, 10));
+    const orb = new THREE.Mesh(orbGeo, divineMat);
+    orb.name = 'GoddessAltar_Orb';
+    orb.position.set(0, yBase + tileSize * 0.6, 0.01);
+    orb.castShadow = true;
+
+    group.add(base, pillar, basin, wingL, wingR, halo, orb);
+  } else if (modelId === 'corpse') {
+    // 冒险者尸体模型：横卧残破披风/衣甲躯干 + 歪斜白骨头颅 + 散落残剑
+    const cloakMat = createTintMaterial(
+      brush.tint_color,
+      0x94a3b8,
+      textures,
+      { roughness: 0.72, metalness: 0.08, emissiveIntensity: rainbow ? 0.18 : 0 },
+      trackMat
+    );
+    const boneMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.62, metalness: 0.04 })
+    );
+    const darkSocketMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
+    );
+    const rustIronMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.42, metalness: 0.75 })
+    );
+
+    const cloakGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.44, tileSize * 0.09, tileSize * 0.28));
+    const cloak = new THREE.Mesh(cloakGeo, cloakMat);
+    cloak.name = 'Corpse_Cloak';
+    cloak.position.set(-tileSize * 0.04, yBase + tileSize * 0.045, tileSize * 0.02);
+    cloak.rotation.y = 0.22;
+    cloak.castShadow = true;
+
+    const ribGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.05, tileSize * 0.11, tileSize * 0.2));
+    const rib1 = new THREE.Mesh(ribGeo, boneMat);
+    rib1.position.set(-tileSize * 0.08, yBase + tileSize * 0.06, tileSize * 0.02);
+    rib1.rotation.y = 0.22;
+    const rib2 = new THREE.Mesh(ribGeo, boneMat);
+    rib2.position.set(tileSize * 0.02, yBase + tileSize * 0.06, 0);
+    rib2.rotation.y = 0.22;
+
+    const skullGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.13, 12, 10));
+    const skull = new THREE.Mesh(skullGeo, boneMat);
+    skull.name = 'Corpse_Skull';
+    skull.scale.set(1.0, 0.9, 1.08);
+    skull.position.set(tileSize * 0.22, yBase + tileSize * 0.12, -tileSize * 0.05);
+    skull.rotation.z = -0.35;
+    skull.castShadow = true;
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.028, 6, 6));
+    const eyeL = new THREE.Mesh(eyeGeo, darkSocketMat);
+    eyeL.position.set(tileSize * 0.27, yBase + tileSize * 0.14, -tileSize * 0.11);
+    const eyeR = new THREE.Mesh(eyeGeo, darkSocketMat);
+    eyeR.position.set(tileSize * 0.31, yBase + tileSize * 0.14, -tileSize * 0.02);
+
+    const swordGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.32, tileSize * 0.03, tileSize * 0.05));
+    const brokenSword = new THREE.Mesh(swordGeo, rustIronMat);
+    brokenSword.name = 'Corpse_DroppedSword';
+    brokenSword.position.set(tileSize * 0.04, yBase + tileSize * 0.02, tileSize * 0.22);
+    brokenSword.rotation.y = -0.45;
+
+    group.add(cloak, rib1, rib2, skull, eyeL, eyeR, brokenSword);
+  } else if (modelId === 'pouch') {
+    // 杂物袋子模型：鼓胀布袋身 + 收口麻绳圈 + 褶皱束口袋口 + 侧边标签扣
+    const clothMat = createTintMaterial(
+      brush.tint_color,
+      0xd97706,
+      textures,
+      { roughness: 0.78, metalness: 0.04, emissiveIntensity: rainbow ? 0.2 : 0 },
+      trackMat
+    );
+    const ropeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.7, metalness: 0.05 })
+    );
+    const tagMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5, metalness: 0.1 })
+    );
+
+    const bellyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.26, 14, 12));
+    const belly = new THREE.Mesh(bellyGeo, clothMat);
+    belly.name = 'Pouch_Belly';
+    belly.scale.set(1.05, 0.92, 1.0);
+    belly.position.set(0, yBase + tileSize * 0.22, 0);
+    belly.castShadow = true;
+
+    const neckGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.16, tileSize * 0.09, tileSize * 0.14, 12));
+    const neck = new THREE.Mesh(neckGeo, clothMat);
+    neck.name = 'Pouch_RuffleTop';
+    neck.position.set(0, yBase + tileSize * 0.45, 0);
+    neck.castShadow = true;
+
+    const ropeGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.115, tileSize * 0.028, 8, 16));
+    ropeGeo.rotateX(Math.PI / 2);
+    const rope = new THREE.Mesh(ropeGeo, ropeMat);
+    rope.name = 'Pouch_Drawstring';
+    rope.position.set(0, yBase + tileSize * 0.39, 0);
+
+    const tagGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.11, tileSize * 0.13, tileSize * 0.04));
+    const tag = new THREE.Mesh(tagGeo, tagMat);
+    tag.name = 'Pouch_Tag';
+    tag.position.set(tileSize * 0.18, yBase + tileSize * 0.25, tileSize * 0.14);
+    tag.rotation.y = 0.65;
+    tag.rotation.z = -0.15;
+
+    group.add(belly, neck, rope, tag);
+  } else if (modelId === 'potion_red' || modelId === 'potion_blue') {
+    const fallback = modelId === 'potion_blue' ? 0x38bdf8 : 0xfb7185;
+    const flaskMat = createTintMaterial(
+      brush.tint_color,
+      fallback,
+      textures,
+      { roughness: 0.16, metalness: 0.12, emissiveIntensity: 0.25 },
+      trackMat
     );
     const corkMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.85, metalness: 0.0 }));
 
@@ -585,15 +973,14 @@ function buildItemGroup(
     cork.position.set(0, yBase + tileSize * 0.54, 0);
 
     group.add(bulb, neck, cork);
-  } else if (brush.model_id === 'gem_atk' || brush.model_id === 'gem_def') {
-    const gemMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: tintColor,
-        emissive: tintColor,
-        emissiveIntensity: 0.35,
-        roughness: 0.12,
-        metalness: 0.25,
-      })
+  } else if (modelId === 'gem_atk' || modelId === 'gem_def') {
+    const fallback = modelId === 'gem_def' ? 0x2563eb : 0xef4444;
+    const gemMat = createTintMaterial(
+      brush.tint_color,
+      fallback,
+      textures,
+      { roughness: 0.12, metalness: 0.25, emissiveIntensity: 0.35 },
+      trackMat
     );
     const gemGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.24, 0));
     const gem = new THREE.Mesh(gemGeo, gemMat);
@@ -602,8 +989,14 @@ function buildItemGroup(
     gem.castShadow = true;
 
     group.add(gem);
-  } else if (brush.model_id === 'sword') {
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.2, metalness: 0.92 }));
+  } else if (modelId === 'sword') {
+    const steelMat = createTintMaterial(
+      brush.tint_color,
+      0xe2e8f0,
+      textures,
+      { roughness: 0.2, metalness: 0.88, emissiveIntensity: rainbow ? 0.24 : 0 },
+      trackMat
+    );
     const hiltMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.85 }));
 
     const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.11, tileSize * 0.54, tileSize * 0.04));
@@ -621,7 +1014,13 @@ function buildItemGroup(
 
     group.add(blade, guard, grip);
   } else {
-    const steelMat = trackMat(new THREE.MeshStandardMaterial({ color: tintColor, roughness: 0.28, metalness: 0.88 }));
+    const steelMat = createTintMaterial(
+      brush.tint_color,
+      0x94a3b8,
+      textures,
+      { roughness: 0.28, metalness: 0.84, emissiveIntensity: rainbow ? 0.22 : 0 },
+      trackMat
+    );
     const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.86 }));
 
     const faceGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.28, tileSize * 0.18, tileSize * 0.06, 6));
@@ -816,6 +1215,7 @@ export function buildMagicTowerFromProject(
           rows,
           cols,
           tileSize,
+          textures,
           matDarkPlinth,
           trackGeo,
           trackMat
@@ -831,6 +1231,7 @@ export function buildMagicTowerFromProject(
           rows,
           cols,
           tileSize,
+          textures,
           matDarkPlinth,
           trackGeo,
           trackMat

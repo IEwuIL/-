@@ -9,6 +9,7 @@ import {
   MagicTowerRuntimeExport,
   MAX_GRID_DIM,
   MIN_GRID_DIM,
+  normalizeModelId,
   PROJECT_FORMAT_VERSION,
   RuntimeEntity,
   SCHEMA_VERSION,
@@ -98,7 +99,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'slime_green',
     name: '绿史莱姆',
     object_type: 'monster',
-    model_id: 'slime_green',
+    model_id: 'slime',
     tint_color: '#22c55e',
     builtin: true,
     monster_props: { hp: 50, atk: 20, def: 1, gold: 2 },
@@ -107,7 +108,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'slime_red',
     name: '红史莱姆',
     object_type: 'monster',
-    model_id: 'slime_red',
+    model_id: 'slime',
     tint_color: '#f43f5e',
     builtin: true,
     monster_props: { hp: 70, atk: 25, def: 2, gold: 4 },
@@ -152,7 +153,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'key_yellow',
     name: '黄钥匙',
     object_type: 'item',
-    model_id: 'key_yellow',
+    model_id: 'key',
     tint_color: '#facc15',
     builtin: true,
     item_props: { item_subtype: 'key', key_color: 'yellow', value: 1 },
@@ -161,7 +162,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'key_blue',
     name: '蓝钥匙',
     object_type: 'item',
-    model_id: 'key_blue',
+    model_id: 'key',
     tint_color: '#60a5fa',
     builtin: true,
     item_props: { item_subtype: 'key', key_color: 'blue', value: 1 },
@@ -170,10 +171,55 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     id: 'key_red',
     name: '红钥匙',
     object_type: 'item',
-    model_id: 'key_red',
+    model_id: 'key',
     tint_color: '#f87171',
     builtin: true,
     item_props: { item_subtype: 'key', key_color: 'red', value: 1 },
+  },
+  {
+    id: 'chest',
+    name: '宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: '#f59e0b',
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 100 },
+  },
+  {
+    id: 'altar_demon',
+    name: '恶魔祭坛',
+    object_type: 'item',
+    model_id: 'altar_demon',
+    tint_color: '#dc2626',
+    builtin: true,
+    item_props: { item_subtype: 'altar', key_color: 'none', value: 1 },
+  },
+  {
+    id: 'altar_goddess',
+    name: '女神祭坛',
+    object_type: 'item',
+    model_id: 'altar_goddess',
+    tint_color: '#38bdf8',
+    builtin: true,
+    item_props: { item_subtype: 'altar', key_color: 'none', value: 1 },
+  },
+  {
+    id: 'corpse',
+    name: '冒险者尸体',
+    object_type: 'item',
+    model_id: 'corpse',
+    tint_color: '#cbd5e1',
+    builtin: true,
+    item_props: { item_subtype: 'corpse', key_color: 'none', value: 1 },
+  },
+  {
+    id: 'pouch',
+    name: '杂物袋子',
+    object_type: 'item',
+    model_id: 'pouch',
+    tint_color: '#d97706',
+    builtin: true,
+    item_props: { item_subtype: 'pouch', key_color: 'none', value: 1 },
   },
   {
     id: 'potion_red',
@@ -591,7 +637,7 @@ export function buildRuntimeExport(
         glb_node_name: glbNodeName,
         brush_id: brush.id,
         custom_name: customName,
-        model_id: brush.model_id,
+        model_id: normalizeModelId(brush.model_id),
         object_type: brush.object_type,
         cell: { row: r, col: c },
         world_position: worldPos,
@@ -632,7 +678,8 @@ export function buildRuntimeExport(
       id: b.id,
       name: b.name,
       object_type: b.object_type,
-      model_id: b.model_id,
+      model_id: normalizeModelId(b.model_id),
+      tint_color: b.tint_color,
     }));
 
   const runtime: MagicTowerRuntimeExport = {
@@ -676,6 +723,12 @@ export function buildRuntimeExport(
   return { runtime, jsonText, fingerprint };
 }
 
+function mergeMissingBuiltinBrushes(brushes: CustomBrush[]): CustomBrush[] {
+  const existingIds = new Set(brushes.map((b) => b.id));
+  const missing = DEFAULT_BRUSHES.filter((db) => !existingIds.has(db.id)).map((b) => ({ ...b }));
+  return [...brushes, ...missing];
+}
+
 export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource {
   const parsed = JSON.parse(rawJson) as Record<string, unknown>;
   if (!parsed || typeof parsed !== 'object') {
@@ -711,12 +764,19 @@ export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource
       };
     });
 
+    const normalizedBrushes = mergeMissingBuiltinBrushes(
+      (parsed.brushes as CustomBrush[]).map((b) => ({
+        ...b,
+        model_id: normalizeModelId(String(b.model_id)),
+      }))
+    );
+
     return {
       project_format_version: String(parsed.project_format_version ?? PROJECT_FORMAT_VERSION),
       project_id: String(parsed.project_id ?? 'mt_imported_tower'),
       map_version: String(parsed.map_version ?? '1.0.0'),
       active_floor_id: String(parsed.active_floor_id ?? floors[0].floor_id),
-      brushes: parsed.brushes as CustomBrush[],
+      brushes: normalizedBrushes,
       floors: floors.sort((a, b) => a.floor_level - b.floor_level),
       updated_at: String(parsed.updated_at ?? new Date().toISOString()),
     };
@@ -744,12 +804,19 @@ export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource
     cell_overrides: (parsed.cell_overrides as TowerFloor['cell_overrides']) ?? {},
   };
 
+  const normalizedLegacyBrushes = mergeMissingBuiltinBrushes(
+    (parsed.brushes as CustomBrush[]).map((b) => ({
+      ...b,
+      model_id: normalizeModelId(String(b.model_id)),
+    }))
+  );
+
   return {
     project_format_version: PROJECT_FORMAT_VERSION,
     project_id: String(parsed.project_id ?? 'mt_imported_tower'),
     map_version: String(parsed.map_version ?? '1.0.0'),
     active_floor_id: singleFloor.floor_id,
-    brushes: parsed.brushes as CustomBrush[],
+    brushes: normalizedLegacyBrushes,
     floors: [singleFloor],
     updated_at: String(parsed.updated_at ?? new Date().toISOString()),
   };

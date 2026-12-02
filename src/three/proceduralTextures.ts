@@ -7,6 +7,7 @@ export interface DungeonTextureSet {
   floorTileMap: THREE.CanvasTexture;
   floorTileBump: THREE.CanvasTexture;
   stairMap: THREE.CanvasTexture;
+  rainbowMap: THREE.CanvasTexture;
   doorMaps: Record<'Y' | 'B' | 'R' | 'G', THREE.CanvasTexture>;
   dispose: () => void;
 }
@@ -286,10 +287,36 @@ function createStairTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return finalizeColorTexture(canvas, maxAnisotropy);
 }
 
+function createRainbowTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createCanvas(size);
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0.0, '#f43f5e');
+  grad.addColorStop(0.18, '#f59e0b');
+  grad.addColorStop(0.36, '#fde047');
+  grad.addColorStop(0.54, '#22c55e');
+  grad.addColorStop(0.72, '#38bdf8');
+  grad.addColorStop(0.9, '#a855f7');
+  grad.addColorStop(1.0, '#f43f5e');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const shimmer = ctx.createRadialGradient(size * 0.35, size * 0.35, 10, size * 0.5, size * 0.5, size * 0.7);
+  shimmer.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+  shimmer.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+  ctx.fillStyle = shimmer;
+  ctx.fillRect(0, 0, size, size);
+
+  return finalizeColorTexture(canvas, maxAnisotropy);
+}
+
 export function createDungeonTextures(maxAnisotropy: number): DungeonTextureSet {
   const wall = createWallBrickTextures(maxAnisotropy);
   const floor = createFloorTileTextures(maxAnisotropy);
   const stairMap = createStairTexture(maxAnisotropy);
+  const rainbowMap = createRainbowTexture(maxAnisotropy);
   const doorMaps = {
     Y: createDoorTexture('Y', maxAnisotropy),
     B: createDoorTexture('B', maxAnisotropy),
@@ -301,6 +328,7 @@ export function createDungeonTextures(maxAnisotropy: number): DungeonTextureSet 
     ...wall,
     ...floor,
     stairMap,
+    rainbowMap,
     doorMaps,
     dispose: () => {
       wall.wallSideMap.dispose();
@@ -309,6 +337,7 @@ export function createDungeonTextures(maxAnisotropy: number): DungeonTextureSet 
       floor.floorTileMap.dispose();
       floor.floorTileBump.dispose();
       stairMap.dispose();
+      rainbowMap.dispose();
       doorMaps.Y.dispose();
       doorMaps.B.dispose();
       doorMaps.R.dispose();
