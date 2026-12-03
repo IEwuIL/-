@@ -43,6 +43,20 @@ export const DATABASE_COLLECTIONS: CollectionDescriptor[] = [
     defaultPrefix: 'QUEST',
     acceptedPrefixes: ['QUEST', 'STORY'],
   },
+  {
+    key: 'encounters',
+    kind: 'encounter',
+    label: '战斗遭遇',
+    defaultPrefix: 'ENC',
+    acceptedPrefixes: ['ENC'],
+  },
+  {
+    key: 'shops',
+    kind: 'shop',
+    label: '商店',
+    defaultPrefix: 'SHOP',
+    acceptedPrefixes: ['SHOP'],
+  },
 ];
 
 export const STABLE_ID_REGEX = /^[A-Z][A-Z0-9_]*-[A-Za-z0-9][A-Za-z0-9_-]*$/;

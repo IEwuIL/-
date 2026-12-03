@@ -4,11 +4,15 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Database,
   Download,
   FileCode2,
+  FolderCheck,
   FolderInput,
   Info,
   Layers,
+  ShieldCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -19,14 +23,29 @@ import {
 } from '../schema/magicTowerSchema';
 import { buildRuntimeExport, formatFloorTag } from '../schema/defaultProject';
 import { ValidationReport } from '../schema/validationEngine';
-import type { WorkbenchDatabases } from '../workbench';
+import {
+  buildGodotCandidateBundle,
+  CthulhuAbyssProject,
+  DATABASE_COLLECTIONS,
+  GodotAuthorizedIntegrationRecord,
+  GodotStagedExportRecord,
+  GodotWritableFile,
+  writeGodotFilesToPickedDirectory,
+} from '../workbench';
+import { createDungeonTextures } from '../three/proceduralTextures';
+import { buildMagicTowerFromProject, buildProjectRootToGLBBuffer } from '../three/magicTowerBuilder';
 
 interface GodotExportViewProps {
   project: MagicTowerProjectSource;
-  databases?: WorkbenchDatabases;
+  workbenchProject: CthulhuAbyssProject;
   validation: ValidationReport;
+  stagedExports: GodotStagedExportRecord[];
+  authorizedIntegrations: GodotAuthorizedIntegrationRecord[];
+  onRecordStagedExport: (record: GodotStagedExportRecord) => void;
+  onRecordAuthorizedIntegration: (record: GodotAuthorizedIntegrationRecord) => void;
   onExportCurrentFloor: () => void;
   onExportAllFloors: () => void;
+  onNotice: (msg: string) => void;
   exporting: boolean;
 }
 
@@ -139,7 +158,6 @@ func _ready() -> void:
 \tvar resolved_nodes: Array[Dictionary] = []
 \tvar missing_nodes: Array[String] = []
 
-\t# 先完整校验所有 glb_node_name，不静默跳过任何缺失项
 \tfor entity in entities:
 \t\tvar node_name: String = str(entity.get("glb_node_name", ""))
 \t\tvar found := map_root.find_child(node_name, true, false) if not node_name.is_empty() else null
@@ -208,11 +226,9 @@ func _post_import(scene: Node) -> Object:
 
 func _process_node(node: Node) -> void:
 \tif node is MeshInstance3D:
-\t\t# 静态几何层（MT_Static 下的地板与墙体）：自动生成 Trimesh 静态碰撞体
 \t\tif _is_under_mt_static(node) or node.name == "Floor_Grid" or node.name.begins_with("Walls_"):
 \t\t\tnode.create_trimesh_collision()
 
-\t# 逻辑占位层：保持 Node3D 节点名稳定并按类别分组
 \tif node.name.begins_with("Door_"):
 \t\tnode.add_to_group("mt_doors")
 \telif node.name.begins_with("Stairs_"):
@@ -233,23 +249,110 @@ func _is_under_mt_static(node: Node) -> bool:
 \t\tcurr = curr.get_parent()
 \treturn false`;
 
-type ScriptTabId = 'verify_nodes' | 'visualizer' | 'post_import';
+function buildDatabaseLoaderScript(slug: string): string {
+  return `extends Node
+class_name MTDatabaseLoader
+# 步骤 3：统一数据库加载器（保存为 res://scripts/mt_database_loader.gd）
+# 读取工作台导出的 res://data/${slug}.database.runtime.json，
+# 构建以稳定 ID（如 MON-001 / ITEM-001）为键的 O(1) 索引表，并关联地图实体的 ref_id。
+
+@export_file("*.json") var database_json_path: String = "res://data/${slug}.database.runtime.json"
+
+var raw_database: Dictionary = {}
+var records_by_id: Dictionary = {}
+var id_index: Dictionary = {}
+
+func _ready() -> void:
+\tload_database()
+
+func load_database() -> bool:
+\tif not FileAccess.file_exists(database_json_path):
+\t\tpush_warning("[MT Database] 找不到数据库文件: %s" % database_json_path)
+\t\treturn false
+
+\tvar raw := FileAccess.get_file_as_string(database_json_path)
+\tvar parsed: Variant = JSON.parse_string(raw)
+\tif typeof(parsed) != TYPE_DICTIONARY:
+\t\tpush_warning("[MT Database] 数据库 JSON 解析失败: %s" % database_json_path)
+\t\treturn false
+
+\traw_database = parsed
+\tid_index = raw_database.get("id_index", {})
+\trecords_by_id.clear()
+
+\tvar collections: Dictionary = raw_database.get("collections", {})
+\tfor col_name in collections.keys():
+\t\tvar arr: Array = collections[col_name]
+\t\tfor rec in arr:
+\t\t\tif typeof(rec) == TYPE_DICTIONARY and rec.has("id"):
+\t\t\t\tvar stable_id: String = str(rec["id"])
+\t\t\t\trecords_by_id[stable_id] = {
+\t\t\t\t\t"collection": col_name,
+\t\t\t\t\t"data": rec,
+\t\t\t\t\t"extensions": rec.get("extensions", {}),
+\t\t\t\t}
+
+\tvar err_list: Array = raw_database.get("conversion_errors", [])
+\tif not err_list.is_empty():
+\t\tpush_warning("[MT Database] 导出数据时包含 %d 条校验/转换错误，请先审查！" % err_list.size())
+
+\tprint("[MT Database] 已载入 %d 条稳定 ID 实体记录 (official v%s)" % [
+\t\trecords_by_id.size(),
+\t\tstr(raw_database.get("official_version", "unknown"))
+\t])
+\treturn true
+
+func resolve_entity_ref(entity: Dictionary) -> Dictionary:
+\tvar ref_id: String = str(entity.get("ref_id", ""))
+\tif ref_id.is_empty():
+\t\treturn {}
+\treturn records_by_id.get(ref_id, {})`;
+}
+
+function downloadBlob(filename: string, data: BlobPart, mimeType: string) {
+  const blob = new Blob([data], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type ScriptTabId = 'verify_nodes' | 'visualizer' | 'post_import' | 'database_loader';
+type BundlePreviewTab = 'database' | 'manifest';
 
 export const GodotExportView: React.FC<GodotExportViewProps> = ({
   project,
-  databases,
+  workbenchProject,
   validation,
+  stagedExports,
+  authorizedIntegrations,
+  onRecordStagedExport,
+  onRecordAuthorizedIntegration,
   onExportCurrentFloor,
   onExportAllFloors,
+  onNotice,
   exporting,
 }) => {
   const [scriptTab, setScriptTab] = useState<ScriptTabId>('verify_nodes');
+  const [bundlePreviewTab, setBundlePreviewTab] = useState<BundlePreviewTab>('database');
   const [copied, setCopied] = useState(false);
+  const [stagingBusy, setStagingBusy] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authCheckbox, setAuthCheckbox] = useState(false);
 
   const activeFloor = getActiveFloor(project);
   const { jsonText, fingerprint } = useMemo(
-    () => buildRuntimeExport(project, activeFloor.floor_id, databases),
-    [project, activeFloor.floor_id, databases]
+    () => buildRuntimeExport(project, activeFloor.floor_id, workbenchProject.databases),
+    [project, activeFloor.floor_id, workbenchProject.databases]
+  );
+
+  const candidateBundle = useMemo(
+    () => buildGodotCandidateBundle(workbenchProject),
+    [workbenchProject]
   );
 
   const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
@@ -258,24 +361,227 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
 
   const verifyScript = useMemo(() => buildVerifyNodesScript(baseName), [baseName]);
   const visualizerScript = useMemo(() => buildVisualizerScript(baseName), [baseName]);
+  const dbLoaderScript = useMemo(() => buildDatabaseLoaderScript(slug), [slug]);
 
   const activeScript =
     scriptTab === 'verify_nodes'
       ? verifyScript
       : scriptTab === 'visualizer'
       ? visualizerScript
-      : GODOT_POST_IMPORT_SCRIPT;
+      : scriptTab === 'post_import'
+      ? GODOT_POST_IMPORT_SCRIPT
+      : dbLoaderScript;
+
+  const totalDbRecords = useMemo(
+    () =>
+      Object.values(candidateBundle.databaseExport.counts_by_collection).reduce(
+        (acc, n) => acc + n,
+        0
+      ),
+    [candidateBundle]
+  );
+
+  const buildCompleteBinaryFiles = async (mode: 'candidate_staging' | 'authorized_integration'): Promise<GodotWritableFile[]> => {
+    const files: GodotWritableFile[] = [];
+    const prefix = mode === 'candidate_staging' ? ['_candidates', candidateBundle.slug] : [];
+
+    files.push({
+      pathSegments: [...prefix, `${candidateBundle.slug}.manifest.runtime.json`],
+      content: candidateBundle.manifestJsonText,
+    });
+    files.push({
+      pathSegments: [...prefix, 'data', `${candidateBundle.slug}.database.runtime.json`],
+      content: candidateBundle.databaseJsonText,
+    });
+
+    const textures = createDungeonTextures(4);
+    try {
+      for (const fl of candidateBundle.floors) {
+        files.push({
+          pathSegments: [...prefix, 'maps', `${fl.base_name}.runtime.json`],
+          content: fl.runtime_json_text,
+        });
+        const built = buildMagicTowerFromProject(
+          project,
+          textures,
+          fl.floor_id,
+          workbenchProject.databases
+        );
+        try {
+          const glbBuf = await buildProjectRootToGLBBuffer(built.root);
+          files.push({
+            pathSegments: [...prefix, 'maps', `${fl.base_name}.glb`],
+            content: glbBuf,
+          });
+        } finally {
+          built.dispose();
+        }
+      }
+    } finally {
+      textures.dispose();
+    }
+    return files;
+  };
+
+  /**
+   * 阶段 4：生成 Godot 候选导出成果（res://_candidates/<slug>/），绝不碰正式 res://maps/ 或 res://data/
+   */
+  const handleGenerateCandidateBundle = async (preferDirectoryPicker: boolean) => {
+    if (stagingBusy) return;
+    setStagingBusy(true);
+    try {
+      const files = await buildCompleteBinaryFiles('candidate_staging');
+
+      if (preferDirectoryPicker) {
+        const dirRes = await writeGodotFilesToPickedDirectory(files);
+        if (dirRes.ok) {
+          onRecordStagedExport({
+            staging_id: `stg_${Date.now().toString(36)}`,
+            created_at: new Date().toISOString(),
+            project_id: candidateBundle.manifest.project_id,
+            official_version: candidateBundle.manifest.official_version,
+            staging_root: `${dirRes.rootName}/_candidates/${candidateBundle.slug}/`,
+            manifest_fingerprint: candidateBundle.manifestFingerprint,
+            database_fingerprint: candidateBundle.databaseFingerprint,
+            floor_count: candidateBundle.floors.length,
+            conversion_error_count: candidateBundle.allErrors.length,
+            delivery_mode: 'fs_directory',
+            files: dirRes.writtenFiles,
+            note: `已写入本地候选目录 (${dirRes.writtenFiles.length} 个文件)，尚未写入正式 res://maps/ 或 res://data/`,
+          });
+          onNotice(`阶段 4 完成：已写入候选目录 ${dirRes.writtenFiles.length} 个文件`);
+          return;
+        }
+        if (dirRes.cancelled) {
+          onNotice('已取消本地候选目录选择');
+          return;
+        }
+        onNotice(`目录直写受限 (${dirRes.error})，改以浏览器下载候选 manifest 与数据库包`);
+      }
+
+      downloadBlob(
+        `${candidateBundle.slug}.candidate_manifest.json`,
+        candidateBundle.manifestJsonText,
+        'application/json'
+      );
+      downloadBlob(
+        `${candidateBundle.slug}.candidate_database.runtime.json`,
+        candidateBundle.databaseJsonText,
+        'application/json'
+      );
+
+      onRecordStagedExport({
+        staging_id: `stg_${Date.now().toString(36)}`,
+        created_at: new Date().toISOString(),
+        project_id: candidateBundle.manifest.project_id,
+        official_version: candidateBundle.manifest.official_version,
+        staging_root: candidateBundle.stagingRoot,
+        manifest_fingerprint: candidateBundle.manifestFingerprint,
+        database_fingerprint: candidateBundle.databaseFingerprint,
+        floor_count: candidateBundle.floors.length,
+        conversion_error_count: candidateBundle.allErrors.length,
+        delivery_mode: 'browser_download',
+        files: files.map((f) => f.pathSegments.join('/')),
+        note: '已导出候选清单与候选数据库 JSON 至浏览器下载区（正式 Godot 目录尚未改动）',
+      });
+      onNotice(
+        `阶段 4 候选导出已生成（哈希 ${candidateBundle.manifestFingerprint}），请检查无误后再授权接入正式工程`
+      );
+    } finally {
+      setStagingBusy(false);
+    }
+  };
+
+  /**
+   * 阶段 5：仅在用户显式审查并勾选确认后，写入/引导正式 res://maps/ 与 res://data/
+   */
+  const handleConfirmAuthorizedIntegration = async (preferDirectoryPicker: boolean) => {
+    if (!authCheckbox || candidateBundle.allErrors.length > 0 || stagingBusy) return;
+    setStagingBusy(true);
+    try {
+      const files = await buildCompleteBinaryFiles('authorized_integration');
+      const stagingId = stagedExports[0]?.staging_id || `direct_${Date.now().toString(36)}`;
+
+      if (preferDirectoryPicker) {
+        const dirRes = await writeGodotFilesToPickedDirectory(files);
+        if (dirRes.ok) {
+          onRecordAuthorizedIntegration({
+            integration_id: `auth_${Date.now().toString(36)}`,
+            authorized_at: new Date().toISOString(),
+            staging_id: stagingId,
+            project_id: candidateBundle.manifest.project_id,
+            official_version: candidateBundle.manifest.official_version,
+            target_root: `${dirRes.rootName}/ (maps/ & data/)`,
+            manifest_fingerprint: candidateBundle.manifestFingerprint,
+            database_fingerprint: candidateBundle.databaseFingerprint,
+            delivery_mode: 'fs_directory',
+            files: dirRes.writtenFiles,
+            confirmed_by_user: true,
+            note: `用户明确授权并直写正式 Godot 目录，共更新 ${dirRes.writtenFiles.length} 个文件`,
+          });
+          setAuthModalOpen(false);
+          setAuthCheckbox(false);
+          onNotice(`阶段 5 授权接入完成：已更新正式目录 ${dirRes.writtenFiles.length} 个文件`);
+          return;
+        }
+        if (dirRes.cancelled) {
+          onNotice('用户取消了正式 Godot 目录写入');
+          return;
+        }
+        onNotice(`目录直写受限 (${dirRes.error})，改为受控逐个导出正式文件`);
+      }
+
+      // Guided download of official maps + database
+      downloadBlob(
+        `${candidateBundle.slug}.database.runtime.json`,
+        candidateBundle.databaseJsonText,
+        'application/json'
+      );
+      for (const f of files) {
+        if (f.pathSegments[0] === 'maps') {
+          const fname = f.pathSegments[f.pathSegments.length - 1];
+          downloadBlob(
+            fname,
+            f.content,
+            fname.endsWith('.glb') ? 'model/gltf-binary' : 'application/json'
+          );
+          await new Promise((r) => setTimeout(r, 150));
+        }
+      }
+
+      onRecordAuthorizedIntegration({
+        integration_id: `auth_${Date.now().toString(36)}`,
+        authorized_at: new Date().toISOString(),
+        staging_id: stagingId,
+        project_id: candidateBundle.manifest.project_id,
+        official_version: candidateBundle.manifest.official_version,
+        target_root: 'res://maps/ & res://data/',
+        manifest_fingerprint: candidateBundle.manifestFingerprint,
+        database_fingerprint: candidateBundle.databaseFingerprint,
+        delivery_mode: 'guided_download',
+        files: files.map((f) => f.pathSegments.join('/')),
+        confirmed_by_user: true,
+        note: '用户已完成授权确认并下载正式地图与数据库文件，请放入 res://maps/ 与 res://data/',
+      });
+      setAuthModalOpen(false);
+      setAuthCheckbox(false);
+      onNotice('阶段 5 授权接入包已下载，已记录至接入日志');
+    } finally {
+      setStagingBusy(false);
+    }
+  };
 
   const handleDownloadRuntimeJson = () => {
-    const blob = new Blob([jsonText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${baseName}.runtime.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(`${baseName}.runtime.json`, jsonText, 'application/json');
+  };
+
+  const handleDownloadDatabaseRuntimeJson = () => {
+    downloadBlob(
+      `${candidateBundle.slug}.database.runtime.json`,
+      candidateBundle.databaseJsonText,
+      'application/json'
+    );
+    onNotice(`已下载统一数据库运行时 JSON (${candidateBundle.slug}.database.runtime.json)`);
   };
 
   const handleCopyScript = async () => {
@@ -290,8 +596,8 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
 
   return (
     <div className="w-full h-full overflow-y-auto bg-[#0b0e14] px-6 py-8">
-      <div className="max-w-[1240px] mx-auto space-y-6">
-        {/* Validation Gate & Export Actions */}
+      <div className="max-w-[1260px] mx-auto space-y-6">
+        {/* Validation Gate & Existing Map Export Actions */}
         <div
           className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border p-4 ${
             validation.valid
@@ -309,7 +615,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <div className="font-semibold text-sm text-white">
                 {formatFloorTag(activeFloor.floor_level)} · {activeFloor.floor_name} —{' '}
                 {validation.valid
-                  ? '导出前校验通过：连通性、门锁钥匙、楼梯目标与合法格子检查正常'
+                  ? '单层导出前校验通过：连通性、门锁钥匙、楼梯目标与合法格子检查正常'
                   : `发现 ${validation.errorCount} 个阻断性校验错误（建议先在画板编辑器修复）`}
               </div>
               <div className="text-slate-300 font-mono-tabular">
@@ -321,7 +627,9 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 <span className="mx-2 text-slate-500">·</span>
                 <span>总楼层 {project.floors.length} 层</span>
                 <span className="mx-2 text-slate-500">·</span>
-                <span>哈希 {fingerprint}</span>
+                <span>正式版本 v{workbenchProject.meta.version || '0.1.0'}</span>
+                <span className="mx-2 text-slate-500">·</span>
+                <span>本层哈希 {fingerprint}</span>
               </div>
             </div>
           </div>
@@ -358,23 +666,203 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
           </div>
         </div>
 
-        {/* res://maps/ Manual Placement Clarification */}
+        {/* Batch 7: Staged Godot Candidate vs Authorized Integration Gate */}
+        <section className="bg-[#111622] border border-white/10 rounded-xl p-5 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-white font-semibold text-sm">
+                <Database className="w-4 h-4 text-sky-400" />
+                <span>阶段 4 → 阶段 5：统一游戏数据库与多楼层候选导出隔离流程</span>
+              </div>
+              <p className="text-xs text-slate-400">
+                规则强制约束：DSH 批准写入正式版本后<strong>不会自动修改 Godot 工程</strong>。须先输出至候选隔离目录{' '}
+                <code className="text-amber-300">{candidateBundle.stagingRoot}</code>，通过转换检查并经人工确认授权后才可接入{' '}
+                <code className="text-emerald-300">res://maps/</code> 与{' '}
+                <code className="text-emerald-300">res://data/</code>。
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleDownloadDatabaseRuntimeJson}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>仅下载数据库 JSON</span>
+              </button>
+              <button
+                type="button"
+                disabled={stagingBusy}
+                onClick={() => void handleGenerateCandidateBundle(false)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{stagingBusy ? '生成中...' : '阶段 4：生成候选成果包'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={stagingBusy}
+                onClick={() => void handleGenerateCandidateBundle(true)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky-500/35 bg-sky-500/12 hover:bg-sky-500/20 disabled:opacity-50 text-xs font-medium text-sky-200 cursor-pointer whitespace-nowrap"
+              >
+                <FolderInput className="w-3.5 h-3.5" />
+                <span>写入本地 _candidates 目录</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthCheckbox(false);
+                  setAuthModalOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>阶段 5：授权接入正式工程</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Conversion Audit Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 bg-[#0a0d14] border border-white/8 rounded-lg p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-200">转换审计与数据库覆盖情况</span>
+                {candidateBundle.allErrors.length === 0 ? (
+                  <span className="text-emerald-300 font-mono-tabular">0 转换错误</span>
+                ) : (
+                  <span className="text-rose-300 font-mono-tabular font-semibold">
+                    {candidateBundle.allErrors.length} 转换错误（阻断接入）
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 font-mono-tabular text-[11px]">
+                {DATABASE_COLLECTIONS.map((col) => (
+                  <div
+                    key={col.key}
+                    className="flex items-center justify-between px-2.5 py-1 rounded bg-[#111622] border border-white/6"
+                  >
+                    <span className="text-slate-300">{col.label}</span>
+                    <span className="text-sky-300">
+                      {candidateBundle.databaseExport.counts_by_collection[col.key] ?? 0}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="text-[11px] font-mono-tabular text-slate-400 space-y-1 pt-1 border-t border-white/8">
+                <div>实体总数：{totalDbRecords} 条 · 稳定 ID 索引：{Object.keys(candidateBundle.databaseExport.id_index).length}</div>
+                <div>待定空值/TBD 保留：{candidateBundle.databaseExport.tbd_fields.length} 处 · 未知集合：{Object.keys(candidateBundle.databaseExport.unknown_collections).length}</div>
+                <div>候选清单哈希：{candidateBundle.manifestFingerprint} · 数据库哈希：{candidateBundle.databaseFingerprint}</div>
+              </div>
+
+              {(candidateBundle.allErrors.length > 0 || candidateBundle.allWarnings.length > 0) && (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1 border-t border-white/8">
+                  {candidateBundle.allErrors.map((err) => (
+                    <div key={err.id} className="text-[11px] text-rose-300">
+                      [错误 {err.path}] {err.message}
+                    </div>
+                  ))}
+                  {candidateBundle.allWarnings.slice(0, 6).map((w) => (
+                    <div key={w.id} className="text-[11px] text-amber-300/90">
+                      [提示 {w.path}] {w.message}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-7 bg-[#0a0d14] border border-white/8 rounded-lg p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setBundlePreviewTab('database')}
+                    className={`px-2.5 py-1 rounded cursor-pointer ${
+                      bundlePreviewTab === 'database'
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'bg-[#111622] text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    database.runtime.json 预览
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBundlePreviewTab('manifest')}
+                    className={`px-2.5 py-1 rounded cursor-pointer ${
+                      bundlePreviewTab === 'manifest'
+                        ? 'bg-amber-500 text-slate-950 font-semibold'
+                        : 'bg-[#111622] text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    candidate.manifest.json 预览
+                  </button>
+                </div>
+                <span className="text-[11px] font-mono-tabular text-slate-400">
+                  {bundlePreviewTab === 'database'
+                    ? `data/${candidateBundle.slug}.database.runtime.json`
+                    : `${candidateBundle.stagingRoot}manifest.runtime.json`}
+                </span>
+              </div>
+
+              <pre className="bg-[#06080c] border border-white/6 rounded p-3 text-[11px] font-mono-tabular text-slate-300 overflow-auto max-h-64 leading-relaxed">
+                {bundlePreviewTab === 'database'
+                  ? candidateBundle.databaseJsonText.slice(0, 4500) +
+                    (candidateBundle.databaseJsonText.length > 4500 ? '\n... (下载查看完整 JSON)' : '')
+                  : candidateBundle.manifestJsonText}
+              </pre>
+            </div>
+          </div>
+
+          {/* Staging & Authorized Integration History */}
+          {(stagedExports.length > 0 || authorizedIntegrations.length > 0) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/8 text-xs">
+              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-1.5">
+                <div className="font-semibold text-amber-200">
+                  阶段 4 · 最近候选导出记录 ({stagedExports.length})
+                </div>
+                {stagedExports.slice(0, 3).map((rec) => (
+                  <div key={rec.staging_id} className="text-[11px] text-slate-300 font-mono-tabular">
+                    {new Date(rec.created_at).toLocaleString('zh-CN', { hour12: false })} · v
+                    {rec.official_version} · {rec.manifest_fingerprint} ({rec.delivery_mode})
+                  </div>
+                ))}
+              </div>
+              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-1.5">
+                <div className="font-semibold text-emerald-300">
+                  阶段 5 · 用户授权接入记录 ({authorizedIntegrations.length})
+                </div>
+                {authorizedIntegrations.slice(0, 3).map((rec) => (
+                  <div key={rec.integration_id} className="text-[11px] text-slate-300 font-mono-tabular">
+                    {new Date(rec.authorized_at).toLocaleString('zh-CN', { hour12: false })} · v
+                    {rec.official_version} → {rec.target_root} ({rec.manifest_fingerprint})
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* res://maps/ & res://data/ Placement Clarification */}
         <div className="bg-[#111622] border border-sky-500/25 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <FolderInput className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
             <div className="space-y-1 text-xs">
               <div className="font-semibold text-slate-100">
-                关于 Godot 项目目录 res://maps/ 的文件放置说明
+                关于 Godot 项目目录 res://maps/ 与 res://data/ 的文件放置说明
               </div>
               <p className="text-slate-300 leading-relaxed">
-                网页端无法直接写入您本地电脑的 Godot 工程目录，因此导出的文件默认保存在浏览器下载目录中，尚未自动放入{' '}
-                <code className="text-sky-300">res://maps/</code>。请将下载的两个文件手动拖入 Godot 项目的{' '}
-                <code className="text-sky-300">res://maps/</code> 文件夹后，再挂载右侧脚本：
+                在阶段 5 中若浏览器环境支持目录选择器，可直接写入您选定的本地 Godot 工程目录；若在受限沙箱 iframe 中运行，则会安全回退为浏览器下载。请将地图文件放入{' '}
+                <code className="text-sky-300">res://maps/</code>、将数据库文件放入{' '}
+                <code className="text-sky-300">res://data/</code> 后挂载右侧脚本：
               </p>
               <div className="font-mono-tabular text-[11px] text-amber-300 pt-0.5">
                 res://maps/{baseName}.glb
                 <span className="mx-2 text-slate-500">·</span>
                 res://maps/{baseName}.runtime.json
+                <span className="mx-2 text-slate-500">·</span>
+                res://data/{slug}.database.runtime.json
               </div>
             </div>
           </div>
@@ -439,6 +927,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <p>1. 先运行验证脚本确认实体 glb_node_name 为 0 缺失。</p>
               <p>2. 0 缺失确认后，可视化脚本自动在对应节点位置生成黄/蓝/红/绿方块标识。</p>
               <p>3. 使用 PostImport 脚本为 MT_Static 下的地板和墙体生成 Trimesh 静态碰撞。</p>
+              <p>4. 使用数据库加载脚本载入 database.runtime.json，按 entity.ref_id 解析怪物/道具定义。</p>
             </div>
           </section>
 
@@ -478,6 +967,17 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 >
                   3. 静态碰撞 PostImport
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setScriptTab('database_loader')}
+                  className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
+                    scriptTab === 'database_loader'
+                      ? 'bg-amber-500 text-slate-950 font-semibold'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  4. 数据库加载脚本
+                </button>
               </div>
 
               <button
@@ -497,12 +997,91 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <FileCode2 className="w-4 h-4 text-slate-500 shrink-0" />
               <span>
-                脚本已自动预填当前楼层路径 res://maps/{baseName}.glb 与 .runtime.json；切换楼层后路径会同步更新。
+                脚本已自动预填当前楼层路径 res://maps/{baseName}.glb/.runtime.json 与 res://data/{slug}.database.runtime.json。
               </span>
             </div>
           </section>
         </div>
       </div>
+
+      {/* Stage 5 Explicit Authorization Modal */}
+      {authModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 shadow-2xl text-xs">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-white">
+                <FolderCheck className="w-4 h-4 text-emerald-400" />
+                <span>阶段 5：授权写入正式 Godot 工程确认</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-[#0a0d14] border border-white/10 p-3 space-y-1.5 font-mono-tabular text-slate-300">
+              <div>正式项目版本：v{candidateBundle.manifest.official_version}（map v{candidateBundle.manifest.map_version}）</div>
+              <div>清单指纹：{candidateBundle.manifestFingerprint}</div>
+              <div>数据库指纹：{candidateBundle.databaseFingerprint}</div>
+              <div>将写入/导出目标：res://data/{candidateBundle.slug}.database.runtime.json + {candidateBundle.floors.length} 层 maps/*.glb &amp; .runtime.json</div>
+            </div>
+
+            {candidateBundle.allErrors.length > 0 ? (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-950/60 p-3 text-rose-100 space-y-1">
+                <div className="font-semibold">
+                  检测到 {candidateBundle.allErrors.length} 项转换/校验错误，当前禁止授权接入正式工程：
+                </div>
+                {candidateBundle.allErrors.slice(0, 4).map((e) => (
+                  <div key={e.id} className="text-[11px] text-rose-200">
+                    • [{e.path}] {e.message}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <label className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-3 text-emerald-100 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={authCheckbox}
+                  onChange={(e) => setAuthCheckbox(e.target.checked)}
+                  className="accent-emerald-500 mt-0.5"
+                />
+                <span>
+                  我已检查本次候选导出结果（0 转换错误，已核对指纹 {candidateBundle.manifestFingerprint}），明确授权更新正式 Godot 工程数据，并知悉受限浏览器环境中将按需降级为受控下载。
+                </span>
+              </label>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="px-3.5 py-2 rounded-lg border border-white/15 text-slate-300 cursor-pointer"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={!authCheckbox || candidateBundle.allErrors.length > 0 || stagingBusy}
+                onClick={() => void handleConfirmAuthorizedIntegration(false)}
+                className="px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-200 font-medium cursor-pointer"
+              >
+                授权并下载正式包
+              </button>
+              <button
+                type="button"
+                disabled={!authCheckbox || candidateBundle.allErrors.length > 0 || stagingBusy}
+                onClick={() => void handleConfirmAuthorizedIntegration(true)}
+                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-semibold cursor-pointer"
+              >
+                {stagingBusy ? '正在写入...' : '选择 Godot 根目录直写 (res://)'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

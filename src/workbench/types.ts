@@ -11,7 +11,9 @@ export type WorkbenchDatabaseCollectionKey =
   | 'materials'
   | 'chests_and_nodes'
   | 'altars'
-  | 'quests';
+  | 'quests'
+  | 'encounters'
+  | 'shops';
 
 export type WorkbenchEntityKind =
   | 'character'
@@ -24,7 +26,9 @@ export type WorkbenchEntityKind =
   | 'material'
   | 'resource_node'
   | 'altar'
-  | 'quest';
+  | 'quest'
+  | 'encounter'
+  | 'shop';
 
 /**
  * 所有工作台实体记录的统一基础结构：
@@ -32,69 +36,204 @@ export type WorkbenchEntityKind =
  * - name: 人类可读名称，修改 name 不会影响任何引用关系
  * - [extra: string]: 未知字段直接保留在原对象节点上
  */
+export type RecordDraftStatus = 'confirmed' | 'draft';
+
 export interface WorkbenchRecordBase {
   id: string;
   name: string;
+  name_en?: string;
   description?: string;
   tags?: string[];
   notes?: string;
+  draft_status?: RecordDraftStatus;
   [extra: string]: unknown;
+}
+
+export interface MapCellPlacement {
+  floor_id: string;
+  row: number;
+  col: number;
+  notes?: string;
+}
+
+export interface LootPoolEntry {
+  item_id: string;
+  weight?: number | null;
+  drop_rate?: number | null;
+  min_qty?: number | null;
+  max_qty?: number | null;
+  rarity?: string;
+  condition?: string;
+  reward_source?: string;
+}
+
+export interface FixedRewardEntry {
+  item_id: string;
+  quantity?: number | null;
+  notes?: string;
+}
+
+export interface CharacterSixStats {
+  str?: number | null;
+  dex?: number | null;
+  con?: number | null;
+  int?: number | null;
+  wis?: number | null;
+  cha?: number | null;
+  [statKey: string]: number | string | null | undefined;
 }
 
 export interface CharacterRecord extends WorkbenchRecordBase {
   class_id?: string;
+  six_stats?: CharacterSixStats;
+  growth_data?: Record<string, number | string | null>;
+  allowed_weapon_types?: string[];
+  exclusive_artifact_id?: string;
+  background?: string;
   starting_equipment_ids?: string[];
   skill_ids?: string[];
   starting_buff_ids?: string[];
 }
 
 export interface ClassRecord extends WorkbenchRecordBase {
+  role_positioning?: string;
   skill_ids?: string[];
   allowed_equipment_tags?: string[];
+  weapon_restrictions?: string[];
+  class_attributes?: Record<string, number | string | boolean | null>;
+}
+
+export interface MonsterDropConfig {
+  item_id: string;
+  drop_rate?: number | string | null;
+  quantity?: string;
+  condition?: string;
 }
 
 export interface MonsterRecord extends WorkbenchRecordBase {
+  category?: 'minion' | 'elite' | 'boss' | string;
+  level?: number | null;
   model_id?: string;
   tint_color?: string;
-  hp?: number;
-  atk?: number;
-  def?: number;
-  gold?: number;
+  hp?: number | null;
+  atk?: number | null;
+  def?: number | null;
+  speed?: number | null;
+  gold?: number | null;
   is_boss?: boolean;
   skill_ids?: string[];
   buff_ids?: string[];
   drop_item_ids?: string[];
+  drop_configs?: MonsterDropConfig[];
+  behavior_rules?: string;
+  codex_info?: string;
+  power_perception?: string;
+  region?: string;
+  floor_ids?: string[];
+}
+
+export interface ExtensibleEffectEntry {
+  effect_type: string;
+  summary: string;
+  params?: Record<string, unknown>;
+  status?: 'confirmed' | 'tbd';
+}
+
+export interface CraftMaterialRequirement {
+  material_id: string;
+  quantity?: number | null;
 }
 
 export interface EquipmentRecord extends WorkbenchRecordBase {
+  equipment_kind?: 'weapon' | 'armor' | 'accessory' | string;
   slot?: 'weapon' | 'armor' | 'accessory' | string;
+  weapon_type?: string;
+  rarity?: string;
+  base_stats?: Record<string, number | string | null>;
+  special_effects?: ExtensibleEffectEntry[];
   required_class_ids?: string[];
+  allowed_weapon_tags?: string[];
   skill_ids?: string[];
   buff_ids?: string[];
   craft_material_ids?: string[];
+  craft_materials?: CraftMaterialRequirement[];
+  craft_cost?: number | string | null;
+  sources?: string[];
 }
 
 export interface SkillRecord extends WorkbenchRecordBase {
+  pp_cost?: number | string | null;
+  target_type?: string;
+  area_of_effect?: string;
+  damage_or_heal?: string;
+  duration?: string;
+  trigger_condition?: string;
+  effect_params?: Record<string, unknown>;
   buff_ids?: string[];
   required_class_ids?: string[];
 }
 
 export interface BuffRecord extends WorkbenchRecordBase {
   polarity?: 'buff' | 'debuff' | 'neutral';
+  effect_summary?: string;
+  duration?: string;
+  stack_rule?: string;
+  trigger_condition?: string;
+  dispel_method?: string;
+  effect_params?: Record<string, unknown>;
 }
 
 export interface ItemRecord extends WorkbenchRecordBase {
   category?: string;
   item_subtype?: string;
+  rarity?: string;
+  usage?: string;
+  effect_description?: string;
+  use_restrictions?: string;
+  unsellable?: boolean;
+  undroppable?: boolean;
+  sources?: string[];
+  sell_price?: number | null;
   key_color?: string;
-  value?: number;
+  value?: number | null;
   tint_color?: string;
   model_id?: string;
   buff_ids?: string[];
+  related_material_ids?: string[];
+  /** 特殊容器规则（如雪花石膏瓶）直接引用圣泉规则，不重复写死数值 */
+  fillable_from_spring_kinds?: Array<'isis' | 'nut'>;
+  linked_spring_node_ids?: string[];
+  single_run_use_limit?: number | null;
+  reuses_target_recovery_rule?: boolean;
+  custom_attributes?: Record<string, unknown>;
 }
 
 export interface MaterialRecord extends WorkbenchRecordBase {
-  tier?: number;
+  category?: string;
+  tier?: number | null;
+  rarity?: string;
+  usage?: string;
+  effect_description?: string;
+  use_restrictions?: string;
+  unsellable?: boolean;
+  undroppable?: boolean;
+  sources?: string[];
+  sell_price?: number | null;
+  related_material_ids?: string[];
+  custom_attributes?: Record<string, unknown>;
+}
+
+export interface ChestTriggerConditions {
+  require_key_item?: boolean;
+  required_defeat_encounter_id?: string;
+  post_boss_scatter?: boolean;
+  unlock_condition_text?: string;
+}
+
+export interface SpringExtraDrinkRule {
+  boosted_by_altar_id?: string;
+  extra_drinks_when_non_depleted?: number | null;
+  rule_notes?: string;
 }
 
 export interface ResourceNodeRecord extends WorkbenchRecordBase {
@@ -102,21 +241,101 @@ export interface ResourceNodeRecord extends WorkbenchRecordBase {
   chest_tier?: 'normal' | 'silver' | 'gold' | 'rainbow' | 'boss_red';
   spring_kind?: 'isis' | 'nut';
   tint_color?: string;
-  value?: number;
+  value?: number | null;
   is_boss_reward?: boolean;
   model_id?: string;
   required_key_item_id?: string;
   loot_item_ids?: string[];
   floor_ids?: string[];
+  map_positions?: MapCellPlacement[];
+  // 宝箱扩展字段
+  rarity?: string;
+  reward_source?: string;
+  fixed_gold?: number | null;
+  fixed_rewards?: FixedRewardEntry[];
+  random_loot_pool?: LootPoolEntry[];
+  linked_encounter_id?: string;
+  trigger_conditions?: ChestTriggerConditions;
+  // 圣泉与资源点扩展字段
+  recovery_type?: 'hp_percent' | 'pp_percent' | 'hp_flat' | 'pp_flat' | 'mixed' | 'tbd';
+  recovery_value?: number | null;
+  recovery_unit?: 'percent' | 'flat';
+  depleted?: boolean;
+  max_drinks?: number | null;
+  remaining_drinks?: number | null;
+  extra_drink_rule?: SpringExtraDrinkRule;
+  custom_attributes?: Record<string, unknown>;
+}
+
+export type AltarArchetype =
+  | 'ren'
+  | 'ka'
+  | 'isfet'
+  | 'apep'
+  | 'texts'
+  | 'maat'
+  | 'hapi'
+  | 'khepri'
+  | 'bastet'
+  | 'custom';
+
+export interface AltarTierConfig {
+  tier: 1 | 2 | 3 | 4;
+  label?: string;
+  effect_summary: string;
+  effect_params?: Record<string, number | string | boolean | null>;
+  cost_summary?: string;
+  cost_params?: Record<string, number | string | boolean | null>;
+  grant_buff_ids?: string[];
+  effect_item_ids?: string[];
+  duration_turns?: number | null;
+  status?: 'confirmed' | 'tbd';
+}
+
+export interface AltarTouchRules {
+  globally_unique: boolean;
+  independent_counter: boolean;
+  clamp_at_tier_4: boolean;
+  reset_on_reenter_pyramid: boolean;
+  max_altar_effects_per_character_per_run: number | null;
+  duration_rule: 'until_leave_pyramid' | 'fixed_turns' | 'instant' | 'tbd';
+  duration_turns?: number | null;
+  applicable_scope: 'single_character' | 'whole_party' | 'equipped_item' | 'tbd';
+  require_bypassable_path: boolean;
+}
+
+export interface AltarLeaveSettlement {
+  settle_mode:
+    | 'none'
+    | 'remove_only'
+    | 'grant_pyramid_bonus'
+    | 'convert_recorded_equipment'
+    | 'custom'
+    | 'tbd';
+  remove_status_on_leave: boolean;
+  reward_formula?: string;
+  settlement_notes?: string;
 }
 
 export interface AltarRecord extends WorkbenchRecordBase {
   altar_kind?: 'curse' | 'blessing' | 'demon' | 'goddess' | 'other';
+  altar_archetype?: AltarArchetype;
   tint_color?: string;
   model_id?: string;
+  cost_hp?: number | null;
+  cost_gold?: number | null;
+  cost_sanity?: number | null;
   grant_buff_ids?: string[];
   reward_item_ids?: string[];
   floor_ids?: string[];
+  map_positions?: MapCellPlacement[];
+  tiers?: AltarTierConfig[];
+  touch_rules?: AltarTouchRules;
+  on_leave_pyramid_settlement?: AltarLeaveSettlement;
+  recorded_equipment_id?: string;
+  affected_chest_ids?: string[];
+  rule_notes?: string;
+  custom_attributes?: Record<string, unknown>;
 }
 
 export interface QuestRecord extends WorkbenchRecordBase {
@@ -125,6 +344,86 @@ export interface QuestRecord extends WorkbenchRecordBase {
   target_monster_ids?: string[];
   reward_item_ids?: string[];
   floor_ids?: string[];
+}
+
+export interface EncounterMapLocation {
+  floor_id?: string;
+  cell_coord?: { row: number; col: number } | null;
+  trigger_type?: 'step_on' | 'interact' | 'boss_room' | 'ambush' | 'scripted' | string;
+  region?: string;
+}
+
+export interface EncounterAllySlot {
+  slot_index: number;
+  formation_row?: 'front' | 'back' | string;
+  formation_col?: number;
+  character_id: string;
+  initial_hp?: number | null;
+  initial_pp?: number | null;
+  initial_sanity?: number | null;
+  initial_buff_ids?: string[];
+  notes?: string;
+}
+
+export interface EncounterEnemySlot {
+  slot_index: number;
+  formation_row?: 'front' | 'back' | string;
+  formation_col?: number;
+  monster_id: string;
+  count?: number | null;
+  initial_buff_ids?: string[];
+  hp_override?: number | null;
+  atk_override?: number | null;
+  notes?: string;
+}
+
+export interface EncounterBattleRules {
+  turn_mode?: 'speed_order' | 'ally_first' | 'enemy_first' | 'tbd' | string;
+  allow_escape?: boolean | null;
+  escape_rule?: string;
+  environment_tags?: string[];
+  environment_buff_ids?: string[];
+  buff_duration_stagnant?: boolean;
+  special_round_mechanics?: string;
+  rule_params?: Record<string, number | string | boolean | null>;
+  rule_notes?: string;
+}
+
+export interface EncounterRewards {
+  reuse_monster_drops?: boolean;
+  gold?: number | null;
+  exp?: number | null;
+  guaranteed_item_ids?: string[];
+  random_loot_pool?: LootPoolEntry[];
+  notes?: string;
+}
+
+export interface EncounterRecord extends WorkbenchRecordBase {
+  encounter_kind?: 'normal' | 'elite' | 'boss' | 'ambush' | 'event' | 'other';
+  floor_ids?: string[];
+  map_location?: EncounterMapLocation;
+  ally_slots?: EncounterAllySlot[];
+  ally_global_buff_ids?: string[];
+  enemy_slots?: EncounterEnemySlot[];
+  battle_rules?: EncounterBattleRules;
+  rewards?: EncounterRewards;
+}
+
+export interface ShopGoodsEntry {
+  item_id: string;
+  buy_price?: number | null;
+  stock_limit?: number | null;
+  unlock_condition?: string;
+  notes?: string;
+}
+
+export interface ShopRecord extends WorkbenchRecordBase {
+  shop_kind?: 'merchant' | 'blacksmith' | 'apothecary' | 'pyramid_trader' | 'other';
+  currency_kind?: 'gold' | 'item' | 'tbd';
+  currency_item_id?: string;
+  floor_ids?: string[];
+  map_positions?: MapCellPlacement[];
+  goods?: ShopGoodsEntry[];
 }
 
 export interface WorkbenchDatabases {
@@ -139,6 +438,8 @@ export interface WorkbenchDatabases {
   chests_and_nodes: ResourceNodeRecord[];
   altars: AltarRecord[];
   quests: QuestRecord[];
+  encounters: EncounterRecord[];
+  shops: ShopRecord[];
   /** 未来或外部扩展的未知集合原样保留 */
   [extraCollection: string]: unknown;
 }

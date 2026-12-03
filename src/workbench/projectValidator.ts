@@ -1,9 +1,17 @@
-import { MAX_FLOOR_LEVEL, MAX_GRID_DIM, MIN_FLOOR_LEVEL, MIN_GRID_DIM, MODEL_CATALOG, ObjectType } from '../schema/magicTowerSchema';
+import { cellKey, MAX_FLOOR_LEVEL, MAX_GRID_DIM, MIN_FLOOR_LEVEL, MIN_GRID_DIM, MODEL_CATALOG, ObjectType } from '../schema/magicTowerSchema';
 import { validateMagicTowerProject } from '../schema/validationEngine';
 import { buildProjectIdIndex, DATABASE_COLLECTIONS, isValidStableId } from './idRegistry';
 import { checkSchemaVersion } from './schemaVersion';
 import {
+  AltarRecord,
   CthulhuAbyssProject,
+  EncounterRecord,
+  EquipmentRecord,
+  ItemRecord,
+  MapCellPlacement,
+  MonsterRecord,
+  ResourceNodeRecord,
+  ShopRecord,
   WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
   WorkbenchValidationIssue,
@@ -34,6 +42,13 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     isArray: false,
     targetType: 'database',
     allowedTargetCollections: ['classes'],
+  },
+  {
+    sourceCollection: 'characters',
+    field: 'exclusive_artifact_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['items', 'equipments'],
   },
   {
     sourceCollection: 'characters',
@@ -85,6 +100,12 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     allowedTargetCollections: ['items', 'equipments', 'materials'],
   },
   {
+    sourceCollection: 'monsters',
+    field: 'floor_ids',
+    isArray: true,
+    targetType: 'floor',
+  },
+  {
     sourceCollection: 'equipments',
     field: 'required_class_ids',
     isArray: true,
@@ -134,6 +155,27 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     allowedTargetCollections: ['buffs'],
   },
   {
+    sourceCollection: 'items',
+    field: 'related_material_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['materials', 'items'],
+  },
+  {
+    sourceCollection: 'items',
+    field: 'linked_spring_node_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['chests_and_nodes'],
+  },
+  {
+    sourceCollection: 'materials',
+    field: 'related_material_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['materials', 'items'],
+  },
+  {
     sourceCollection: 'chests_and_nodes',
     field: 'required_key_item_id',
     isArray: false,
@@ -146,6 +188,13 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     isArray: true,
     targetType: 'database',
     allowedTargetCollections: ['items', 'equipments', 'materials'],
+  },
+  {
+    sourceCollection: 'chests_and_nodes',
+    field: 'linked_encounter_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['encounters'],
   },
   {
     sourceCollection: 'chests_and_nodes',
@@ -166,6 +215,20 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     isArray: true,
     targetType: 'database',
     allowedTargetCollections: ['items', 'equipments', 'materials'],
+  },
+  {
+    sourceCollection: 'altars',
+    field: 'recorded_equipment_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['equipments'],
+  },
+  {
+    sourceCollection: 'altars',
+    field: 'affected_chest_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['chests_and_nodes'],
   },
   {
     sourceCollection: 'altars',
@@ -196,6 +259,32 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
   },
   {
     sourceCollection: 'quests',
+    field: 'floor_ids',
+    isArray: true,
+    targetType: 'floor',
+  },
+  {
+    sourceCollection: 'encounters',
+    field: 'floor_ids',
+    isArray: true,
+    targetType: 'floor',
+  },
+  {
+    sourceCollection: 'encounters',
+    field: 'ally_global_buff_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['buffs'],
+  },
+  {
+    sourceCollection: 'shops',
+    field: 'currency_item_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['items'],
+  },
+  {
+    sourceCollection: 'shops',
     field: 'floor_ids',
     isArray: true,
     targetType: 'floor',
@@ -562,11 +651,38 @@ export function validateWorkbenchProject(
         if (typeof typedRec.name !== 'string' || !typedRec.name.trim()) {
           issues.push({
             id: `draft_name_${desc.key}_${idx}`,
-            severity: 'warning',
+            severity: 'info',
             category: 'required_fields',
             path: `${recPath}.name`,
-            title: `${typedRec.id || `${desc.label}#${idx}`} 尚未填写显示名称`,
-            detail: '草稿记录可以暂未定名，但不影响 ID 引用稳定性。',
+            title: `[未完成设计草稿] ${typedRec.id || `${desc.label}#${idx}`} 尚未填写名称`,
+            detail: '草稿记录可以暂未定名并正常保存，不影响 ID 引用稳定性。',
+            entity_id: typeof typedRec.id === 'string' ? typedRec.id : undefined,
+          });
+        }
+
+        // 未完成设计草稿提示（severity='info'，绝不阻止保存）
+        const isMarkedDraft = typedRec.draft_status === 'draft';
+        const isMonsterMissingStats =
+          desc.key === 'monsters' &&
+          (typeof (typedRec as MonsterRecord).hp !== 'number' ||
+            typeof (typedRec as MonsterRecord).atk !== 'number');
+        const isEquipTbd =
+          desc.key === 'equipments' &&
+          Array.isArray((typedRec as EquipmentRecord).special_effects) &&
+          (typedRec as EquipmentRecord).special_effects!.some((ef) => ef?.status === 'tbd');
+
+        if (isMarkedDraft || isMonsterMissingStats || isEquipTbd) {
+          const hints: string[] = [];
+          if (isMarkedDraft) hints.push('已标记为待定草稿');
+          if (isMonsterMissingStats) hints.push('怪物基础属性（HP/攻击）待定');
+          if (isEquipTbd) hints.push('包含待定特殊效果条目');
+          issues.push({
+            id: `draft_tbd_${desc.key}_${idx}`,
+            severity: 'info',
+            category: 'required_fields',
+            path: recPath,
+            title: `[设计草稿待定] ${typedRec.name || typedRec.id}`,
+            detail: `${hints.join('；')}。可随时正常保存，后续补全数值即可。`,
             entity_id: typeof typedRec.id === 'string' ? typedRec.id : undefined,
           });
         }
@@ -715,6 +831,612 @@ export function validateWorkbenchProject(
         });
       });
     }
+
+    // 校验结构化嵌套引用：monsters.drop_configs[].item_id 与 equipments.craft_materials[].material_id
+    if (Array.isArray(project.databases.monsters)) {
+      project.databases.monsters.forEach((mon, idx) => {
+        if (!isPlainObject(mon) || !Array.isArray(mon.drop_configs)) return;
+        mon.drop_configs.forEach((cfg, cIdx) => {
+          if (!cfg || typeof cfg.item_id !== 'string' || !cfg.item_id.trim()) return;
+          const hit = idIndex.databaseRecordsById.get(cfg.item_id.trim());
+          if (!hit) {
+            issues.push({
+              id: `dangling_drop_cfg_${idx}_${cIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.monsters[${idx}].drop_configs[${cIdx}].item_id`,
+              title: `怪物掉落引用了不存在的对象：${cfg.item_id}`,
+              detail: `怪物「${String(mon.name || mon.id)}」的掉落配置引用了「${cfg.item_id}」，但数据库中不存在。`,
+              entity_id: typeof mon.id === 'string' ? mon.id : undefined,
+            });
+          } else if (!['items', 'equipments', 'materials'].includes(hit.collection)) {
+            issues.push({
+              id: `wrong_drop_cfg_${idx}_${cIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.monsters[${idx}].drop_configs[${cIdx}].item_id`,
+              title: `怪物掉落引用类型不匹配：${cfg.item_id}`,
+              detail: `drop_configs[].item_id 期望引用 items/equipments/materials，但「${cfg.item_id}」属于 ${hit.collection}。`,
+              entity_id: typeof mon.id === 'string' ? mon.id : undefined,
+            });
+          }
+        });
+      });
+    }
+
+    if (Array.isArray(project.databases.equipments)) {
+      project.databases.equipments.forEach((eqp, idx) => {
+        if (!isPlainObject(eqp) || !Array.isArray(eqp.craft_materials)) return;
+        eqp.craft_materials.forEach((mat, mIdx) => {
+          if (!mat || typeof mat.material_id !== 'string' || !mat.material_id.trim()) return;
+          const hit = idIndex.databaseRecordsById.get(mat.material_id.trim());
+          if (!hit) {
+            issues.push({
+              id: `dangling_craft_mat_${idx}_${mIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.equipments[${idx}].craft_materials[${mIdx}].material_id`,
+              title: `装备锻造配方引用了不存在的材料：${mat.material_id}`,
+              detail: `装备「${String(eqp.name || eqp.id)}」的配方引用了「${mat.material_id}」，但数据库中不存在。`,
+              entity_id: typeof eqp.id === 'string' ? eqp.id : undefined,
+            });
+          } else if (!['materials', 'items'].includes(hit.collection)) {
+            issues.push({
+              id: `wrong_craft_mat_${idx}_${mIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.equipments[${idx}].craft_materials[${mIdx}].material_id`,
+              title: `装备锻造材料类型不匹配：${mat.material_id}`,
+              detail: `craft_materials[].material_id 期望引用 materials/items，但「${mat.material_id}」属于 ${hit.collection}。`,
+              entity_id: typeof eqp.id === 'string' ? eqp.id : undefined,
+            });
+          }
+        });
+      });
+    }
+
+    // 校验特殊容器道具（如雪花石膏瓶）引用的节点必须为圣泉 (node_kind === 'spring')
+    if (Array.isArray(project.databases.items)) {
+      project.databases.items.forEach((it, idx) => {
+        if (!isPlainObject(it) || !Array.isArray(it.linked_spring_node_ids)) return;
+        it.linked_spring_node_ids.forEach((sid, sIdx) => {
+          if (typeof sid !== 'string' || !sid.trim()) return;
+          const hit = idIndex.databaseRecordsById.get(sid.trim());
+          if (hit && hit.collection === 'chests_and_nodes') {
+            const node = hit.record as ResourceNodeRecord;
+            if (node.node_kind !== 'spring') {
+              issues.push({
+                id: `item_spring_wrong_kind_${idx}_${sIdx}`,
+                severity: 'error',
+                category: 'reference_integrity',
+                path: `databases.items[${idx}].linked_spring_node_ids[${sIdx}]`,
+                title: `容器道具「${it.name || it.id}」引用的资源点非圣泉`,
+                detail: `目标「${sid}」的 node_kind 为 "${node.node_kind || 'chest'}"，应为 "spring"。`,
+                entity_id: it.id,
+              });
+            }
+          }
+        });
+      });
+    }
+
+    const floorMap = new Map(
+      (Array.isArray(project.map?.floors) ? project.map.floors : []).map((f) => [f.floor_id, f])
+    );
+    const brushById = new Map(
+      (Array.isArray(project.map?.brushes) ? project.map.brushes : []).map((b) => [b.id, b])
+    );
+
+    const validateMapPlacement = (
+      placement: MapCellPlacement,
+      basePath: string,
+      ownerId: string,
+      ownerLabel: string
+    ) => {
+      if (!placement || typeof placement.floor_id !== 'string' || !placement.floor_id.trim()) {
+        issues.push({
+          id: `placement_missing_floor_${basePath}`,
+          severity: 'warning',
+          category: 'reference_integrity',
+          path: basePath,
+          title: `${ownerLabel} 地图坐标缺少 floor_id`,
+          detail: '请指定有效楼层 ID 或移除空坐标项。',
+          entity_id: ownerId,
+        });
+        return;
+      }
+      const fl = floorMap.get(placement.floor_id);
+      if (!fl) {
+        issues.push({
+          id: `placement_dangling_floor_${basePath}`,
+          severity: 'error',
+          category: 'reference_integrity',
+          path: basePath,
+          title: `${ownerLabel} 地图坐标指向不存在的楼层：${placement.floor_id}`,
+          detail: `楼层「${placement.floor_id}」不存在。`,
+          entity_id: ownerId,
+        });
+        return;
+      }
+      if (
+        typeof placement.row !== 'number' ||
+        typeof placement.col !== 'number' ||
+        placement.row < 0 ||
+        placement.row >= fl.grid.rows ||
+        placement.col < 0 ||
+        placement.col >= fl.grid.cols
+      ) {
+        issues.push({
+          id: `placement_oob_${basePath}`,
+          severity: 'error',
+          category: 'data_types',
+          path: basePath,
+          title: `${ownerLabel} 在楼层 ${fl.floor_id} 的坐标越界`,
+          detail: `坐标 (${placement.row}, ${placement.col}) 超出网格 ${fl.grid.rows}×${fl.grid.cols} 范围。`,
+          entity_id: ownerId,
+        });
+      }
+    };
+
+    // 校验宝箱与圣泉嵌套引用与地图坐标
+    if (Array.isArray(project.databases.chests_and_nodes)) {
+      project.databases.chests_and_nodes.forEach((rn, idx) => {
+        if (!isPlainObject(rn)) return;
+        const rnLabel = String(rn.name || rn.id || idx);
+        const checkLootItemRef = (itemId: unknown, refPath: string, label: string) => {
+          if (typeof itemId !== 'string' || !itemId.trim()) return;
+          const hit = idIndex.databaseRecordsById.get(itemId.trim());
+          if (!hit) {
+            issues.push({
+              id: `dangling_${refPath}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: refPath,
+              title: `${label}引用了不存在的对象：${itemId}`,
+              detail: `${rnLabel} 引用了「${itemId}」，但数据库中不存在。`,
+              entity_id: rn.id,
+            });
+          } else if (!['items', 'equipments', 'materials'].includes(hit.collection)) {
+            issues.push({
+              id: `wrong_${refPath}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: refPath,
+              title: `${label}引用类型不匹配：${itemId}`,
+              detail: `期望引用 items/equipments/materials，但「${itemId}」属于 ${hit.collection}。`,
+              entity_id: rn.id,
+            });
+          }
+        };
+
+        rn.fixed_rewards?.forEach((fx, fxIdx) => {
+          checkLootItemRef(
+            fx?.item_id,
+            `databases.chests_and_nodes[${idx}].fixed_rewards[${fxIdx}].item_id`,
+            '宝箱固定奖励'
+          );
+        });
+        rn.random_loot_pool?.forEach((rp, rpIdx) => {
+          checkLootItemRef(
+            rp?.item_id,
+            `databases.chests_and_nodes[${idx}].random_loot_pool[${rpIdx}].item_id`,
+            '宝箱随机奖池'
+          );
+        });
+        if (rn.trigger_conditions?.required_defeat_encounter_id) {
+          const eid = rn.trigger_conditions.required_defeat_encounter_id.trim();
+          const hit = idIndex.databaseRecordsById.get(eid);
+          if (!hit || hit.collection !== 'encounters') {
+            issues.push({
+              id: `chest_trigger_enc_${idx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.chests_and_nodes[${idx}].trigger_conditions.required_defeat_encounter_id`,
+              title: `宝箱前置遭遇引用无效：${eid}`,
+              detail: `required_defeat_encounter_id 必须引用 encounters 集合，当前未找到或类型不匹配。`,
+              entity_id: rn.id,
+            });
+          }
+        }
+        if (rn.extra_drink_rule?.boosted_by_altar_id) {
+          const aid = rn.extra_drink_rule.boosted_by_altar_id.trim();
+          const hit = idIndex.databaseRecordsById.get(aid);
+          if (!hit || hit.collection !== 'altars') {
+            issues.push({
+              id: `spring_altar_ref_${idx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.chests_and_nodes[${idx}].extra_drink_rule.boosted_by_altar_id`,
+              title: `圣泉强化祭坛引用无效：${aid}`,
+              detail: `boosted_by_altar_id 必须引用 altars 集合，当前未找到或类型不匹配。`,
+              entity_id: rn.id,
+            });
+          }
+        }
+        rn.map_positions?.forEach((pos, pIdx) => {
+          validateMapPlacement(
+            pos,
+            `databases.chests_and_nodes[${idx}].map_positions[${pIdx}]`,
+            rn.id,
+            rnLabel
+          );
+        });
+      });
+    }
+
+    // 校验祭坛（8 条规则结构完整性、4 阶结构、可绕过路径检查、嵌套引用）
+    if (Array.isArray(project.databases.altars)) {
+      project.databases.altars.forEach((alt, idx) => {
+        if (!isPlainObject(alt)) return;
+        const altLabel = String(alt.name || alt.id || idx);
+
+        if (Array.isArray(alt.tiers)) {
+          const tierNums = new Set(alt.tiers.map((t) => t?.tier));
+          if ([1, 2, 3, 4].some((n) => !tierNums.has(n as 1 | 2 | 3 | 4))) {
+            issues.push({
+              id: `altar_tiers_incomplete_${idx}`,
+              severity: 'warning',
+              category: 'required_fields',
+              path: `databases.altars[${idx}].tiers`,
+              title: `祭坛「${altLabel}」缺少完整的 1~4 阶梯配置`,
+              detail: '祭坛规则按触碰次数第 1/2/3/≥4 次对应 1~4 阶，请补全 4 阶条目。',
+              entity_id: alt.id,
+            });
+          }
+          alt.tiers.forEach((tier, tIdx) => {
+            tier?.grant_buff_ids?.forEach((bid, bIdx) => {
+              const hit = idIndex.databaseRecordsById.get(bid);
+              if (!hit || hit.collection !== 'buffs') {
+                issues.push({
+                  id: `altar_tier_buff_${idx}_${tIdx}_${bIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.altars[${idx}].tiers[${tIdx}].grant_buff_ids[${bIdx}]`,
+                  title: `祭坛阶梯 Buff 引用无效：${bid}`,
+                  detail: `${altLabel} 第 ${tier.tier} 阶引用了不存在或非 buffs 类型的「${bid}」。`,
+                  entity_id: alt.id,
+                });
+              }
+            });
+            tier?.effect_item_ids?.forEach((iid, iIdx) => {
+              const hit = idIndex.databaseRecordsById.get(iid);
+              if (!hit || !['items', 'equipments', 'materials'].includes(hit.collection)) {
+                issues.push({
+                  id: `altar_tier_item_${idx}_${tIdx}_${iIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.altars[${idx}].tiers[${tIdx}].effect_item_ids[${iIdx}]`,
+                  title: `祭坛阶梯道具引用无效：${iid}`,
+                  detail: `${altLabel} 第 ${tier.tier} 阶引用了无效物品「${iid}」。`,
+                  entity_id: alt.id,
+                });
+              }
+            });
+          });
+        }
+
+        if (alt.touch_rules) {
+          if (alt.touch_rules.reset_on_reenter_pyramid === true) {
+            issues.push({
+              id: `altar_reset_violation_${idx}`,
+              severity: 'error',
+              category: 'data_types',
+              path: `databases.altars[${idx}].touch_rules.reset_on_reenter_pyramid`,
+              title: `祭坛「${altLabel}」违反重新进入金字塔不重置次数规则`,
+              detail: '规则规定再次进入金字塔不会重置触碰计数（reset_on_reenter_pyramid 必须为 false）。',
+              entity_id: alt.id,
+            });
+          }
+          if (
+            typeof alt.touch_rules.max_altar_effects_per_character_per_run === 'number' &&
+            alt.touch_rules.max_altar_effects_per_character_per_run !== 1
+          ) {
+            issues.push({
+              id: `altar_max_effects_${idx}`,
+              severity: 'warning',
+              category: 'data_types',
+              path: `databases.altars[${idx}].touch_rules.max_altar_effects_per_character_per_run`,
+              title: `祭坛「${altLabel}」单次探索效果上限非 1`,
+              detail: '标准规则为单次探索中每个角色最多同时承受 1 个诅咒或祝福。',
+              entity_id: alt.id,
+            });
+          }
+        }
+
+        alt.map_positions?.forEach((pos, pIdx) => {
+          validateMapPlacement(pos, `databases.altars[${idx}].map_positions[${pIdx}]`, alt.id, altLabel);
+        });
+
+        // 检查祭坛在地图上是否可绕过（收集 map_positions 与格位绑定该祭坛的位置）
+        const checkBypass = !alt.touch_rules || alt.touch_rules.require_bypassable_path !== false;
+        if (checkBypass) {
+          const placementsToTest: Array<{ floorId: string; row: number; col: number }> = [];
+          (alt.map_positions ?? []).forEach((p) => {
+            if (p?.floor_id) placementsToTest.push({ floorId: p.floor_id, row: p.row, col: p.col });
+          });
+          for (const fl of floorMap.values()) {
+            const rows = fl.grid?.rows ?? 0;
+            const cols = fl.grid?.cols ?? 0;
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const ck = cellKey(r, c);
+                const ov = fl.cell_overrides?.[ck];
+                const bid = fl.cells?.[r]?.[c];
+                const br = bid ? brushById.get(bid) : undefined;
+                if (ov?.ref_id === alt.id || (!ov?.ref_id && br?.ref_id === alt.id)) {
+                  if (!placementsToTest.some((pt) => pt.floorId === fl.floor_id && pt.row === r && pt.col === c)) {
+                    placementsToTest.push({ floorId: fl.floor_id, row: r, col: c });
+                  }
+                }
+              }
+            }
+          }
+
+          for (const pt of placementsToTest) {
+            const fl = floorMap.get(pt.floorId);
+            if (!fl || !Array.isArray(fl.cells)) continue;
+            const rows = fl.grid.rows;
+            const cols = fl.grid.cols;
+            if (pt.row < 0 || pt.row >= rows || pt.col < 0 || pt.col >= cols) continue;
+
+            const isPassableWithoutAltar = (r: number, c: number) => {
+              if (r === pt.row && c === pt.col) return false;
+              const b = brushById.get(fl.cells[r]?.[c]);
+              return b ? b.object_type !== 'wall' : true;
+            };
+            // Find any non-wall anchor & count reachable non-wall cells excluding altar tile vs including
+            const walkableTotal: Array<[number, number]> = [];
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                if (r === pt.row && c === pt.col) continue;
+                const b = brushById.get(fl.cells[r]?.[c]);
+                if (b && b.object_type !== 'wall') {
+                  walkableTotal.push([r, c]);
+                }
+              }
+            }
+            if (walkableTotal.length > 1) {
+              // Pick stairs_down or first walkable cell as BFS root
+              let startCell = walkableTotal[0];
+              for (const [r, c] of walkableTotal) {
+                const b = brushById.get(fl.cells[r]?.[c]);
+                if (b?.object_type === 'stairs') {
+                  startCell = [r, c];
+                  break;
+                }
+              }
+              const visited = new Set<string>([`${startCell[0]},${startCell[1]}`]);
+              const queue: Array<[number, number]> = [startCell];
+              while (queue.length > 0) {
+                const [cr, cc] = queue.shift()!;
+                for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                  const nr = cr + dr;
+                  const nc = cc + dc;
+                  if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+                  const key = `${nr},${nc}`;
+                  if (visited.has(key)) continue;
+                  if (isPassableWithoutAltar(nr, nc)) {
+                    visited.add(key);
+                    queue.push([nr, nc]);
+                  }
+                }
+              }
+              // Check if avoiding the altar tile disconnects a stairs tile or leaves walkable regions unreachable around it
+              const unreachableStairs = walkableTotal.some(([r, c]) => {
+                const b = brushById.get(fl.cells[r]?.[c]);
+                return b?.object_type === 'stairs' && !visited.has(`${r},${c}`);
+              });
+              const adjWalkable = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([dr, dc]) => {
+                const nr = pt.row + dr;
+                const nc = pt.col + dc;
+                return nr >= 0 && nr < rows && nc >= 0 && nc < cols && isPassableWithoutAltar(nr, nc);
+              });
+              const disconnectsNeighbors =
+                adjWalkable.length >= 2 &&
+                new Set(adjWalkable.map(([dr, dc]) => visited.has(`${pt.row + dr},${pt.col + dc}`))).size > 1;
+
+              if (unreachableStairs || disconnectsNeighbors) {
+                issues.push({
+                  id: `altar_blocks_path_${idx}_${fl.floor_id}_${pt.row}_${pt.col}`,
+                  severity: 'error',
+                  category: 'map_topology',
+                  path: `databases.altars[${idx}]`,
+                  title: `祭坛「${altLabel}」阻塞了必经通道 (${fl.floor_id} ${pt.row},${pt.col})`,
+                  detail: '规则规定祭坛不得堵死必经之路，必须保证玩家可绕过该格通行。请在周围留出绕行通道。',
+                  entity_id: alt.id,
+                });
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // 校验战斗遭遇 (encounters)
+    if (Array.isArray(project.databases.encounters)) {
+      project.databases.encounters.forEach((enc, idx) => {
+        if (!isPlainObject(enc)) return;
+        const encLabel = String(enc.name || enc.id || idx);
+
+        if (enc.map_location?.floor_id) {
+          const fid = enc.map_location.floor_id;
+          const fl = floorMap.get(fid);
+          if (!fl) {
+            issues.push({
+              id: `enc_dangling_floor_${idx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.encounters[${idx}].map_location.floor_id`,
+              title: `遭遇「${encLabel}」引用了不存在的楼层：${fid}`,
+              detail: `map_location.floor_id 指向未找到的楼层「${fid}」。`,
+              entity_id: enc.id,
+            });
+          } else if (enc.map_location.cell_coord) {
+            const { row, col } = enc.map_location.cell_coord;
+            if (row < 0 || row >= fl.grid.rows || col < 0 || col >= fl.grid.cols) {
+              issues.push({
+                id: `enc_coord_oob_${idx}`,
+                severity: 'error',
+                category: 'data_types',
+                path: `databases.encounters[${idx}].map_location.cell_coord`,
+                title: `遭遇「${encLabel}」触发坐标越界`,
+                detail: `坐标 (${row}, ${col}) 超出楼层 ${fl.floor_id} (${fl.grid.rows}×${fl.grid.cols})。`,
+                entity_id: enc.id,
+              });
+            }
+          }
+        }
+
+        if (Array.isArray(enc.ally_slots)) {
+          if (enc.ally_slots.length > 4) {
+            issues.push({
+              id: `enc_ally_limit_${idx}`,
+              severity: 'error',
+              category: 'data_types',
+              path: `databases.encounters[${idx}].ally_slots`,
+              title: `遭遇「${encLabel}」我方编队超过 4 人上限`,
+              detail: `当前配置了 ${enc.ally_slots.length} 个我方站位，规则上限为 4 人。`,
+              entity_id: enc.id,
+            });
+          }
+          enc.ally_slots.forEach((slot, sIdx) => {
+            if (slot?.character_id) {
+              const hit = idIndex.databaseRecordsById.get(slot.character_id);
+              if (!hit || hit.collection !== 'characters') {
+                issues.push({
+                  id: `enc_ally_char_${idx}_${sIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.encounters[${idx}].ally_slots[${sIdx}].character_id`,
+                  title: `遭遇我方角色引用无效：${slot.character_id}`,
+                  detail: `未在 characters 中找到角色「${slot.character_id}」。`,
+                  entity_id: enc.id,
+                });
+              }
+            }
+            slot?.initial_buff_ids?.forEach((bid, bIdx) => {
+              const hit = idIndex.databaseRecordsById.get(bid);
+              if (!hit || hit.collection !== 'buffs') {
+                issues.push({
+                  id: `enc_ally_buff_${idx}_${sIdx}_${bIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.encounters[${idx}].ally_slots[${sIdx}].initial_buff_ids[${bIdx}]`,
+                  title: `遭遇我方初始状态 Buff 无效：${bid}`,
+                  detail: `未在 buffs 中找到「${bid}」。`,
+                  entity_id: enc.id,
+                });
+              }
+            });
+          });
+        }
+
+        if (Array.isArray(enc.enemy_slots)) {
+          enc.enemy_slots.forEach((slot, sIdx) => {
+            if (slot?.monster_id) {
+              const hit = idIndex.databaseRecordsById.get(slot.monster_id);
+              if (!hit || hit.collection !== 'monsters') {
+                issues.push({
+                  id: `enc_enemy_mon_${idx}_${sIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.encounters[${idx}].enemy_slots[${sIdx}].monster_id`,
+                  title: `遭遇敌方怪物引用无效：${slot.monster_id}`,
+                  detail: `未在 monsters 中找到怪物「${slot.monster_id}」。`,
+                  entity_id: enc.id,
+                });
+              }
+            }
+            slot?.initial_buff_ids?.forEach((bid, bIdx) => {
+              const hit = idIndex.databaseRecordsById.get(bid);
+              if (!hit || hit.collection !== 'buffs') {
+                issues.push({
+                  id: `enc_enemy_buff_${idx}_${sIdx}_${bIdx}`,
+                  severity: 'error',
+                  category: 'reference_integrity',
+                  path: `databases.encounters[${idx}].enemy_slots[${sIdx}].initial_buff_ids[${bIdx}]`,
+                  title: `遭遇敌方初始状态 Buff 无效：${bid}`,
+                  detail: `未在 buffs 中找到「${bid}」。`,
+                  entity_id: enc.id,
+                });
+              }
+            });
+          });
+        }
+
+        enc.battle_rules?.environment_buff_ids?.forEach((bid, bIdx) => {
+          const hit = idIndex.databaseRecordsById.get(bid);
+          if (!hit || hit.collection !== 'buffs') {
+            issues.push({
+              id: `enc_env_buff_${idx}_${bIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.encounters[${idx}].battle_rules.environment_buff_ids[${bIdx}]`,
+              title: `遭遇环境状态 Buff 无效：${bid}`,
+              detail: `未在 buffs 中找到「${bid}」。`,
+              entity_id: enc.id,
+            });
+          }
+        });
+
+        enc.rewards?.guaranteed_item_ids?.forEach((iid, rIdx) => {
+          const hit = idIndex.databaseRecordsById.get(iid);
+          if (!hit || !['items', 'equipments', 'materials'].includes(hit.collection)) {
+            issues.push({
+              id: `enc_reward_guar_${idx}_${rIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.encounters[${idx}].rewards.guaranteed_item_ids[${rIdx}]`,
+              title: `遭遇保底奖励引用无效：${iid}`,
+              detail: `未在 items/equipments/materials 中找到「${iid}」。`,
+              entity_id: enc.id,
+            });
+          }
+        });
+
+        enc.rewards?.random_loot_pool?.forEach((rp, rIdx) => {
+          if (!rp?.item_id) return;
+          const hit = idIndex.databaseRecordsById.get(rp.item_id);
+          if (!hit || !['items', 'equipments', 'materials'].includes(hit.collection)) {
+            issues.push({
+              id: `enc_reward_rand_${idx}_${rIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.encounters[${idx}].rewards.random_loot_pool[${rIdx}].item_id`,
+              title: `遭遇随机奖池引用无效：${rp.item_id}`,
+              detail: `未在 items/equipments/materials 中找到「${rp.item_id}」。`,
+              entity_id: enc.id,
+            });
+          }
+        });
+      });
+    }
+
+    // 校验商店 (shops)
+    if (Array.isArray(project.databases.shops)) {
+      project.databases.shops.forEach((sh, idx) => {
+        if (!isPlainObject(sh)) return;
+        const shLabel = String(sh.name || sh.id || idx);
+        sh.goods?.forEach((g, gIdx) => {
+          if (!g?.item_id) return;
+          const hit = idIndex.databaseRecordsById.get(g.item_id);
+          if (!hit || !['items', 'equipments', 'materials'].includes(hit.collection)) {
+            issues.push({
+              id: `shop_goods_item_${idx}_${gIdx}`,
+              severity: 'error',
+              category: 'reference_integrity',
+              path: `databases.shops[${idx}].goods[${gIdx}].item_id`,
+              title: `商店「${shLabel}」商品引用无效：${g.item_id}`,
+              detail: `未在 items/equipments/materials 中找到商品「${g.item_id}」。`,
+              entity_id: sh.id,
+            });
+          }
+        });
+        sh.map_positions?.forEach((pos, pIdx) => {
+          validateMapPlacement(pos, `databases.shops[${idx}].map_positions[${pIdx}]`, sh.id, shLabel);
+        });
+      });
+    }
   }
 
   // 检查地图画笔或单格覆盖上声明的 ref_id 是否存在
@@ -835,4 +1557,473 @@ export function validateWorkbenchProject(
       countsByCollection,
     },
   };
+}
+
+export interface IncomingReferenceEntry {
+  sourceKind: 'database' | 'map_brush' | 'map_cell' | 'map_overlap';
+  sourceCollection?: WorkbenchDatabaseCollectionKey;
+  sourceCollectionLabel: string;
+  sourceId: string;
+  sourceName: string;
+  field: string;
+  floorId?: string;
+  cell?: { row: number; col: number };
+}
+
+/**
+ * 查询全项目中所有引用了目标实体 ID 的位置（数据库跨表引用 + 地图画笔 + 地图格子实例 + 叠放记录）。
+ * 用于删除前安全确认、引用关系审计与关联跳转。
+ */
+export function findIncomingReferences(
+  project: CthulhuAbyssProject,
+  targetId: string
+): IncomingReferenceEntry[] {
+  const id = targetId.trim();
+  if (!id) return [];
+  const results: IncomingReferenceEntry[] = [];
+  const colLabelMap = new Map(DATABASE_COLLECTIONS.map((c) => [c.key, c.label]));
+
+  // 1. 数据库规则声明字段
+  for (const rule of WORKBENCH_REFERENCE_RULES) {
+    if (rule.targetType !== 'database') continue;
+    const list = project.databases?.[rule.sourceCollection];
+    if (!Array.isArray(list)) continue;
+    for (const rec of list) {
+      if (!isPlainObject(rec)) continue;
+      if (rec.id === id) continue; // ignore self
+      const rawVal = rec[rule.field];
+      const hit = rule.isArray
+        ? Array.isArray(rawVal) && rawVal.includes(id)
+        : rawVal === id;
+      if (hit) {
+        results.push({
+          sourceKind: 'database',
+          sourceCollection: rule.sourceCollection,
+          sourceCollectionLabel: colLabelMap.get(rule.sourceCollection) ?? rule.sourceCollection,
+          sourceId: String(rec.id || ''),
+          sourceName: String(rec.name || rec.id || ''),
+          field: rule.field,
+        });
+      }
+    }
+  }
+
+  // 2. 怪物结构化掉落配置 drop_configs[].item_id
+  if (Array.isArray(project.databases?.monsters)) {
+    for (const mon of project.databases.monsters) {
+      if (!mon || mon.id === id || !Array.isArray(mon.drop_configs)) continue;
+      if (mon.drop_configs.some((d) => d?.item_id === id)) {
+        const already = results.some(
+          (r) => r.sourceKind === 'database' && r.sourceId === mon.id && r.field === 'drop_item_ids'
+        );
+        if (!already) {
+          results.push({
+            sourceKind: 'database',
+            sourceCollection: 'monsters',
+            sourceCollectionLabel: '怪物',
+            sourceId: mon.id,
+            sourceName: mon.name || mon.id,
+            field: 'drop_configs',
+          });
+        }
+      }
+    }
+  }
+
+  // 3. 装备结构化锻造配方 craft_materials[].material_id
+  if (Array.isArray(project.databases?.equipments)) {
+    for (const eqp of project.databases.equipments) {
+      if (!eqp || eqp.id === id || !Array.isArray(eqp.craft_materials)) continue;
+      if (eqp.craft_materials.some((m) => m?.material_id === id)) {
+        const already = results.some(
+          (r) =>
+            r.sourceKind === 'database' &&
+            r.sourceId === eqp.id &&
+            r.field === 'craft_material_ids'
+        );
+        if (!already) {
+          results.push({
+            sourceKind: 'database',
+            sourceCollection: 'equipments',
+            sourceCollectionLabel: '装备 / 武器',
+            sourceId: eqp.id,
+            sourceName: eqp.name || eqp.id,
+            field: 'craft_materials',
+          });
+        }
+      }
+    }
+  }
+
+  // 3.5. 宝箱/圣泉、祭坛、战斗遭遇、商店嵌套引用
+  const pushIncomingOnce = (entry: IncomingReferenceEntry) => {
+    const dup = results.some(
+      (r) =>
+        r.sourceKind === entry.sourceKind &&
+        r.sourceId === entry.sourceId &&
+        r.field === entry.field
+    );
+    if (!dup) results.push(entry);
+  };
+
+  if (Array.isArray(project.databases?.chests_and_nodes)) {
+    for (const rn of project.databases.chests_and_nodes) {
+      if (!rn || rn.id === id) continue;
+      if (rn.fixed_rewards?.some((r) => r?.item_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'chests_and_nodes',
+          sourceCollectionLabel: '宝箱与资源点',
+          sourceId: rn.id,
+          sourceName: rn.name || rn.id,
+          field: 'fixed_rewards',
+        });
+      }
+      if (rn.random_loot_pool?.some((r) => r?.item_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'chests_and_nodes',
+          sourceCollectionLabel: '宝箱与资源点',
+          sourceId: rn.id,
+          sourceName: rn.name || rn.id,
+          field: 'random_loot_pool',
+        });
+      }
+      if (rn.trigger_conditions?.required_defeat_encounter_id === id) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'chests_and_nodes',
+          sourceCollectionLabel: '宝箱与资源点',
+          sourceId: rn.id,
+          sourceName: rn.name || rn.id,
+          field: 'trigger_conditions.required_defeat_encounter_id',
+        });
+      }
+      if (rn.extra_drink_rule?.boosted_by_altar_id === id) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'chests_and_nodes',
+          sourceCollectionLabel: '宝箱与资源点',
+          sourceId: rn.id,
+          sourceName: rn.name || rn.id,
+          field: 'extra_drink_rule.boosted_by_altar_id',
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(project.databases?.altars)) {
+    for (const alt of project.databases.altars) {
+      if (!alt || alt.id === id) continue;
+      if (alt.tiers?.some((t) => t?.grant_buff_ids?.includes(id))) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'altars',
+          sourceCollectionLabel: '祭坛',
+          sourceId: alt.id,
+          sourceName: alt.name || alt.id,
+          field: 'tiers.grant_buff_ids',
+        });
+      }
+      if (alt.tiers?.some((t) => t?.effect_item_ids?.includes(id))) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'altars',
+          sourceCollectionLabel: '祭坛',
+          sourceId: alt.id,
+          sourceName: alt.name || alt.id,
+          field: 'tiers.effect_item_ids',
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(project.databases?.encounters)) {
+    for (const enc of project.databases.encounters) {
+      if (!enc || enc.id === id) continue;
+      if (enc.ally_slots?.some((s) => s?.character_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'ally_slots.character_id',
+        });
+      }
+      if (enc.ally_slots?.some((s) => s?.initial_buff_ids?.includes(id))) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'ally_slots.initial_buff_ids',
+        });
+      }
+      if (enc.enemy_slots?.some((s) => s?.monster_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'enemy_slots.monster_id',
+        });
+      }
+      if (enc.enemy_slots?.some((s) => s?.initial_buff_ids?.includes(id))) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'enemy_slots.initial_buff_ids',
+        });
+      }
+      if (enc.battle_rules?.environment_buff_ids?.includes(id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'battle_rules.environment_buff_ids',
+        });
+      }
+      if (enc.rewards?.guaranteed_item_ids?.includes(id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'rewards.guaranteed_item_ids',
+        });
+      }
+      if (enc.rewards?.random_loot_pool?.some((r) => r?.item_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'encounters',
+          sourceCollectionLabel: '战斗遭遇',
+          sourceId: enc.id,
+          sourceName: enc.name || enc.id,
+          field: 'rewards.random_loot_pool',
+        });
+      }
+    }
+  }
+
+  if (Array.isArray(project.databases?.shops)) {
+    for (const sh of project.databases.shops) {
+      if (!sh || sh.id === id) continue;
+      if (sh.goods?.some((g) => g?.item_id === id)) {
+        pushIncomingOnce({
+          sourceKind: 'database',
+          sourceCollection: 'shops',
+          sourceCollectionLabel: '商店',
+          sourceId: sh.id,
+          sourceName: sh.name || sh.id,
+          field: 'goods.item_id',
+        });
+      }
+    }
+  }
+
+  // 4. 地图画笔 ref_id
+  const linkedBrushIds = new Set<string>();
+  if (Array.isArray(project.map?.brushes)) {
+    for (const br of project.map.brushes) {
+      if (br && br.ref_id === id) {
+        linkedBrushIds.add(br.id);
+        results.push({
+          sourceKind: 'map_brush',
+          sourceCollectionLabel: '地图画笔',
+          sourceId: br.id,
+          sourceName: br.name || br.id,
+          field: 'ref_id',
+        });
+      }
+    }
+  }
+
+  // 5. 地图楼层实际格位放置（含格覆写 ref_id、绑定该实体的画笔格、重叠记录）
+  if (Array.isArray(project.map?.floors)) {
+    for (const fl of project.map.floors) {
+      if (!fl) continue;
+      const rows = fl.grid?.rows ?? 0;
+      const cols = fl.grid?.cols ?? 0;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const ck = cellKey(r, c);
+          const ov = fl.cell_overrides?.[ck];
+          const bid = fl.cells?.[r]?.[c];
+          if (ov?.ref_id === id || (bid && linkedBrushIds.has(bid) && !ov?.ref_id)) {
+            results.push({
+              sourceKind: 'map_cell',
+              sourceCollectionLabel: '地图格位',
+              sourceId: `${fl.floor_id}:${ck}`,
+              sourceName: `${fl.floor_name} (${r},${c})`,
+              field: ov?.ref_id === id ? 'cell_overrides.ref_id' : 'cells[brush.ref_id]',
+              floorId: fl.floor_id,
+              cell: { row: r, col: c },
+            });
+          }
+        }
+      }
+
+      if (isPlainObject(fl.extra_placements)) {
+        for (const [ck, arr] of Object.entries(fl.extra_placements)) {
+          if (!Array.isArray(arr)) continue;
+          if (arr.some((p) => p?.ref_id === id)) {
+            results.push({
+              sourceKind: 'map_overlap',
+              sourceCollectionLabel: '地图叠放格',
+              sourceId: `${fl.floor_id}:${ck}`,
+              sourceName: `${fl.floor_name} (${ck})`,
+              field: 'extra_placements',
+              floorId: fl.floor_id,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return results;
+}
+
+export interface OutgoingReferenceEntry {
+  field: string;
+  targetType: 'database' | 'floor';
+  targetId: string;
+  resolvedCollection?: WorkbenchDatabaseCollectionKey;
+  resolvedName?: string;
+  missing: boolean;
+}
+
+/**
+ * 查询某条数据库记录主动引用的全部外部对象（数据库 ID / 楼层 ID）。
+ */
+export function findOutgoingReferences(
+  project: CthulhuAbyssProject,
+  collection: WorkbenchDatabaseCollectionKey,
+  record: WorkbenchRecordBase
+): OutgoingReferenceEntry[] {
+  const idIndex = buildProjectIdIndex(project);
+  const floorById = new Map((project.map?.floors ?? []).map((f) => [f.floor_id, f]));
+  const out: OutgoingReferenceEntry[] = [];
+  const seen = new Set<string>();
+
+  const pushUnique = (entry: OutgoingReferenceEntry) => {
+    const key = `${entry.field}:${entry.targetType}:${entry.targetId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(entry);
+  };
+
+  const pushDbId = (field: string, targetId: string | undefined) => {
+    const tid = targetId?.trim();
+    if (!tid) return;
+    const hit = idIndex.databaseRecordsById.get(tid);
+    pushUnique({
+      field,
+      targetType: 'database',
+      targetId: tid,
+      resolvedCollection: hit?.collection,
+      resolvedName: hit?.record.name,
+      missing: !hit,
+    });
+  };
+
+  const pushFloorId = (field: string, floorId: string | undefined) => {
+    const fid = floorId?.trim();
+    if (!fid) return;
+    const fl = floorById.get(fid);
+    pushUnique({
+      field,
+      targetType: 'floor',
+      targetId: fid,
+      resolvedName: fl?.floor_name,
+      missing: !fl,
+    });
+  };
+
+  for (const rule of WORKBENCH_REFERENCE_RULES) {
+    if (rule.sourceCollection !== collection) continue;
+    const rawVal = record[rule.field];
+    const ids = rule.isArray
+      ? Array.isArray(rawVal)
+        ? rawVal.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        : []
+      : typeof rawVal === 'string' && rawVal.trim().length > 0
+      ? [rawVal.trim()]
+      : [];
+
+    for (const targetId of ids) {
+      if (rule.targetType === 'floor') {
+        pushFloorId(rule.field, targetId);
+      } else {
+        pushDbId(rule.field, targetId);
+      }
+    }
+  }
+
+  if (collection === 'monsters') {
+    const mon = record as MonsterRecord;
+    mon.drop_configs?.forEach((d) => pushDbId('drop_configs', d?.item_id));
+  }
+
+  if (collection === 'equipments') {
+    const eqp = record as EquipmentRecord;
+    eqp.craft_materials?.forEach((m) => pushDbId('craft_materials', m?.material_id));
+  }
+
+  if (collection === 'chests_and_nodes') {
+    const rn = record as ResourceNodeRecord;
+    rn.fixed_rewards?.forEach((f) => pushDbId('fixed_rewards', f?.item_id));
+    rn.random_loot_pool?.forEach((r) => pushDbId('random_loot_pool', r?.item_id));
+    pushDbId('trigger_conditions.required_defeat_encounter_id', rn.trigger_conditions?.required_defeat_encounter_id);
+    pushDbId('extra_drink_rule.boosted_by_altar_id', rn.extra_drink_rule?.boosted_by_altar_id);
+    rn.map_positions?.forEach((p) => pushFloorId('map_positions', p?.floor_id));
+  }
+
+  if (collection === 'altars') {
+    const alt = record as AltarRecord;
+    alt.tiers?.forEach((t) => {
+      t?.grant_buff_ids?.forEach((bid) => pushDbId(`tiers[${t.tier}].grant_buff_ids`, bid));
+      t?.effect_item_ids?.forEach((iid) => pushDbId(`tiers[${t.tier}].effect_item_ids`, iid));
+    });
+    alt.map_positions?.forEach((p) => pushFloorId('map_positions', p?.floor_id));
+  }
+
+  if (collection === 'encounters') {
+    const enc = record as EncounterRecord;
+    pushFloorId('map_location.floor_id', enc.map_location?.floor_id);
+    enc.ally_slots?.forEach((s) => {
+      pushDbId('ally_slots.character_id', s?.character_id);
+      s?.initial_buff_ids?.forEach((bid) => pushDbId('ally_slots.initial_buff_ids', bid));
+    });
+    enc.enemy_slots?.forEach((s) => {
+      pushDbId('enemy_slots.monster_id', s?.monster_id);
+      s?.initial_buff_ids?.forEach((bid) => pushDbId('enemy_slots.initial_buff_ids', bid));
+    });
+    enc.battle_rules?.environment_buff_ids?.forEach((bid) =>
+      pushDbId('battle_rules.environment_buff_ids', bid)
+    );
+    enc.rewards?.guaranteed_item_ids?.forEach((iid) =>
+      pushDbId('rewards.guaranteed_item_ids', iid)
+    );
+    enc.rewards?.random_loot_pool?.forEach((r) =>
+      pushDbId('rewards.random_loot_pool', r?.item_id)
+    );
+  }
+
+  if (collection === 'shops') {
+    const sh = record as ShopRecord;
+    sh.goods?.forEach((g) => pushDbId('goods.item_id', g?.item_id));
+    sh.map_positions?.forEach((p) => pushFloorId('map_positions', p?.floor_id));
+  }
+
+  return out;
 }

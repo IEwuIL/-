@@ -62,6 +62,7 @@ import {
   ItemRecord,
   MonsterRecord,
   ResourceNodeRecord,
+  upsertDatabaseRecord,
   WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
   WorkbenchValidationIssue,
@@ -1050,21 +1051,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
     onCommitWorkbenchChange(
       (prev) => {
-        const list = prev.databases[collection] as WorkbenchRecordBase[];
-        const nextList = isNew
-          ? [...list, record]
-          : list.map((item) => (item.id === record.id ? record : item));
-
-        const withDb: CthulhuAbyssProject = {
-          ...prev,
-          meta: { ...prev.meta, updated_at: new Date().toISOString() },
-          databases: {
-            ...prev.databases,
-            [collection]: nextList,
-          },
-        };
-
-        const ensured = ensureBrushForDatabaseRecord(withDb, collection, record);
+        const upserted = upsertDatabaseRecord(prev, collection, record);
+        const ensured = ensureBrushForDatabaseRecord(upserted.project, collection, upserted.record);
         syncedBrushId = ensured.brush.id;
 
         if (bindTargetCell) {

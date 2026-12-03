@@ -1568,10 +1568,9 @@ export function buildMagicTowerFromProject(
   };
 }
 
-export async function exportProjectRootToGLB(
-  root: THREE.Group,
-  filename: string
-): Promise<void> {
+export async function buildProjectRootToGLBBuffer(
+  root: THREE.Group
+): Promise<ArrayBuffer> {
   const exporter = new GLTFExporter();
   const visibilitySnapshot: Array<{ obj: THREE.Object3D; visible: boolean }> = [];
 
@@ -1581,7 +1580,7 @@ export async function exportProjectRootToGLB(
   });
 
   try {
-    const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+    return await new Promise<ArrayBuffer>((resolve, reject) => {
       exporter.parse(
         root,
         (result) => {
@@ -1599,19 +1598,25 @@ export async function exportProjectRootToGLB(
         }
       );
     });
-
-    const blob = new Blob([buffer], { type: 'model/gltf-binary' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   } finally {
     visibilitySnapshot.forEach(({ obj, visible }) => {
       obj.visible = visible;
     });
   }
+}
+
+export async function exportProjectRootToGLB(
+  root: THREE.Group,
+  filename: string
+): Promise<void> {
+  const buffer = await buildProjectRootToGLBBuffer(root);
+  const blob = new Blob([buffer], { type: 'model/gltf-binary' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

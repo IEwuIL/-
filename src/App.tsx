@@ -25,6 +25,7 @@ import {
 import { validateMagicTowerProject } from './schema/validationEngine';
 import {
   applyMapProjectUpdate,
+  ApprovalAuditRecord,
   auditUnknownFields,
   canRedo,
   canUndo,
@@ -32,23 +33,30 @@ import {
   computeWorkbenchFingerprint,
   createBlankWorkbenchProject,
   createDefaultWorkbenchProject,
+  createEmptyCollaborationState,
   createHistoryState,
   createNewStorageId,
   CthulhuAbyssProject,
   deleteSavedProjectRecord,
+  DshCandidateBatch,
   exportWorkbenchProject,
   getActiveStorageId,
+  GodotAuthorizedIntegrationRecord,
+  GodotStagedExportRecord,
   HistoryChangeMeta,
   importWorkbenchProject,
   listRecentProjects,
+  loadProjectCollaborationState,
   loadRecoveryDraft,
   loadSavedProjectRecord,
+  ProjectCollaborationState,
   ProjectSourceKind,
   pushHistoryChange,
   RecentProjectSummary,
   redoHistory,
   replacePresentWithoutHistory,
   resetHistoryState,
+  saveProjectCollaborationState,
   saveProjectRecord,
   saveProjectToDiskFile,
   saveRecoveryDraft,
@@ -56,6 +64,7 @@ import {
   toLegacyMapProjectView,
   undoHistory,
   validateWorkbenchProject,
+  WorkbenchDatabaseCollectionKey,
   WorkbenchHistoryState,
   WorkbenchValidationIssue,
 } from './workbench';
@@ -64,6 +73,9 @@ import { ReferenceBlueprintView } from './components/ReferenceBlueprintView';
 import { GridEditorView } from './components/GridEditorView';
 import { GodotExportView } from './components/GodotExportView';
 import { SchemaContractView } from './components/SchemaContractView';
+import { DatabaseWorkspaceView } from './components/DatabaseWorkspaceView';
+import { DshCollaborationView } from './components/DshCollaborationView';
+import { SystemsWorkspaceView } from './components/SystemsWorkspaceView';
 import {
   AutoSaveStatus,
   ProjectModalTab,
@@ -73,7 +85,7 @@ import { ProjectManagerModal } from './components/ProjectManagerModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
-type WorkspaceTab = 'editor' | 'viewport3d' | 'schema' | 'godot' | 'reference';
+type WorkspaceTab = 'editor' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot' | 'reference';
 
 const LEGACY_V2_LS_KEY = 'cthulhu_abyss_workbench_v2';
 const LEGACY_V1_LS_KEY = 'magic_tower_editor_project_v1';
@@ -156,9 +168,21 @@ export default function App() {
 
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dbJumpTarget, setDbJumpTarget] = useState<{
+    collection: WorkbenchDatabaseCollectionKey;
+    id: string;
+    nonce: number;
+  } | null>(null);
+  const [collabState, setCollabState] = useState<ProjectCollaborationState>(() =>
+    createEmptyCollaborationState(DEFAULT_STORAGE_ID)
+  );
   const sceneRootRef = useRef<THREE.Group | null>(null);
 
   const workbenchProject = history.present;
+  const officialFingerprint = useMemo(
+    () => exportWorkbenchProject(workbenchProject).fingerprint,
+    [workbenchProject]
+  );
   const currentDesignDigest = useMemo(
     () => computeDesignDigest(workbenchProject),
     [workbenchProject]
@@ -192,7 +216,13 @@ export default function App() {
         const targetId = activeId || DEFAULT_STORAGE_ID;
 
         const savedRes = await loadSavedProjectRecord(targetId);
+        const collabRes = await loadProjectCollaborationState(targetId);
         if (cancelled) return;
+        if (collabRes.ok) {
+          setCollabState(collabRes.data);
+        } else {
+          setCollabState(createEmptyCollaborationState(targetId));
+        }
 
         if (!savedRes.ok) {
           setStorageError({
@@ -601,9 +631,78 @@ export default function App() {
       setLastSavedAt(params.savedAt);
       setHistory(resetHistoryState(params.project, params.historyLabel));
       await setActiveStorageId(params.storageId);
+      const collabRes = await loadProjectCollaborationState(params.storageId);
+      setCollabState(
+        collabRes.ok ? collabRes.data : createEmptyCollaborationState(params.storageId)
+      );
       await refreshRecentList();
     },
     [refreshRecentList]
+  );
+
+  const persistCollabUpdate = useCallback(
+    (updater: (prev: ProjectCollaborationState) => ProjectCollaborationState) => {
+      setCollabState((prev) => {
+        const next = updater({ ...prev, storageId });
+        void saveProjectCollaborationState(next).then((res) => {
+          if (!res.ok) {
+            showNotice(`保存协作状态失败：${res.error}`);
+          }
+        });
+        return next;
+      });
+    },
+    [storageId, showNotice]
+  );
+
+  const handleUpdateDshBatches = useCallback(
+    (nextBatches: DshCandidateBatch[]) => {
+      persistCollabUpdate((prev) => ({
+        ...prev,
+        batches: nextBatches,
+      }));
+    },
+    [persistCollabUpdate]
+  );
+
+  const handleApproveDshCommit = useCallback(
+    (params: {
+      nextProject: CthulhuAbyssProject;
+      nextFingerprint: string;
+      remainingBatches: DshCandidateBatch[];
+      auditRecord: ApprovalAuditRecord;
+    }) => {
+      commitWorkbenchChange(() => params.nextProject, {
+        label: params.auditRecord.summary,
+        scope: 'project',
+      });
+      persistCollabUpdate((prev) => ({
+        ...prev,
+        batches: params.remainingBatches,
+        auditLogs: [params.auditRecord, ...prev.auditLogs],
+      }));
+    },
+    [commitWorkbenchChange, persistCollabUpdate]
+  );
+
+  const handleRecordStagedExport = useCallback(
+    (record: GodotStagedExportRecord) => {
+      persistCollabUpdate((prev) => ({
+        ...prev,
+        stagedExports: [record, ...prev.stagedExports].slice(0, 20),
+      }));
+    },
+    [persistCollabUpdate]
+  );
+
+  const handleRecordAuthorizedIntegration = useCallback(
+    (record: GodotAuthorizedIntegrationRecord) => {
+      persistCollabUpdate((prev) => ({
+        ...prev,
+        authorizedIntegrations: [record, ...prev.authorizedIntegrations].slice(0, 20),
+      }));
+    },
+    [persistCollabUpdate]
   );
 
   const handleCreateNewProject = useCallback(
@@ -1162,14 +1261,25 @@ export default function App() {
           克苏鲁深渊工作台
         </span>
 
-        <nav className="flex items-center gap-6 text-sm font-medium overflow-x-auto">
+        <nav className="flex items-center gap-4 xl:gap-5 text-[13px] xl:text-sm font-medium overflow-x-auto">
           {(
             [
-              ['editor', '地图编辑器'],
+              ['editor', '地图编辑'],
+              ['database', '数据库'],
+              ['systems', '遭遇与资源'],
+              [
+                'dsh',
+                collabState.batches.some((b) => b.items.some((i) => i.decision === 'pending'))
+                  ? `DSH 协作 (${collabState.batches.reduce(
+                      (acc, b) => acc + b.items.filter((i) => i.decision === 'pending').length,
+                      0
+                    )})`
+                  : 'DSH 协作',
+              ],
               ['viewport3d', '3D 预览'],
-              ['schema', '数据底座与契约'],
-              ['godot', 'Godot 4 导出'],
-              ['reference', '顶视参考图'],
+              ['schema', '数据契约'],
+              ['godot', 'Godot 导出'],
+              ['reference', '参考图'],
             ] as Array<[WorkspaceTab, string]>
           ).map(([id, label]) => {
             const isActive = activeTab === id;
@@ -1315,6 +1425,49 @@ export default function App() {
             onNotice={showNotice}
           />
         )}
+        {activeTab === 'database' && (
+          <DatabaseWorkspaceView
+            project={workbenchProject}
+            validation={workbenchValidation}
+            externalJumpTarget={dbJumpTarget}
+            onCommitWorkbenchChange={commitWorkbenchChange}
+            onJumpToMapFloor={(floorId) => {
+              handleSelectFloor(floorId);
+              setActiveTab('editor');
+            }}
+            onNotice={showNotice}
+          />
+        )}
+        {activeTab === 'systems' && (
+          <SystemsWorkspaceView
+            project={workbenchProject}
+            validation={workbenchValidation}
+            onCommitWorkbenchChange={commitWorkbenchChange}
+            onJumpToDatabaseEntity={(collection, id) => {
+              setDbJumpTarget({ collection, id, nonce: Date.now() });
+              setActiveTab('database');
+            }}
+            onJumpToMapFloor={(floorId) => {
+              handleSelectFloor(floorId);
+              setActiveTab('editor');
+            }}
+            onNotice={showNotice}
+          />
+        )}
+        {activeTab === 'dsh' && (
+          <DshCollaborationView
+            project={workbenchProject}
+            officialFingerprint={officialFingerprint}
+            batches={collabState.batches}
+            auditLogs={collabState.auditLogs}
+            stagedExports={collabState.stagedExports}
+            authorizedIntegrations={collabState.authorizedIntegrations}
+            onUpdateBatches={handleUpdateDshBatches}
+            onApproveCommit={handleApproveDshCommit}
+            onJumpToGodotExport={() => setActiveTab('godot')}
+            onNotice={showNotice}
+          />
+        )}
         {activeTab === 'viewport3d' && (
           <MagicTowerViewport
             project={project}
@@ -1336,10 +1489,15 @@ export default function App() {
         {activeTab === 'godot' && (
           <GodotExportView
             project={project}
-            databases={workbenchProject.databases}
+            workbenchProject={workbenchProject}
             validation={validation}
+            stagedExports={collabState.stagedExports}
+            authorizedIntegrations={collabState.authorizedIntegrations}
+            onRecordStagedExport={handleRecordStagedExport}
+            onRecordAuthorizedIntegration={handleRecordAuthorizedIntegration}
             onExportCurrentFloor={handleExportCurrentFloor}
             onExportAllFloors={handleExportAllFloors}
+            onNotice={showNotice}
             exporting={exporting}
           />
         )}

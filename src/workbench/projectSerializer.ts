@@ -41,6 +41,8 @@ export function createEmptyDatabases(): WorkbenchDatabases {
     chests_and_nodes: [],
     altars: [],
     quests: [],
+    encounters: [],
+    shops: [],
   };
 }
 

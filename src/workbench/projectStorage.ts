@@ -1,18 +1,31 @@
 import { sanitizeIdentifier } from '../schema/magicTowerSchema';
+import type { ApprovalAuditRecord, DshCandidateBatch } from './dshCollaboration';
+import type { GodotAuthorizedIntegrationRecord, GodotStagedExportRecord } from './godotExporter';
 import { exportWorkbenchProject, importWorkbenchProject } from './projectSerializer';
 import { CthulhuAbyssProject, WorkbenchValidationIssue } from './types';
 
 const IDB_NAME = 'cthulhu_abyss_workbench_db';
-const IDB_VERSION = 1;
+const IDB_VERSION = 2;
 const STORE_PROJECTS = 'projects';
 const STORE_DRAFTS = 'drafts';
 const STORE_KV = 'kv';
+const STORE_DSH_STATE = 'dsh_state';
 const ACTIVE_POINTER_KEY = 'active_project_storage_id';
 
 const LS_FALLBACK_PROJECTS_PREFIX = 'cthulhu_abyss_proj_v2_';
 const LS_FALLBACK_DRAFTS_PREFIX = 'cthulhu_abyss_draft_v2_';
+const LS_FALLBACK_DSH_PREFIX = 'cthulhu_abyss_dsh_v1_';
 const LS_FALLBACK_INDEX_KEY = 'cthulhu_abyss_recent_index_v2';
 const LS_ACTIVE_POINTER_KEY = 'cthulhu_abyss_active_storage_id_v2';
+
+export interface ProjectCollaborationState {
+  storageId: string;
+  batches: DshCandidateBatch[];
+  auditLogs: ApprovalAuditRecord[];
+  stagedExports: GodotStagedExportRecord[];
+  authorizedIntegrations: GodotAuthorizedIntegrationRecord[];
+  updatedAt: string;
+}
 
 export type ProjectSourceKind = 'local' | 'file';
 
@@ -108,6 +121,9 @@ function openWorkbenchDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_KV)) {
         db.createObjectStore(STORE_KV, { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains(STORE_DSH_STATE)) {
+        db.createObjectStore(STORE_DSH_STATE, { keyPath: 'storageId' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -379,9 +395,10 @@ export async function deleteSavedProjectRecord(storageId: string): Promise<Stora
   try {
     const db = await openWorkbenchDb();
     try {
-      const tx = db.transaction([STORE_PROJECTS, STORE_DRAFTS], 'readwrite');
+      const tx = db.transaction([STORE_PROJECTS, STORE_DRAFTS, STORE_DSH_STATE], 'readwrite');
       tx.objectStore(STORE_PROJECTS).delete(storageId);
       tx.objectStore(STORE_DRAFTS).delete(storageId);
+      tx.objectStore(STORE_DSH_STATE).delete(storageId);
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error('删除事务失败'));
@@ -395,6 +412,7 @@ export async function deleteSavedProjectRecord(storageId: string): Promise<Stora
       try {
         localStorage.removeItem(`${LS_FALLBACK_PROJECTS_PREFIX}${storageId}`);
         localStorage.removeItem(`${LS_FALLBACK_DRAFTS_PREFIX}${storageId}`);
+        localStorage.removeItem(`${LS_FALLBACK_DSH_PREFIX}${storageId}`);
         writeFallbackProjectIndex(readFallbackProjectIndex().filter((id) => id !== storageId));
         return { ok: true, data: undefined };
       } catch (lsErr) {
@@ -618,5 +636,109 @@ export async function saveProjectToDiskFile(
       ok: false,
       error: formatStorageError(err, '触发文件下载失败'),
     };
+  }
+}
+
+// --- Batch 7: DSH Collaboration Queue, Audit Logs & Godot Integration Records ---
+
+export function createEmptyCollaborationState(storageId: string): ProjectCollaborationState {
+  return {
+    storageId,
+    batches: [],
+    auditLogs: [],
+    stagedExports: [],
+    authorizedIntegrations: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export async function loadProjectCollaborationState(
+  storageId: string
+): Promise<StorageResult<ProjectCollaborationState>> {
+  const empty = createEmptyCollaborationState(storageId);
+  try {
+    const db = await openWorkbenchDb();
+    try {
+      const tx = db.transaction(STORE_DSH_STATE, 'readonly');
+      const row = (await idbReq(tx.objectStore(STORE_DSH_STATE).get(storageId))) as
+        | Partial<ProjectCollaborationState>
+        | undefined;
+      if (!row) return { ok: true, data: empty };
+      return {
+        ok: true,
+        data: {
+          storageId,
+          batches: Array.isArray(row.batches) ? row.batches : [],
+          auditLogs: Array.isArray(row.auditLogs) ? row.auditLogs : [],
+          stagedExports: Array.isArray(row.stagedExports) ? row.stagedExports : [],
+          authorizedIntegrations: Array.isArray(row.authorizedIntegrations)
+            ? row.authorizedIntegrations
+            : [],
+          updatedAt: typeof row.updatedAt === 'string' ? row.updatedAt : empty.updatedAt,
+        },
+      };
+    } finally {
+      db.close();
+    }
+  } catch (err) {
+    if (typeof indexedDB === 'undefined') {
+      try {
+        const raw = localStorage.getItem(`${LS_FALLBACK_DSH_PREFIX}${storageId}`);
+        if (!raw) return { ok: true, data: empty };
+        const parsed = JSON.parse(raw) as Partial<ProjectCollaborationState>;
+        return {
+          ok: true,
+          data: {
+            storageId,
+            batches: Array.isArray(parsed.batches) ? parsed.batches : [],
+            auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+            stagedExports: Array.isArray(parsed.stagedExports) ? parsed.stagedExports : [],
+            authorizedIntegrations: Array.isArray(parsed.authorizedIntegrations)
+              ? parsed.authorizedIntegrations
+              : [],
+            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : empty.updatedAt,
+          },
+        };
+      } catch (lsErr) {
+        return { ok: false, error: formatStorageError(lsErr, '读取 DSH 协作状态失败') };
+      }
+    }
+    return { ok: false, error: formatStorageError(err, '读取 DSH 协作状态失败') };
+  }
+}
+
+export async function saveProjectCollaborationState(
+  state: ProjectCollaborationState
+): Promise<StorageResult<ProjectCollaborationState>> {
+  const normalized: ProjectCollaborationState = {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  };
+  try {
+    const db = await openWorkbenchDb();
+    try {
+      const tx = db.transaction(STORE_DSH_STATE, 'readwrite');
+      tx.objectStore(STORE_DSH_STATE).put(normalized);
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('保存协作状态事务失败'));
+      });
+    } finally {
+      db.close();
+    }
+    return { ok: true, data: normalized };
+  } catch (err) {
+    if (typeof indexedDB === 'undefined') {
+      try {
+        localStorage.setItem(
+          `${LS_FALLBACK_DSH_PREFIX}${state.storageId}`,
+          JSON.stringify(normalized)
+        );
+        return { ok: true, data: normalized };
+      } catch (lsErr) {
+        return { ok: false, error: formatStorageError(lsErr, '保存 DSH 协作状态失败') };
+      }
+    }
+    return { ok: false, error: formatStorageError(err, '保存 DSH 协作状态失败') };
   }
 }
