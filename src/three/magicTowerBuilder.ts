@@ -5,6 +5,7 @@ import {
   buildGlbNodeName,
   cellKey,
   cellToWorld,
+  ChestTier,
   CustomBrush,
   getActiveFloor,
   isRainbowTint,
@@ -13,6 +14,8 @@ import {
   normalizeModelId,
 } from '../schema/magicTowerSchema';
 import { buildBrushLookup, computeDoorRotationY } from '../schema/defaultProject';
+import { resolveCellEffectiveData } from '../workbench/mapEntityResolver';
+import type { WorkbenchDatabases } from '../workbench/types';
 import { DungeonTextureSet } from './proceduralTextures';
 
 export interface LayerVisibility {
@@ -125,10 +128,12 @@ function createPlaceholderPlinth(
   return [baseMesh, rimMesh, innerMesh];
 }
 
-function modelToDoorKind(modelId: ModelId): 'Y' | 'B' | 'R' | 'G' {
+function modelToDoorKind(modelId: ModelId): 'Y' | 'B' | 'R' | 'G' | 'GOLD' | 'RAINBOW' {
   if (modelId === 'door_blue') return 'B';
   if (modelId === 'door_red') return 'R';
   if (modelId === 'door_iron') return 'G';
+  if (modelId === 'door_gold') return 'GOLD';
+  if (modelId === 'door_rainbow') return 'RAINBOW';
   return 'Y';
 }
 
@@ -145,10 +150,11 @@ function buildDoorGroup(
   textures: DungeonTextureSet,
   matStoneTrim: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: <T extends THREE.Material>(m: T) => T
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  nodeBrushId?: string
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = buildGlbNodeName('door', brush.id, row, col);
+  group.name = buildGlbNodeName('door', nodeBrushId ?? brush.id, row, col);
 
   const kind = modelToDoorKind(brush.model_id);
   const doorH = wallHeight * 0.92;
@@ -174,21 +180,22 @@ function buildDoorGroup(
   lintel.castShadow = true;
   lintel.receiveShadow = true;
 
-  const leafMat = isRainbowTint(brush.tint_color)
-    ? createTintMaterial(
-        brush.tint_color,
-        0xffffff,
-        textures,
-        { roughness: 0.32, metalness: 0.45, emissiveIntensity: 0.25 },
-        trackMat
-      )
-    : trackMat(
-        new THREE.MeshStandardMaterial({
-          map: textures.doorMaps[kind],
-          roughness: kind === 'G' ? 0.35 : 0.42,
-          metalness: kind === 'G' ? 0.82 : 0.45,
-        })
-      );
+  const leafMat =
+    kind === 'RAINBOW' || isRainbowTint(brush.tint_color)
+      ? createTintMaterial(
+          'rainbow',
+          0xffffff,
+          textures,
+          { roughness: 0.32, metalness: 0.45, emissiveIntensity: 0.25 },
+          trackMat
+        )
+      : trackMat(
+          new THREE.MeshStandardMaterial({
+            map: textures.doorMaps[kind],
+            roughness: kind === 'G' ? 0.35 : kind === 'GOLD' ? 0.26 : 0.42,
+            metalness: kind === 'G' ? 0.82 : kind === 'GOLD' ? 0.78 : 0.45,
+          })
+        );
   const leafGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.72, doorH, tileSize * 0.16));
   const leaf = new THREE.Mesh(leafGeo, leafMat);
   leaf.name = 'Door_Leaf';
@@ -223,10 +230,11 @@ function buildStairGroup(
   textures: DungeonTextureSet,
   matStoneTrim: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: <T extends THREE.Material>(m: T) => T
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  nodeBrushId?: string
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = buildGlbNodeName('stairs', brush.id, row, col);
+  group.name = buildGlbNodeName('stairs', nodeBrushId ?? brush.id, row, col);
 
   const stepMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -298,10 +306,12 @@ function buildMonsterGroup(
   textures: DungeonTextureSet,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: <T extends THREE.Material>(m: T) => T
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  isBossOverride?: boolean,
+  nodeBrushId?: string
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = buildGlbNodeName('monster', brush.id, row, col);
+  group.name = buildGlbNodeName('monster', nodeBrushId ?? brush.id, row, col);
 
   const modelId = normalizeModelId(brush.model_id);
   const rainbow = isRainbowTint(brush.tint_color);
@@ -609,6 +619,25 @@ function buildMonsterGroup(
     group.add(robe, head, eyeL, eyeR, brim, band, hatCone, staff, orb);
   }
 
+  const isBossMonster = Boolean(isBossOverride || brush.monster_props?.is_boss || modelId === 'wizard_boss');
+  if (isBossMonster && modelId !== 'wizard_boss') {
+    const crownMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.4,
+        roughness: 0.25,
+        metalness: 0.85,
+      })
+    );
+    const crownRingGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.22, tileSize * 0.025, 8, 16));
+    crownRingGeo.rotateX(Math.PI / 2);
+    const crownRing = new THREE.Mesh(crownRingGeo, crownMat);
+    crownRing.name = 'Boss_Halo';
+    crownRing.position.set(0, yBase + tileSize * 0.96, 0);
+    group.add(crownRing);
+  }
+
   const [wx, , wz] = cellToWorld(row, col, rows, cols, tileSize);
   group.position.set(wx, 0, wz);
   group.userData = { objectType: 'monster', brushId: brush.id, row, col, label: customName };
@@ -626,10 +655,12 @@ function buildItemGroup(
   textures: DungeonTextureSet,
   matDarkPlinth: THREE.Material,
   trackGeo: (g: THREE.BufferGeometry) => THREE.BufferGeometry,
-  trackMat: <T extends THREE.Material>(m: T) => T
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  chestTierOverride?: ChestTier,
+  nodeBrushId?: string
 ): THREE.Group {
   const group = new THREE.Group();
-  group.name = buildGlbNodeName('item', brush.id, row, col);
+  group.name = buildGlbNodeName('item', nodeBrushId ?? brush.id, row, col);
 
   const modelId = normalizeModelId(brush.model_id);
   const rainbow = isRainbowTint(brush.tint_color);
@@ -669,26 +700,27 @@ function buildItemGroup(
 
     group.add(bow, shaft, tooth);
   } else if (modelId === 'chest') {
-    // 新增【宝箱】模型：底座箱体 + 弧形盖顶 + 双金属加固带 + 锁扣宝石
+    const tier = chestTierOverride ?? brush.item_props?.chest_tier;
+    const isBossRed = tier === 'boss_red';
     const chestBodyMat = createTintMaterial(
-      brush.tint_color,
-      0xf59e0b,
+      tier === 'rainbow' ? 'rainbow' : brush.tint_color,
+      isBossRed ? 0xdc2626 : tier === 'silver' ? 0xcbd5e1 : 0xf59e0b,
       textures,
-      { roughness: 0.48, metalness: 0.28, emissiveIntensity: rainbow ? 0.22 : 0.06 },
+      { roughness: 0.45, metalness: tier === 'silver' || tier === 'gold' ? 0.55 : 0.28, emissiveIntensity: rainbow || isBossRed ? 0.22 : 0.06 },
       trackMat
     );
     const trimMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xfde047,
-        roughness: 0.24,
+        color: tier === 'silver' ? 0xf8fafc : isBossRed ? 0xfbbf24 : 0xfde047,
+        roughness: 0.22,
         metalness: 0.88,
       })
     );
     const claspMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.55,
+        color: isBossRed ? 0xf43f5e : 0x38bdf8,
+        emissive: isBossRed ? 0xe11d48 : 0x0ea5e9,
+        emissiveIntensity: 0.65,
         roughness: 0.15,
         metalness: 0.3,
       })
@@ -738,6 +770,166 @@ function buildItemGroup(
     gem.position.set(0, yBase + baseH * 0.92, baseD * 0.55);
 
     group.add(body, lid, bandL, bandR, rim, lockPlate, gem);
+  } else if (modelId === 'spring_isis') {
+    // 伊西斯圣泉：白金阶梯泉池 + 发光青蓝圣水 + 双圣柱 + 悬浮水灵晶
+    const alabasterMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.12 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.85 }));
+    const waterMat = createTintMaterial(
+      brush.tint_color,
+      0x22d3ee,
+      textures,
+      { roughness: 0.12, metalness: 0.18, emissiveIntensity: 0.62 },
+      trackMat
+    );
+
+    const outerBasinGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.38, tileSize * 0.42, tileSize * 0.16, 16));
+    const outerBasin = new THREE.Mesh(outerBasinGeo, alabasterMat);
+    outerBasin.name = 'IsisSpring_Basin';
+    outerBasin.position.set(0, yBase + tileSize * 0.08, 0);
+    outerBasin.castShadow = true;
+
+    const rimGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.36, tileSize * 0.035, 8, 20));
+    rimGeo.rotateX(Math.PI / 2);
+    const rim = new THREE.Mesh(rimGeo, goldMat);
+    rim.name = 'IsisSpring_GoldRim';
+    rim.position.set(0, yBase + tileSize * 0.17, 0);
+
+    const poolGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.03, 16));
+    const pool = new THREE.Mesh(poolGeo, waterMat);
+    pool.name = 'IsisSpring_Pool';
+    pool.position.set(0, yBase + tileSize * 0.165, 0);
+
+    const pillarGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.045, tileSize * 0.06, tileSize * 0.44, 10));
+    const pL = new THREE.Mesh(pillarGeo, alabasterMat);
+    pL.position.set(-tileSize * 0.27, yBase + tileSize * 0.36, -tileSize * 0.08);
+    const pR = new THREE.Mesh(pillarGeo, alabasterMat);
+    pR.position.set(tileSize * 0.27, yBase + tileSize * 0.36, -tileSize * 0.08);
+
+    const gemGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.11, 0));
+    const gem = new THREE.Mesh(gemGeo, waterMat);
+    gem.name = 'IsisSpring_Crystal';
+    gem.scale.set(0.9, 1.4, 0.9);
+    gem.position.set(0, yBase + tileSize * 0.48, 0);
+
+    group.add(outerBasin, rim, pool, pL, pR, gem);
+  } else if (modelId === 'spring_nut') {
+    // 努特圣泉：深靛星穹泉池 + 发光星辉圣水 + 双弯拱肋 + 悬浮星光球
+    const indigoStoneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.5, metalness: 0.28 }));
+    const silverTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.24, metalness: 0.85 }));
+    const starWaterMat = createTintMaterial(
+      brush.tint_color,
+      0x818cf8,
+      textures,
+      { roughness: 0.14, metalness: 0.24, emissiveIntensity: 0.65 },
+      trackMat
+    );
+
+    const basinGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.38, tileSize * 0.42, tileSize * 0.16, 8));
+    const basin = new THREE.Mesh(basinGeo, indigoStoneMat);
+    basin.name = 'NutSpring_Basin';
+    basin.position.set(0, yBase + tileSize * 0.08, 0);
+    basin.castShadow = true;
+
+    const poolGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.31, tileSize * 0.31, tileSize * 0.03, 16));
+    const pool = new THREE.Mesh(poolGeo, starWaterMat);
+    pool.name = 'NutSpring_Pool';
+    pool.position.set(0, yBase + tileSize * 0.165, 0);
+
+    const archGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.31, tileSize * 0.032, 8, 20, Math.PI));
+    const arch = new THREE.Mesh(archGeo, silverTrimMat);
+    arch.name = 'NutSpring_StarArch';
+    arch.position.set(0, yBase + tileSize * 0.18, 0);
+
+    const orbGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.1, 14, 12));
+    const orb = new THREE.Mesh(orbGeo, starWaterMat);
+    orb.name = 'NutSpring_StarOrb';
+    orb.position.set(0, yBase + tileSize * 0.42, 0);
+
+    const ringGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.16, tileSize * 0.018, 6, 18));
+    ringGeo.rotateX(Math.PI / 3);
+    const ring = new THREE.Mesh(ringGeo, silverTrimMat);
+    ring.position.set(0, yBase + tileSize * 0.42, 0);
+
+    group.add(basin, pool, arch, orb, ring);
+  } else if (modelId === 'altar_curse') {
+    // 诅咒祭坛：黑曜锯齿基台 + 暗红诅咒法阵板 + 双扭曲尖塔 + 悬浮诅咒晶核
+    const darkStoneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.72, metalness: 0.25 }));
+    const curseMat = createTintMaterial(
+      brush.tint_color,
+      0x991b1b,
+      textures,
+      { roughness: 0.26, metalness: 0.3, emissiveIntensity: 0.52 },
+      trackMat
+    );
+
+    const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.36, tileSize * 0.42, tileSize * 0.16, 6));
+    const base = new THREE.Mesh(baseGeo, darkStoneMat);
+    base.name = 'CurseAltar_Base';
+    base.position.set(0, yBase + tileSize * 0.08, 0);
+    base.castShadow = true;
+
+    const slabGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.5, tileSize * 0.16, tileSize * 0.38));
+    const slab = new THREE.Mesh(slabGeo, darkStoneMat);
+    slab.position.set(0, yBase + tileSize * 0.23, 0);
+
+    const sigilGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.36, tileSize * 0.04, tileSize * 0.24));
+    const sigil = new THREE.Mesh(sigilGeo, curseMat);
+    sigil.name = 'CurseAltar_Sigil';
+    sigil.position.set(0, yBase + tileSize * 0.32, 0);
+
+    const spireGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.075, tileSize * 0.46, 6));
+    const spL = new THREE.Mesh(spireGeo, darkStoneMat);
+    spL.position.set(-tileSize * 0.27, yBase + tileSize * 0.4, -tileSize * 0.08);
+    spL.rotation.z = 0.22;
+    const spR = new THREE.Mesh(spireGeo, darkStoneMat);
+    spR.position.set(tileSize * 0.27, yBase + tileSize * 0.4, -tileSize * 0.08);
+    spR.rotation.z = -0.22;
+
+    const coreGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.12, 0));
+    const core = new THREE.Mesh(coreGeo, curseMat);
+    core.name = 'CurseAltar_Core';
+    core.scale.set(0.95, 1.45, 0.95);
+    core.position.set(0, yBase + tileSize * 0.54, 0);
+
+    group.add(base, slab, sigil, spL, spR, core);
+  } else if (modelId === 'altar_blessing') {
+    // 祝福祭坛：象牙金阶梯祭台 + 双圣柱 + 金色圣光环 + 悬浮祝福圣焰晶
+    const ivoryMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.38, metalness: 0.1 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.85 }));
+    const blessMat = createTintMaterial(
+      brush.tint_color,
+      0xfcd34d,
+      textures,
+      { roughness: 0.18, metalness: 0.25, emissiveIntensity: 0.55 },
+      trackMat
+    );
+
+    const baseGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.35, tileSize * 0.4, tileSize * 0.15, 12));
+    const base = new THREE.Mesh(baseGeo, ivoryMat);
+    base.name = 'BlessingAltar_Base';
+    base.position.set(0, yBase + tileSize * 0.075, 0);
+    base.castShadow = true;
+
+    const pedGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.2, tileSize * 0.24, tileSize * 0.22, 12));
+    const ped = new THREE.Mesh(pedGeo, ivoryMat);
+    ped.position.set(0, yBase + tileSize * 0.25, 0);
+
+    const dishGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.28, tileSize * 0.16, tileSize * 0.07, 12));
+    const dish = new THREE.Mesh(dishGeo, goldMat);
+    dish.position.set(0, yBase + tileSize * 0.39, 0);
+
+    const haloGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.22, tileSize * 0.025, 8, 22));
+    const halo = new THREE.Mesh(haloGeo, goldMat);
+    halo.name = 'BlessingAltar_Halo';
+    halo.position.set(0, yBase + tileSize * 0.58, -tileSize * 0.04);
+
+    const flameGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.115, 0));
+    const flame = new THREE.Mesh(flameGeo, blessMat);
+    flame.name = 'BlessingAltar_Flame';
+    flame.scale.set(0.95, 1.35, 0.95);
+    flame.position.set(0, yBase + tileSize * 0.58, 0.02);
+
+    group.add(base, ped, dish, halo, flame);
   } else if (modelId === 'altar_demon') {
     // 恶魔祭坛：深黑阶梯祭台 + 暗红/定制色祭坛核心台面 + 双尖恶魔角柱 + 悬浮魔能晶核
     const obsidianMat = trackMat(
@@ -1045,7 +1237,8 @@ function buildItemGroup(
 export function buildMagicTowerFromProject(
   project: MagicTowerProjectSource,
   textures: DungeonTextureSet,
-  targetFloorId?: string
+  targetFloorId?: string,
+  databases?: WorkbenchDatabases
 ): BuiltTowerScene {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
@@ -1148,16 +1341,57 @@ export function buildMagicTowerFromProject(
   const baseWallGeo = new THREE.BoxGeometry(tileSize, wallHeight * 0.88, tileSize);
   const baseCapGeo = new THREE.BoxGeometry(tileSize * 1.02, wallHeight * 0.12, tileSize * 1.02);
 
+  // 区域地砖叠加几何（通道 / 房间 / 特殊地形 / Boss区域）
+  const corridorTileGeos: THREE.BufferGeometry[] = [];
+  const roomTileGeos: THREE.BufferGeometry[] = [];
+  const specialTileGeos: THREE.BufferGeometry[] = [];
+  const bossZoneTileGeos: THREE.BufferGeometry[] = [];
+  const baseZoneTileGeo = new THREE.BoxGeometry(tileSize * 0.88, 0.016, tileSize * 0.88);
+
   const interactables: THREE.Object3D[] = [];
 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
+      const ck = cellKey(r, c);
       const brushId = floor.cells[r]?.[c];
       const brush = brushMap.get(brushId);
-      if (!brush || brush.object_type === 'floor') continue;
+      if (!brush) continue;
 
-      const override = floor.cell_overrides[cellKey(r, c)];
-      const customName = override?.custom_name?.trim() || brush.name;
+      const override = floor.cell_overrides[ck];
+      const zoneTag = override?.zone_tag ?? floor.zone_cells?.[ck];
+
+      if (brush.object_type !== 'wall') {
+        const [wx, , wz] = cellToWorld(r, c, rows, cols, tileSize);
+        if (zoneTag === 'boss_zone') {
+          const g = baseZoneTileGeo.clone();
+          g.translate(wx, 0.008, wz);
+          bossZoneTileGeos.push(g);
+        } else if (brush.model_id === 'terrain_special' || zoneTag === 'special_terrain') {
+          const g = baseZoneTileGeo.clone();
+          g.translate(wx, 0.007, wz);
+          specialTileGeos.push(g);
+        } else if (brush.model_id === 'floor_room' || zoneTag === 'room') {
+          const g = baseZoneTileGeo.clone();
+          g.translate(wx, 0.006, wz);
+          roomTileGeos.push(g);
+        } else if (brush.model_id === 'floor_corridor' || zoneTag === 'corridor') {
+          const g = baseZoneTileGeo.clone();
+          g.translate(wx, 0.006, wz);
+          corridorTileGeos.push(g);
+        }
+      }
+
+      if (brush.object_type === 'floor') continue;
+
+      const resolved = resolveCellEffectiveData(brush, override, databases);
+      const effectiveBrush: CustomBrush = {
+        ...brush,
+        name: resolved.name,
+        tint_color: resolved.tintColor,
+        model_id: resolved.modelId,
+        monster_props: resolved.monsterProps ?? brush.monster_props,
+        item_props: resolved.itemProps ?? brush.item_props,
+      };
 
       if (brush.object_type === 'wall') {
         const [wx, , wz] = cellToWorld(r, c, rows, cols, tileSize);
@@ -1171,8 +1405,8 @@ export function buildMagicTowerFromProject(
       } else if (brush.object_type === 'door') {
         const rotY = computeDoorRotationY(floor.cells, brushMap, r, c, rows, cols);
         const door = buildDoorGroup(
-          brush,
-          customName,
+          effectiveBrush,
+          resolved.name,
           r,
           c,
           rows,
@@ -1183,7 +1417,8 @@ export function buildMagicTowerFromProject(
           textures,
           matStoneTrim,
           trackGeo,
-          trackMat
+          trackMat,
+          brush.id
         );
         doorsGroup.add(door);
         interactables.push(door);
@@ -1191,8 +1426,8 @@ export function buildMagicTowerFromProject(
         const sp = override?.stairs_props ?? brush.stairs_props;
         const isUp = (sp?.direction ?? (brush.model_id === 'stairs_up' ? 'up' : 'down')) === 'up';
         const stair = buildStairGroup(
-          brush,
-          customName,
+          effectiveBrush,
+          resolved.name,
           isUp,
           r,
           c,
@@ -1202,14 +1437,15 @@ export function buildMagicTowerFromProject(
           textures,
           matStoneTrim,
           trackGeo,
-          trackMat
+          trackMat,
+          brush.id
         );
         stairsGroup.add(stair);
         interactables.push(stair);
       } else if (brush.object_type === 'monster') {
         const monster = buildMonsterGroup(
-          brush,
-          customName,
+          effectiveBrush,
+          resolved.name,
           r,
           c,
           rows,
@@ -1218,14 +1454,16 @@ export function buildMagicTowerFromProject(
           textures,
           matDarkPlinth,
           trackGeo,
-          trackMat
+          trackMat,
+          resolved.isBoss,
+          brush.id
         );
         monstersGroup.add(monster);
         interactables.push(monster);
       } else if (brush.object_type === 'item') {
         const item = buildItemGroup(
-          brush,
-          customName,
+          effectiveBrush,
+          resolved.name,
           r,
           c,
           rows,
@@ -1234,7 +1472,9 @@ export function buildMagicTowerFromProject(
           textures,
           matDarkPlinth,
           trackGeo,
-          trackMat
+          trackMat,
+          resolved.chestTier,
+          brush.id
         );
         itemsGroup.add(item);
         interactables.push(item);
@@ -1244,6 +1484,37 @@ export function buildMagicTowerFromProject(
 
   baseWallGeo.dispose();
   baseCapGeo.dispose();
+  baseZoneTileGeo.dispose();
+
+  const attachZoneOverlay = (
+    geos: THREE.BufferGeometry[],
+    name: string,
+    colorHex: number,
+    emissiveHex = 0x000000,
+    emissiveIntensity = 0
+  ) => {
+    if (geos.length === 0) return;
+    const merged = trackGeo(mergeGeometries(geos, false));
+    geos.forEach((g) => g.dispose());
+    const mat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: emissiveHex,
+        emissiveIntensity,
+        roughness: 0.78,
+        metalness: 0.12,
+      })
+    );
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = name;
+    mesh.receiveShadow = true;
+    floorGroup.add(mesh);
+  };
+
+  attachZoneOverlay(corridorTileGeos, 'Floor_Zones_Corridor', 0x1e3a5f);
+  attachZoneOverlay(roomTileGeos, 'Floor_Zones_Room', 0x475569);
+  attachZoneOverlay(specialTileGeos, 'Floor_Zones_Special', 0x6b21a8, 0x581c87, 0.28);
+  attachZoneOverlay(bossZoneTileGeos, 'Floor_Zones_Boss', 0x991b1b, 0xef4444, 0.35);
 
   if (wallBodyGeos.length > 0) {
     const mergedBodies = trackGeo(mergeGeometries(wallBodyGeos, false));

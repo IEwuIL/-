@@ -4,20 +4,33 @@ import {
   ArrowDownToLine,
   ArrowUpToLine,
   CheckCircle2,
+  ClipboardCopy,
+  ClipboardPaste,
   Copy,
+  Eraser,
   FolderOpen,
+  Hand,
+  Info,
   MousePointer,
+  PaintBucket,
   Paintbrush,
+  Pencil,
   Plus,
   RotateCcw,
   Save,
+  Scissors,
+  SlidersHorizontal,
+  Sparkles,
+  SquareDashed,
   Trash2,
   XCircle,
 } from 'lucide-react';
 import {
   cellKey,
   CellOverride,
+  CellZoneTag,
   CustomBrush,
+  FloorOverlapPlacement,
   getActiveFloor,
   getContrastTextColor,
   getSwatchBackgroundStyle,
@@ -25,7 +38,9 @@ import {
   KeyColor,
   LockType,
   MagicTowerProjectSource,
+  MAX_FLOOR_LEVEL,
   MAX_GRID_DIM,
+  MIN_FLOOR_LEVEL,
   MIN_GRID_DIM,
   MODEL_CATALOG,
   ModelId,
@@ -36,21 +51,165 @@ import {
 import {
   buildBrushLookup,
   formatFloorTag,
-  parseProjectSourceFile,
   updateFloorInProject,
 } from '../schema/defaultProject';
 import { ValidationReport } from '../schema/validationEngine';
+import {
+  AltarRecord,
+  CthulhuAbyssProject,
+  HistoryChangeMeta,
+  importWorkbenchProject,
+  ItemRecord,
+  MonsterRecord,
+  ResourceNodeRecord,
+  WorkbenchDatabaseCollectionKey,
+  WorkbenchRecordBase,
+  WorkbenchValidationIssue,
+} from '../workbench';
+import {
+  ensureBrushForDatabaseRecord,
+  resolveCellEffectiveData,
+  ResolvedCellEffectiveData,
+} from '../workbench/mapEntityResolver';
+import {
+  DatabaseEntityModal,
+  EditableEntityCollection,
+  seedStandardAbyssTemplateToProject,
+} from './DatabaseEntityModal';
 
 function calcAutoCellPx(rows: number, cols: number): number {
   return Math.max(14, Math.min(44, Math.floor(620 / Math.max(rows, cols))));
 }
 
+type EditorToolMode =
+  | 'paint'
+  | 'erase'
+  | 'fill'
+  | 'room_rect'
+  | 'select'
+  | 'inspect'
+  | 'pan';
+
+type PaletteCategory = 'all' | 'terrain' | 'doors_stairs' | 'monsters' | 'chests_springs' | 'altars_items';
+
+interface CellCoord {
+  row: number;
+  col: number;
+}
+
+interface SelectionRect {
+  r1: number;
+  c1: number;
+  r2: number;
+  c2: number;
+}
+
+interface CopiedCellItem {
+  dr: number;
+  dc: number;
+  brushId: string;
+  override?: CellOverride;
+  zoneTag?: CellZoneTag;
+  intentional?: boolean;
+}
+
+interface CellClipboard {
+  rows: number;
+  cols: number;
+  items: CopiedCellItem[];
+}
+
+interface CopiedEncounterConfig {
+  brushId: string;
+  override?: CellOverride;
+  zoneTag?: CellZoneTag;
+}
+
+function normalizeRect(rect: SelectionRect) {
+  return {
+    minR: Math.min(rect.r1, rect.r2),
+    maxR: Math.max(rect.r1, rect.r2),
+    minC: Math.min(rect.c1, rect.c2),
+    maxC: Math.max(rect.c1, rect.c2),
+  };
+}
+
+function getBrushCategory(b: CustomBrush): PaletteCategory {
+  if (b.object_type === 'wall' || b.object_type === 'floor') return 'terrain';
+  if (b.object_type === 'door' || b.object_type === 'stairs') return 'doors_stairs';
+  if (b.object_type === 'monster') return 'monsters';
+  if (
+    b.model_id === 'chest' ||
+    b.model_id === 'spring_isis' ||
+    b.model_id === 'spring_nut' ||
+    b.item_props?.item_subtype === 'chest' ||
+    b.item_props?.item_subtype === 'spring'
+  ) {
+    return 'chests_springs';
+  }
+  return 'altars_items';
+}
+
+function getCellGlyph(
+  b: CustomBrush | undefined,
+  resolved: ResolvedCellEffectiveData
+): string {
+  if (!b) return '?';
+  if (b.object_type === 'wall') return '';
+  if (b.object_type === 'floor') {
+    if (b.model_id === 'terrain_special') return '特';
+    if (b.model_id === 'floor_corridor') return '道';
+    return '';
+  }
+  if (b.object_type === 'stairs') {
+    const dir = b.stairs_props?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+    return dir === 'up' ? '上' : '下';
+  }
+  if (b.object_type === 'door') return '门';
+  if (b.object_type === 'monster') {
+    return resolved.isBoss ? '王' : '怪';
+  }
+  const m = resolved.modelId;
+  if (m === 'chest' || resolved.itemProps?.item_subtype === 'chest') return '箱';
+  if (m === 'spring_isis' || m === 'spring_nut' || resolved.itemProps?.item_subtype === 'spring') return '泉';
+  if (
+    m === 'altar_curse' ||
+    m === 'altar_blessing' ||
+    m === 'altar_demon' ||
+    m === 'altar_goddess' ||
+    resolved.itemProps?.item_subtype === 'altar'
+  ) {
+    return '坛';
+  }
+  if (m === 'key' || resolved.itemProps?.item_subtype === 'key') return '钥';
+  if (m === 'potion_red' || m === 'potion_blue') return '药';
+  if (m === 'gem_atk' || m === 'gem_def') return '晶';
+  if (m === 'sword') return '剑';
+  if (m === 'shield') return '盾';
+  if (m === 'corpse') return '尸';
+  if (m === 'pouch') return '袋';
+  return resolved.name.slice(0, 1);
+}
+
 interface GridEditorViewProps {
   project: MagicTowerProjectSource;
+  workbenchProject: CthulhuAbyssProject;
+  unknownFieldsCount: number;
   validation: ValidationReport;
-  onUpdateProject: (updater: (prev: MagicTowerProjectSource) => MagicTowerProjectSource) => void;
+  onUpdateProject: (
+    updater: (prev: MagicTowerProjectSource) => MagicTowerProjectSource,
+    historyMeta?: HistoryChangeMeta
+  ) => void;
+  onCommitWorkbenchChange: (
+    updater: (prev: CthulhuAbyssProject) => CthulhuAbyssProject,
+    meta: HistoryChangeMeta
+  ) => void;
+  onImportWorkbenchProject: (project: CthulhuAbyssProject, fileName?: string) => void;
+  onSaveDiskFile: () => void;
   onSelectFloor: (floorId: string) => void;
   onAddFloor: (direction: 'above' | 'below') => void;
+  onAddFloorAtLevel: (level: number) => void;
+  onChangeFloorLevel: (floorId: string, nextLevel: number) => void;
   onDuplicateFloor: () => void;
   onDeleteFloor: (floorId: string) => void;
   onResizeGrid: (floorId: string, rows: number, cols: number, sealPerimeter: boolean) => void;
@@ -58,14 +217,19 @@ interface GridEditorViewProps {
   onNotice: (msg: string) => void;
 }
 
-type EditorToolMode = 'paint' | 'inspect';
-
 export const GridEditorView: React.FC<GridEditorViewProps> = ({
   project,
+  workbenchProject,
+  unknownFieldsCount,
   validation,
   onUpdateProject,
+  onCommitWorkbenchChange,
+  onImportWorkbenchProject,
+  onSaveDiskFile,
   onSelectFloor,
   onAddFloor,
+  onAddFloorAtLevel,
+  onChangeFloorLevel,
   onDuplicateFloor,
   onDeleteFloor,
   onResizeGrid,
@@ -79,12 +243,37 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   );
 
   const [toolMode, setToolMode] = useState<EditorToolMode>('paint');
+  const [roomStampKind, setRoomStampKind] = useState<'room' | 'corridor'>('room');
+  const [paletteCategory, setPaletteCategory] = useState<PaletteCategory>('all');
   const [activeBrushId, setActiveBrushId] = useState<string>('floor_slate');
   const [painting, setPainting] = useState(false);
-  const [selectedCell, setSelectedCell] = useState<{ row: number; col: number } | null>(null);
-  const [hoveredCell, setHoveredCell] = useState<{ row: number; col: number } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<CellCoord | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<CellCoord | null>(null);
   const [highlightedSet, setHighlightedSet] = useState<Set<string>>(new Set());
 
+  // Selection / Clipboard / Room drag state
+  const [selectionRect, setSelectionRect] = useState<SelectionRect | null>(null);
+  const [draggingSelection, setDraggingSelection] = useState(false);
+  const [draggingRoomRect, setDraggingRoomRect] = useState(false);
+  const [clipboard, setClipboard] = useState<CellClipboard | null>(null);
+  const [copiedEncounter, setCopiedEncounter] = useState<CopiedEncounterConfig | null>(null);
+
+  // Pan & Wheel zoom state
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [wheelZoomEnabled, setWheelZoomEnabled] = useState(true);
+  const [panningState, setPanningState] = useState<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
+
+  // Target floor quick jump/create (00..50)
+  const [jumpFloorInput, setJumpFloorInput] = useState<number>(2);
+
+  // Grid resize state
   const [draftRows, setDraftRows] = useState<number>(activeFloor.grid.rows);
   const [draftCols, setDraftCols] = useState<number>(activeFloor.grid.cols);
   const [sealPerimeter, setSealPerimeter] = useState<boolean>(true);
@@ -97,14 +286,47 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols)
   );
 
+  // Database entity modal state
+  const [dbModal, setDbModal] = useState<{
+    open: boolean;
+    collection: EditableEntityCollection;
+    editingRecord: WorkbenchRecordBase | null;
+    bindToSelectedCell?: boolean;
+  }>({ open: false, collection: 'monsters', editingRecord: null });
+
   useEffect(() => {
     setDraftRows(activeFloor.grid.rows);
     setDraftCols(activeFloor.grid.cols);
     setPendingResize(null);
     setCellSizePx(calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols));
     setSelectedCell(null);
+    setSelectionRect(null);
     setHighlightedSet(new Set());
   }, [activeFloor.floor_id, activeFloor.grid.rows, activeFloor.grid.cols]);
+
+  // Spacebar temporary pan modifier
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          setSpacePressed(true);
+        }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        setSpacePressed(false);
+        setPanningState((p) => (p.active ? { ...p, active: false } : p));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, []);
 
   // Custom brush creator state
   const [showNewBrush, setShowNewBrush] = useState(false);
@@ -115,43 +337,506 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const [newBrushKeyColor, setNewBrushKeyColor] = useState<KeyColor>('yellow');
   const [newBrushStairDir, setNewBrushStairDir] = useState<'down' | 'up'>('up');
   const [newBrushTargetFloor, setNewBrushTargetFloor] = useState('floor_02');
+  const [importDiagnostics, setImportDiagnostics] = useState<{
+    filename: string;
+    ok: boolean;
+    migratedFromLegacy?: string;
+    unknownCount: number;
+    issues: WorkbenchValidationIssue[];
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const paintStrokeIdRef = useRef<number>(1);
   const brushMap = useMemo(() => buildBrushLookup(project.brushes), [project.brushes]);
   const activeBrush = brushMap.get(activeBrushId) ?? project.brushes[0];
 
-  const applyCellBrush = (row: number, col: number) => {
-    onUpdateProject((prev) =>
-      updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
-        if (floor.cells[row]?.[col] === activeBrushId) return floor;
-        const nextCells = floor.cells.map((r, rIdx) =>
-          rIdx === row ? r.map((c, cIdx) => (cIdx === col ? activeBrushId : c)) : r
-        );
-        const nextOverrides = { ...floor.cell_overrides };
-        delete nextOverrides[cellKey(row, col)];
-        return {
-          ...floor,
-          cells: nextCells,
-          cell_overrides: nextOverrides,
-        };
+  const intentionalSet = useMemo(() => {
+    const set = new Set<string>(activeFloor.intentional_unreachable_cells ?? []);
+    for (const [ck, ov] of Object.entries(activeFloor.cell_overrides)) {
+      if (ov?.intentional_unreachable) set.add(ck);
+    }
+    return set;
+  }, [activeFloor.intentional_unreachable_cells, activeFloor.cell_overrides]);
+
+  const filteredBrushes = useMemo(() => {
+    if (paletteCategory === 'all') return project.brushes;
+    return project.brushes.filter((b) => getBrushCategory(b) === paletteCategory);
+  }, [project.brushes, paletteCategory]);
+
+  const dbEntities = useMemo(() => {
+    const dbs = workbenchProject.databases;
+    const list: Array<{
+      collection: EditableEntityCollection;
+      categoryLabel: string;
+      record: WorkbenchRecordBase;
+    }> = [];
+    dbs.monsters.forEach((m) => list.push({ collection: 'monsters', categoryLabel: m.is_boss ? 'Boss' : '怪物', record: m }));
+    dbs.chests_and_nodes.forEach((n) =>
+      list.push({
+        collection: 'chests_and_nodes',
+        categoryLabel: n.node_kind === 'spring' ? '圣泉' : n.node_kind === 'chest' ? '宝箱' : '资源',
+        record: n,
       })
+    );
+    dbs.altars.forEach((a) => list.push({ collection: 'altars', categoryLabel: '祭坛', record: a }));
+    dbs.items.forEach((it) => list.push({ collection: 'items', categoryLabel: '道具', record: it }));
+    return list;
+  }, [workbenchProject.databases]);
+
+  const applyCellBrush = (row: number, col: number, strokeId: number, brushOverrideId?: string) => {
+    const targetBrushId = brushOverrideId ?? activeBrushId;
+    const targetBrush = brushMap.get(targetBrushId);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const ck = cellKey(row, col);
+          const nextCells = floor.cells.map((r, rIdx) =>
+            rIdx === row ? r.map((c, cIdx) => (cIdx === col ? targetBrushId : c)) : r
+          );
+          const nextOverrides = { ...floor.cell_overrides };
+          delete nextOverrides[ck];
+
+          const nextExtras = floor.extra_placements ? { ...floor.extra_placements } : undefined;
+          if (nextExtras && ck in nextExtras) {
+            delete nextExtras[ck];
+          }
+
+          let nextZones = floor.zone_cells ? { ...floor.zone_cells } : undefined;
+          if (targetBrush?.model_id === 'floor_corridor') {
+            nextZones = { ...(nextZones ?? {}), [ck]: 'corridor' };
+          } else if (targetBrush?.model_id === 'floor_room') {
+            nextZones = { ...(nextZones ?? {}), [ck]: 'room' };
+          } else if (targetBrush?.model_id === 'terrain_special') {
+            nextZones = { ...(nextZones ?? {}), [ck]: 'special_terrain' };
+          } else if (targetBrush?.object_type === 'wall' && nextZones) {
+            delete nextZones[ck];
+          }
+
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+            ...(nextZones ? { zone_cells: nextZones } : {}),
+            ...(nextExtras ? { extra_placements: nextExtras } : {}),
+          };
+        }),
+      {
+        label: `绘制格子 (${targetBrush?.name || targetBrushId})`,
+        scope: 'map',
+        coalesceKey: `paint_stroke_${strokeId}`,
+        coalesceWindowMs: 15000,
+      }
     );
   };
 
-  const handleCellPointerDown = (row: number, col: number) => {
+  const eraseCell = (row: number, col: number, strokeId: number) => {
+    const ck = cellKey(row, col);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r, rIdx) =>
+            rIdx === row ? r.map((c, cIdx) => (cIdx === col ? 'floor_slate' : c)) : r
+          );
+          const nextOverrides = { ...floor.cell_overrides };
+          delete nextOverrides[ck];
+          const nextZones = floor.zone_cells ? { ...floor.zone_cells } : undefined;
+          if (nextZones) delete nextZones[ck];
+          const nextExtras = floor.extra_placements ? { ...floor.extra_placements } : undefined;
+          if (nextExtras) delete nextExtras[ck];
+          const nextIntentional = floor.intentional_unreachable_cells
+            ? floor.intentional_unreachable_cells.filter((k) => k !== ck)
+            : undefined;
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+            ...(nextZones ? { zone_cells: nextZones } : {}),
+            ...(nextExtras ? { extra_placements: nextExtras } : {}),
+            ...(nextIntentional ? { intentional_unreachable_cells: nextIntentional } : {}),
+          };
+        }),
+      {
+        label: '擦除格子',
+        scope: 'map',
+        coalesceKey: `erase_stroke_${strokeId}`,
+        coalesceWindowMs: 15000,
+      }
+    );
+  };
+
+  const runFloodFill = (startRow: number, startCol: number) => {
+    const { rows, cols } = activeFloor.grid;
+    const sourceId = activeFloor.cells[startRow]?.[startCol];
+    if (!sourceId || sourceId === activeBrushId) return;
+
+    const queue: CellCoord[] = [{ row: startRow, col: startCol }];
+    const visited = new Set<string>([`${startRow}_${startCol}`]);
+    const targets: CellCoord[] = [];
+    const dirs = [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ];
+
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      targets.push(curr);
+      for (const [dr, dc] of dirs) {
+        const nr = curr.row + dr;
+        const nc = curr.col + dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        const vk = `${nr}_${nc}`;
+        if (visited.has(vk)) continue;
+        if (activeFloor.cells[nr][nc] !== sourceId) continue;
+        visited.add(vk);
+        queue.push({ row: nr, col: nc });
+      }
+    }
+
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r) => [...r]);
+          const nextOverrides = { ...floor.cell_overrides };
+          for (const pt of targets) {
+            nextCells[pt.row][pt.col] = activeBrushId;
+            delete nextOverrides[cellKey(pt.row, pt.col)];
+          }
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+          };
+        }),
+      { label: `区域填充 (${targets.length} 格)`, scope: 'map' }
+    );
+    onNotice(`已填充 ${targets.length} 个连续格子为「${activeBrush?.name || activeBrushId}」`);
+  };
+
+  const applyRoomOrCorridorRect = (rect: SelectionRect, kind: 'room' | 'corridor') => {
+    const { minR, maxR, minC, maxC } = normalizeRect(rect);
+    const h = maxR - minR + 1;
+    const w = maxC - minC + 1;
+
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r) => [...r]);
+          const nextOverrides = { ...floor.cell_overrides };
+          const nextZones = { ...(floor.zone_cells ?? {}) };
+
+          for (let r = minR; r <= maxR; r++) {
+            for (let c = minC; c <= maxC; c++) {
+              const ck = cellKey(r, c);
+              delete nextOverrides[ck];
+              if (kind === 'room' && h >= 3 && w >= 3) {
+                const isPerimeter = r === minR || r === maxR || c === minC || c === maxC;
+                if (isPerimeter) {
+                  nextCells[r][c] = 'wall_stone';
+                  delete nextZones[ck];
+                } else {
+                  nextCells[r][c] = brushMap.has('floor_room') ? 'floor_room' : 'floor_slate';
+                  nextZones[ck] = 'room';
+                }
+              } else if (kind === 'room') {
+                nextCells[r][c] = brushMap.has('floor_room') ? 'floor_room' : 'floor_slate';
+                nextZones[ck] = 'room';
+              } else {
+                nextCells[r][c] = brushMap.has('floor_corridor') ? 'floor_corridor' : 'floor_slate';
+                nextZones[ck] = 'corridor';
+              }
+            }
+          }
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+            zone_cells: nextZones,
+          };
+        }),
+      {
+        label: kind === 'room' ? `绘制房间 (${h}×${w})` : `绘制通道 (${h}×${w})`,
+        scope: 'map',
+      }
+    );
+    onNotice(
+      kind === 'room'
+        ? `已生成 ${h}×${w} 房间区域`
+        : `已铺设 ${h}×${w} 通道区域`
+    );
+  };
+
+  const handleCanvasContainerMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.button === 1 || spacePressed || toolMode === 'pan') {
+      const container = canvasScrollRef.current;
+      if (!container) return;
+      e.preventDefault();
+      setPanningState({
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        scrollLeft: container.scrollLeft,
+        scrollTop: container.scrollTop,
+      });
+    }
+  };
+
+  const handleCanvasContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!panningState.active) return;
+    const container = canvasScrollRef.current;
+    if (!container) return;
+    container.scrollLeft = panningState.scrollLeft - (e.clientX - panningState.startX);
+    container.scrollTop = panningState.scrollTop - (e.clientY - panningState.startY);
+  };
+
+  const handleCanvasWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!wheelZoomEnabled && !e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 3 : -3;
+    setCellSizePx((s) => Math.max(12, Math.min(56, s + delta)));
+  };
+
+  const handleCellPointerDown = (row: number, col: number, e: React.MouseEvent) => {
+    if (e.button === 1 || spacePressed || toolMode === 'pan') return;
+
     if (toolMode === 'inspect') {
       setSelectedCell({ row, col });
       return;
     }
+    if (toolMode === 'fill') {
+      runFloodFill(row, col);
+      return;
+    }
+    if (toolMode === 'select') {
+      setSelectionRect({ r1: row, c1: col, r2: row, c2: col });
+      setSelectedCell({ row, col });
+      setDraggingSelection(true);
+      return;
+    }
+    if (toolMode === 'room_rect') {
+      setSelectionRect({ r1: row, c1: col, r2: row, c2: col });
+      setDraggingRoomRect(true);
+      return;
+    }
+
+    const nextStroke = paintStrokeIdRef.current + 1;
+    paintStrokeIdRef.current = nextStroke;
     setPainting(true);
-    applyCellBrush(row, col);
+    if (toolMode === 'erase') {
+      eraseCell(row, col, nextStroke);
+    } else {
+      applyCellBrush(row, col, nextStroke);
+    }
   };
 
   const handleCellEnter = (row: number, col: number) => {
     setHoveredCell({ row, col });
-    if (toolMode === 'paint' && painting) {
-      applyCellBrush(row, col);
+    if (panningState.active) return;
+    if (draggingSelection && selectionRect) {
+      setSelectionRect((prev) => (prev ? { ...prev, r2: row, c2: col } : null));
+      return;
     }
+    if (draggingRoomRect && selectionRect) {
+      setSelectionRect((prev) => (prev ? { ...prev, r2: row, c2: col } : null));
+      return;
+    }
+    if (painting) {
+      if (toolMode === 'erase') {
+        eraseCell(row, col, paintStrokeIdRef.current);
+      } else if (toolMode === 'paint') {
+        applyCellBrush(row, col, paintStrokeIdRef.current);
+      }
+    }
+  };
+
+  const handlePointerRelease = () => {
+    if (draggingRoomRect && selectionRect) {
+      applyRoomOrCorridorRect(selectionRect, roomStampKind);
+      setSelectionRect(null);
+    }
+    setPainting(false);
+    setDraggingSelection(false);
+    setDraggingRoomRect(false);
+    setPanningState((p) => (p.active ? { ...p, active: false } : p));
+  };
+
+  // Selection operations: Copy / Cut / Paste / Clear / Batch Paint / Zone Tag / Intentional Isolate
+  const copyCurrentSelection = (cutAfter = false) => {
+    if (!selectionRect) return;
+    const { minR, maxR, minC, maxC } = normalizeRect(selectionRect);
+    const items: CopiedCellItem[] = [];
+    for (let r = minR; r <= maxR; r++) {
+      for (let c = minC; c <= maxC; c++) {
+        const ck = cellKey(r, c);
+        const ov = activeFloor.cell_overrides[ck];
+        items.push({
+          dr: r - minR,
+          dc: c - minC,
+          brushId: activeFloor.cells[r][c],
+          override: ov ? (JSON.parse(JSON.stringify(ov)) as CellOverride) : undefined,
+          zoneTag: activeFloor.zone_cells?.[ck],
+          intentional: intentionalSet.has(ck),
+        });
+      }
+    }
+    setClipboard({ rows: maxR - minR + 1, cols: maxC - minC + 1, items });
+
+    if (cutAfter) {
+      onUpdateProject(
+        (prev) =>
+          updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+            const nextCells = floor.cells.map((r) => [...r]);
+            const nextOverrides = { ...floor.cell_overrides };
+            const nextZones = floor.zone_cells ? { ...floor.zone_cells } : undefined;
+            for (let r = minR; r <= maxR; r++) {
+              for (let c = minC; c <= maxC; c++) {
+                const ck = cellKey(r, c);
+                nextCells[r][c] = 'floor_slate';
+                delete nextOverrides[ck];
+                if (nextZones) delete nextZones[ck];
+              }
+            }
+            return {
+              ...floor,
+              cells: nextCells,
+              cell_overrides: nextOverrides,
+              ...(nextZones ? { zone_cells: nextZones } : {}),
+            };
+          }),
+        { label: `剪切选区 (${items.length} 格)`, scope: 'map' }
+      );
+      onNotice(`已剪切 ${items.length} 格，点击目标起点格后点击「粘贴」完成移动`);
+    } else {
+      onNotice(`已复制 ${maxR - minR + 1}×${maxC - minC + 1} 选区（${items.length} 格）`);
+    }
+  };
+
+  const pasteClipboardAtSelection = () => {
+    if (!clipboard) return;
+    const anchor = selectionRect
+      ? { row: Math.min(selectionRect.r1, selectionRect.r2), col: Math.min(selectionRect.c1, selectionRect.c2) }
+      : selectedCell ?? { row: 1, col: 1 };
+
+    let pastedCount = 0;
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r) => [...r]);
+          const nextOverrides = { ...floor.cell_overrides };
+          const nextZones = { ...(floor.zone_cells ?? {}) };
+          const intentionalList = new Set(floor.intentional_unreachable_cells ?? []);
+
+          for (const item of clipboard.items) {
+            const tr = anchor.row + item.dr;
+            const tc = anchor.col + item.dc;
+            if (tr < 0 || tr >= floor.grid.rows || tc < 0 || tc >= floor.grid.cols) continue;
+            const ck = cellKey(tr, tc);
+            nextCells[tr][tc] = item.brushId;
+            if (item.override) nextOverrides[ck] = JSON.parse(JSON.stringify(item.override));
+            else delete nextOverrides[ck];
+            if (item.zoneTag) nextZones[ck] = item.zoneTag;
+            else delete nextZones[ck];
+            if (item.intentional) intentionalList.add(ck);
+            pastedCount++;
+          }
+
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+            zone_cells: nextZones,
+            intentional_unreachable_cells: Array.from(intentionalList),
+          };
+        }),
+      { label: `粘贴选区到 [${anchor.row}, ${anchor.col}]`, scope: 'map' }
+    );
+    setSelectionRect({
+      r1: anchor.row,
+      c1: anchor.col,
+      r2: Math.min(activeFloor.grid.rows - 1, anchor.row + clipboard.rows - 1),
+      c2: Math.min(activeFloor.grid.cols - 1, anchor.col + clipboard.cols - 1),
+    });
+    onNotice(`已粘贴 ${pastedCount} 格到 [${anchor.row}, ${anchor.col}]`);
+  };
+
+  const batchPaintSelection = () => {
+    if (!selectionRect) return;
+    const { minR, maxR, minC, maxC } = normalizeRect(selectionRect);
+    const count = (maxR - minR + 1) * (maxC - minC + 1);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r) => [...r]);
+          const nextOverrides = { ...floor.cell_overrides };
+          for (let r = minR; r <= maxR; r++) {
+            for (let c = minC; c <= maxC; c++) {
+              nextCells[r][c] = activeBrushId;
+              delete nextOverrides[cellKey(r, c)];
+            }
+          }
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+          };
+        }),
+      { label: `批量放置「${activeBrush?.name || activeBrushId}」(${count} 格)`, scope: 'map' }
+    );
+    onNotice(`已在选区批量放置 ${count} 个「${activeBrush?.name || activeBrushId}」`);
+  };
+
+  const applyZoneTagToSelection = (tag: CellZoneTag | 'clear') => {
+    if (!selectionRect) return;
+    const { minR, maxR, minC, maxC } = normalizeRect(selectionRect);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextZones = { ...(floor.zone_cells ?? {}) };
+          for (let r = minR; r <= maxR; r++) {
+            for (let c = minC; c <= maxC; c++) {
+              const ck = cellKey(r, c);
+              if (tag === 'clear') delete nextZones[ck];
+              else nextZones[ck] = tag;
+            }
+          }
+          return { ...floor, zone_cells: nextZones };
+        }),
+      { label: tag === 'clear' ? '清除选区标签' : `标记区域 (${tag})`, scope: 'map' }
+    );
+    onNotice(tag === 'clear' ? '已清除选区区域标签' : `已标记选区为 ${tag}`);
+  };
+
+  const toggleIntentionalSelection = (mark: boolean) => {
+    if (!selectionRect) return;
+    const { minR, maxR, minC, maxC } = normalizeRect(selectionRect);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const set = new Set<string>(floor.intentional_unreachable_cells ?? []);
+          const nextOverrides = { ...floor.cell_overrides };
+          for (let r = minR; r <= maxR; r++) {
+            for (let c = minC; c <= maxC; c++) {
+              const ck = cellKey(r, c);
+              if (mark) {
+                set.add(ck);
+              } else {
+                set.delete(ck);
+                if (nextOverrides[ck]?.intentional_unreachable) {
+                  nextOverrides[ck] = { ...nextOverrides[ck], intentional_unreachable: false };
+                }
+              }
+            }
+          }
+          return {
+            ...floor,
+            intentional_unreachable_cells: Array.from(set),
+            cell_overrides: nextOverrides,
+          };
+        }),
+      { label: mark ? '标记有意隔离区' : '取消有意隔离区', scope: 'map' }
+    );
+    onNotice(mark ? '已将该区域标记为「有意隔离区（密室/彩蛋）」，校验将放行' : '已取消有意隔离区标记');
   };
 
   const requestGridResize = (nextRowsRaw: number, nextColsRaw: number) => {
@@ -202,10 +887,6 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     setDraftCols(activeFloor.grid.cols);
   };
 
-  const handleApplyResize = () => {
-    requestGridResize(draftRows, draftCols);
-  };
-
   const handleCreateBrush = () => {
     const trimmed = newBrushName.trim();
     if (!trimmed) {
@@ -230,7 +911,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       created.door_props = {
         lock_type: newBrushLock,
         required_key_id:
-          newBrushLock === 'yellow' || newBrushLock === 'blue' || newBrushLock === 'red'
+          newBrushLock === 'yellow' ||
+          newBrushLock === 'blue' ||
+          newBrushLock === 'red' ||
+          newBrushLock === 'gold' ||
+          newBrushLock === 'rainbow'
             ? `key_${newBrushLock}`
             : '',
         locked: newBrushLock !== 'none',
@@ -242,18 +927,31 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         target_cell: { row: 1, col: 1 },
       };
     } else if (objectType === 'monster') {
-      created.monster_props = { hp: 100, atk: 30, def: 8, gold: 10 };
+      created.monster_props = {
+        hp: 100,
+        atk: 30,
+        def: 8,
+        gold: 10,
+        is_boss: modelItem.model_id === 'wizard_boss',
+      };
     } else if (objectType === 'item') {
       const mId = modelItem.model_id;
       const isKey = mId === 'key';
       const isChest = mId === 'chest';
-      const isAltar = mId === 'altar_demon' || mId === 'altar_goddess';
+      const isSpring = mId === 'spring_isis' || mId === 'spring_nut';
+      const isAltar =
+        mId === 'altar_curse' ||
+        mId === 'altar_blessing' ||
+        mId === 'altar_demon' ||
+        mId === 'altar_goddess';
       const isCorpse = mId === 'corpse';
       const isPouch = mId === 'pouch';
       const subtype = isKey
         ? 'key'
         : isChest
         ? 'chest'
+        : isSpring
+        ? 'spring'
         : isAltar
         ? 'altar'
         : isCorpse
@@ -270,15 +968,20 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       created.item_props = {
         item_subtype: subtype,
         key_color: isKey ? newBrushKeyColor : 'none',
-        value: isKey ? 1 : isChest ? 100 : isAltar || isCorpse || isPouch ? 1 : 50,
+        value: isKey ? 1 : isChest ? 100 : isAltar || isCorpse || isPouch || isSpring ? 1 : 50,
+        ...(isSpring ? { spring_kind: mId === 'spring_nut' ? 'nut' : 'isis' } : {}),
+        ...(isChest ? { chest_tier: 'normal' } : {}),
       };
     }
 
-    onUpdateProject((prev) => ({
-      ...prev,
-      brushes: [...prev.brushes, created],
-      updated_at: new Date().toISOString(),
-    }));
+    onUpdateProject(
+      (prev) => ({
+        ...prev,
+        brushes: [...prev.brushes, created],
+        updated_at: new Date().toISOString(),
+      }),
+      { label: `新建画笔「${created.name}」`, scope: 'map' }
+    );
     setActiveBrushId(created.id);
     setToolMode('paint');
     setNewBrushName('');
@@ -287,39 +990,154 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   };
 
   const handleUpdateActiveBrush = (patch: Partial<CustomBrush>) => {
-    onUpdateProject((prev) => ({
-      ...prev,
-      brushes: prev.brushes.map((b) => (b.id === activeBrush.id ? { ...b, ...patch } : b)),
-      updated_at: new Date().toISOString(),
-    }));
+    onUpdateProject(
+      (prev) => ({
+        ...prev,
+        brushes: prev.brushes.map((b) => (b.id === activeBrush.id ? { ...b, ...patch } : b)),
+        updated_at: new Date().toISOString(),
+      }),
+      {
+        label: `编辑画笔「${activeBrush.name}」`,
+        scope: 'map',
+        coalesceKey: `brush_edit_${activeBrush.id}`,
+      }
+    );
   };
 
   const handleDeleteCustomBrush = (brushId: string) => {
-    onUpdateProject((prev) => ({
-      ...prev,
-      brushes: prev.brushes.filter((b) => b.id !== brushId),
-      floors: prev.floors.map((fl) => ({
-        ...fl,
-        cells: fl.cells.map((row) => row.map((id) => (id === brushId ? 'floor_slate' : id))),
-      })),
-      updated_at: new Date().toISOString(),
-    }));
+    onUpdateProject(
+      (prev) => ({
+        ...prev,
+        brushes: prev.brushes.filter((b) => b.id !== brushId),
+        floors: prev.floors.map((fl) => ({
+          ...fl,
+          cells: fl.cells.map((row) => row.map((id) => (id === brushId ? 'floor_slate' : id))),
+        })),
+        updated_at: new Date().toISOString(),
+      }),
+      { label: '删除自定义画笔', scope: 'map' }
+    );
     if (activeBrushId === brushId) setActiveBrushId('floor_slate');
     onNotice('已删除自定义画笔，所有楼层原格子已转为地板');
   };
 
-  const handleSaveProjectFile = () => {
-    const json = JSON.stringify(project, null, 2);
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${sanitizeIdentifier(project.project_id)}.mtproj.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onNotice(`已保存多楼层项目源文件（共 ${project.floors.length} 层）`);
+  const handleSelectDbEntityForPaint = (
+    collection: EditableEntityCollection,
+    record: WorkbenchRecordBase
+  ) => {
+    let selectedBrushId = '';
+    onCommitWorkbenchChange(
+      (prev) => {
+        const ensured = ensureBrushForDatabaseRecord(prev, collection, record);
+        selectedBrushId = ensured.brush.id;
+        return ensured.project;
+      },
+      { label: `绑定数据库画笔「${record.name}」`, scope: 'map', coalesceKey: `ensure_db_brush_${record.id}` }
+    );
+    if (selectedBrushId) {
+      setActiveBrushId(selectedBrushId);
+      setToolMode('paint');
+    }
+  };
+
+  const handleSaveDatabaseEntity = (
+    collection: EditableEntityCollection,
+    record: WorkbenchRecordBase,
+    isNew: boolean
+  ) => {
+    let syncedBrushId = '';
+    const bindTargetCell = dbModal.bindToSelectedCell ? selectedCell : null;
+
+    onCommitWorkbenchChange(
+      (prev) => {
+        const list = prev.databases[collection] as WorkbenchRecordBase[];
+        const nextList = isNew
+          ? [...list, record]
+          : list.map((item) => (item.id === record.id ? record : item));
+
+        const withDb: CthulhuAbyssProject = {
+          ...prev,
+          meta: { ...prev.meta, updated_at: new Date().toISOString() },
+          databases: {
+            ...prev.databases,
+            [collection]: nextList,
+          },
+        };
+
+        const ensured = ensureBrushForDatabaseRecord(withDb, collection, record);
+        syncedBrushId = ensured.brush.id;
+
+        if (bindTargetCell) {
+          const ck = cellKey(bindTargetCell.row, bindTargetCell.col);
+          return {
+            ...ensured.project,
+            map: {
+              ...ensured.project.map,
+              floors: ensured.project.map.floors.map((fl) => {
+                if (fl.floor_id !== activeFloor.floor_id) return fl;
+                const nextCells = fl.cells.map((rowArr, rIdx) =>
+                  rIdx === bindTargetCell.row
+                    ? rowArr.map((cid, cIdx) => (cIdx === bindTargetCell.col ? ensured.brush.id : cid))
+                    : rowArr
+                );
+                return {
+                  ...fl,
+                  cells: nextCells,
+                  cell_overrides: {
+                    ...fl.cell_overrides,
+                    [ck]: {
+                      ...(fl.cell_overrides[ck] ?? {}),
+                      ref_id: record.id,
+                      db_collection: collection,
+                    },
+                  },
+                };
+              }),
+            },
+          };
+        }
+
+        return ensured.project;
+      },
+      {
+        label: isNew ? `新建数据库对象「${record.name}」` : `更新数据库对象「${record.name}」`,
+        scope: 'database',
+      }
+    );
+
+    if (syncedBrushId && !bindTargetCell) {
+      setActiveBrushId(syncedBrushId);
+      setToolMode('paint');
+    }
+    onNotice(
+      isNew
+        ? `已创建「${record.name} (${record.id})」并同步至画笔库`
+        : `已更新「${record.name} (${record.id})」，所有关联地图格已实时同步`
+    );
+  };
+
+  const handleSeedStandardTemplate = () => {
+    onCommitWorkbenchChange(
+      (prev) => {
+        const res = seedStandardAbyssTemplateToProject(prev);
+        let nextProj = res.project;
+        res.project.databases.monsters.forEach((m) => {
+          nextProj = ensureBrushForDatabaseRecord(nextProj, 'monsters', m).project;
+        });
+        res.project.databases.chests_and_nodes.forEach((n) => {
+          nextProj = ensureBrushForDatabaseRecord(nextProj, 'chests_and_nodes', n).project;
+        });
+        res.project.databases.altars.forEach((a) => {
+          nextProj = ensureBrushForDatabaseRecord(nextProj, 'altars', a).project;
+        });
+        res.project.databases.items.forEach((it) => {
+          nextProj = ensureBrushForDatabaseRecord(nextProj, 'items', it).project;
+        });
+        return nextProj;
+      },
+      { label: '导入深渊标准图鉴模板', scope: 'database' }
+    );
+    onNotice('已按需导入克苏鲁深渊标准图鉴条目（怪物/5阶宝箱/双圣泉/双祭坛）');
   };
 
   const handleImportProjectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -327,11 +1145,51 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     if (!file) return;
     try {
       const text = await file.text();
-      const loaded = parseProjectSourceFile(text);
-      onUpdateProject(() => loaded);
+      const res = importWorkbenchProject(text);
+      if (!res.ok || !res.project) {
+        setImportDiagnostics({
+          filename: file.name,
+          ok: false,
+          unknownCount: res.unknownFields.length,
+          issues: res.issues,
+        });
+        onNotice(`导入失败：发现 ${res.issues.length} 项错误，未覆盖当前项目`);
+        return;
+      }
+
+      onImportWorkbenchProject(res.project, file.name);
       setSelectedCell(null);
-      onNotice(`已载入项目源文件（共 ${loaded.floors.length} 层）`);
+      if (res.issues.length > 0) {
+        setImportDiagnostics({
+          filename: file.name,
+          ok: true,
+          migratedFromLegacy: res.migratedFromLegacy,
+          unknownCount: res.unknownFields.length,
+          issues: res.issues,
+        });
+      }
+      const migMsg = res.migratedFromLegacy ? `（已从旧版 ${res.migratedFromLegacy} 迁移）` : '';
+      const unkMsg =
+        res.unknownFields.length > 0 ? `，无损保留 ${res.unknownFields.length} 项扩展字段` : '';
+      onNotice(
+        `已载入项目源文件${migMsg}（共 ${res.project.map.floors.length} 层${unkMsg}）`
+      );
     } catch (err) {
+      setImportDiagnostics({
+        filename: file.name,
+        ok: false,
+        unknownCount: 0,
+        issues: [
+          {
+            id: 'file_read_error',
+            severity: 'error',
+            category: 'data_types',
+            path: '$',
+            title: '文件读取异常',
+            detail: err instanceof Error ? err.message : '导入项目源文件失败',
+          },
+        ],
+      });
       onNotice(err instanceof Error ? err.message : '导入项目源文件失败');
     } finally {
       e.target.value = '';
@@ -341,42 +1199,138 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const updateSelectedOverride = (patch: Partial<CellOverride>) => {
     if (!selectedCell) return;
     const key = cellKey(selectedCell.row, selectedCell.col);
-    onUpdateProject((prev) =>
-      updateFloorInProject(prev, activeFloor.floor_id, (floor) => ({
-        ...floor,
-        cell_overrides: {
-          ...floor.cell_overrides,
-          [key]: {
-            ...floor.cell_overrides[key],
-            ...patch,
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => ({
+          ...floor,
+          cell_overrides: {
+            ...floor.cell_overrides,
+            [key]: {
+              ...floor.cell_overrides[key],
+              ...patch,
+            },
           },
-        },
-      }))
+        })),
+      {
+        label: `编辑单格属性 [${selectedCell.row}, ${selectedCell.col}]`,
+        scope: 'map',
+        coalesceKey: `cell_override_${activeFloor.floor_id}_${key}`,
+      }
     );
   };
 
+  const selectedKey = selectedCell ? cellKey(selectedCell.row, selectedCell.col) : '';
   const selectedBrush = selectedCell
     ? brushMap.get(activeFloor.cells[selectedCell.row]?.[selectedCell.col] ?? '')
     : undefined;
-  const selectedOverride = selectedCell
-    ? activeFloor.cell_overrides[cellKey(selectedCell.row, selectedCell.col)]
+  const selectedOverride = selectedCell ? activeFloor.cell_overrides[selectedKey] : undefined;
+  const selectedResolved = selectedCell
+    ? resolveCellEffectiveData(selectedBrush, selectedOverride, workbenchProject.databases)
     : undefined;
+  const selectedOverlaps: FloorOverlapPlacement[] = selectedCell
+    ? activeFloor.extra_placements?.[selectedKey] ?? []
+    : [];
   const hoverBrush = hoveredCell
     ? brushMap.get(activeFloor.cells[hoveredCell.row]?.[hoveredCell.col] ?? '')
     : undefined;
+  const hoverOverride = hoveredCell
+    ? activeFloor.cell_overrides[cellKey(hoveredCell.row, hoveredCell.col)]
+    : undefined;
+  const hoverResolved = hoveredCell
+    ? resolveCellEffectiveData(hoverBrush, hoverOverride, workbenchProject.databases)
+    : undefined;
+
+  const compatibleDbCandidates = useMemo(() => {
+    if (!selectedBrush) return [];
+    const dbs = workbenchProject.databases;
+    if (selectedBrush.object_type === 'monster') {
+      return dbs.monsters.map((m) => ({
+        collection: 'monsters' as EditableEntityCollection,
+        record: m as WorkbenchRecordBase,
+      }));
+    }
+    if (selectedBrush.object_type === 'item') {
+      return [
+        ...dbs.chests_and_nodes.map((n) => ({
+          collection: 'chests_and_nodes' as EditableEntityCollection,
+          record: n as WorkbenchRecordBase,
+        })),
+        ...dbs.altars.map((a) => ({
+          collection: 'altars' as EditableEntityCollection,
+          record: a as WorkbenchRecordBase,
+        })),
+        ...dbs.items.map((it) => ({
+          collection: 'items' as EditableEntityCollection,
+          record: it as WorkbenchRecordBase,
+        })),
+      ];
+    }
+    return [];
+  }, [selectedBrush, workbenchProject.databases]);
+
+  const clearCellOverlaps = (ck: string) => {
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextExtras = { ...(floor.extra_placements ?? {}) };
+          delete nextExtras[ck];
+          return {
+            ...floor,
+            extra_placements: nextExtras,
+          };
+        }),
+      { label: `清理重叠资源 (${ck})`, scope: 'map' }
+    );
+    onNotice('已清理当前格子的重叠资源记录');
+  };
+
+  const applyCopiedEncounterToTarget = () => {
+    if (!copiedEncounter || !selectedCell) return;
+    const ck = cellKey(selectedCell.row, selectedCell.col);
+    onUpdateProject(
+      (prev) =>
+        updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
+          const nextCells = floor.cells.map((r, rIdx) =>
+            rIdx === selectedCell.row
+              ? r.map((c, cIdx) => (cIdx === selectedCell.col ? copiedEncounter.brushId : c))
+              : r
+          );
+          const nextOverrides = { ...floor.cell_overrides };
+          if (copiedEncounter.override) {
+            nextOverrides[ck] = JSON.parse(JSON.stringify(copiedEncounter.override));
+          } else {
+            delete nextOverrides[ck];
+          }
+          const nextZones = { ...(floor.zone_cells ?? {}) };
+          if (copiedEncounter.zoneTag) nextZones[ck] = copiedEncounter.zoneTag;
+          return {
+            ...floor,
+            cells: nextCells,
+            cell_overrides: nextOverrides,
+            zone_cells: nextZones,
+          };
+        }),
+      { label: `应用配置到 [${selectedCell.row}, ${selectedCell.col}]`, scope: 'map' }
+    );
+    onNotice(`已将已复制配置应用到 [${selectedCell.row}, ${selectedCell.col}]`);
+  };
+
+  const selectionBounds = selectionRect ? normalizeRect(selectionRect) : null;
 
   return (
     <div
       className="w-full h-full overflow-y-auto bg-[#0b0e14] px-5 py-4"
-      onMouseUp={() => setPainting(false)}
-      onMouseLeave={() => setPainting(false)}
+      onMouseUp={handlePointerRelease}
+      onMouseLeave={handlePointerRelease}
     >
-      <div className="max-w-[1400px] mx-auto space-y-4">
-        {/* Multi-Floor Tower Manager Strip */}
+      <div className="max-w-[1460px] mx-auto space-y-4">
+        {/* Multi-Floor Tower Manager Strip (00..50) */}
         <section className="bg-[#111622] border border-white/10 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-slate-300 mr-1">塔楼楼层</span>
-            <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="text-xs font-semibold text-slate-300 mr-1 whitespace-nowrap">
+              深渊楼层 (00–50)
+            </span>
+            <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8 max-w-[680px] max-h-24 overflow-y-auto">
               {sortedFloorsDesc.map((fl) => {
                 const isActive = fl.floor_id === activeFloor.floor_id;
                 return (
@@ -398,13 +1352,32 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 bg-[#0a0d14] border border-white/10 rounded-lg px-2 py-1">
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">指定层</span>
+              <input
+                type="number"
+                min={MIN_FLOOR_LEVEL}
+                max={MAX_FLOOR_LEVEL}
+                value={jumpFloorInput}
+                onChange={(e) => setJumpFloorInput(Number(e.target.value))}
+                className="w-12 px-1.5 py-0.5 rounded bg-[#111622] border border-white/10 text-xs font-mono-tabular text-white text-center"
+              />
+              <button
+                type="button"
+                onClick={() => onAddFloorAtLevel(jumpFloorInput)}
+                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] text-slate-100 cursor-pointer whitespace-nowrap"
+              >
+                新建/跳转
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => onAddFloor('above')}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-medium text-amber-200 cursor-pointer whitespace-nowrap"
             >
               <ArrowUpToLine className="w-3.5 h-3.5" />
-              <span>上方新增一层</span>
+              <span>上方新增</span>
             </button>
             <button
               type="button"
@@ -412,7 +1385,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-medium text-sky-200 cursor-pointer whitespace-nowrap"
             >
               <ArrowDownToLine className="w-3.5 h-3.5" />
-              <span>下方新增一层</span>
+              <span>下方新增</span>
             </button>
             <button
               type="button"
@@ -436,12 +1409,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         </section>
 
         {/* Main 3-Column Editor */}
-        <div className="grid grid-cols-1 xl:grid-cols-[340px_1fr_300px] gap-5 items-start">
-          {/* Left Panel: Project, Floor & Brush Studio */}
+        <div className="grid grid-cols-1 xl:grid-cols-[350px_1fr_320px] gap-5 items-start">
+          {/* Left Panel: Floor Config + DB Entities + Shared Brushes */}
           <aside className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-4">
             <div className="space-y-2.5 border-b border-white/10 pb-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">01. 项目与当前楼层配置</h2>
+                <h2 className="text-sm font-semibold text-white">01. 楼层参数与空间</h2>
                 <button
                   type="button"
                   onClick={onResetProject}
@@ -455,11 +1428,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={handleSaveProjectFile}
+                  onClick={onSaveDiskFile}
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>保存源文件</span>
+                  <span>导出项目文件</span>
                 </button>
                 <button
                   type="button"
@@ -467,58 +1440,88 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
-                  <span>打开源文件</span>
+                  <span>导入项目文件</span>
                 </button>
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".json,.mtproj.json"
+                  accept=".json,.abyss.json,.mtproj.json"
                   onChange={handleImportProjectFile}
                   className="hidden"
                 />
               </div>
+              {unknownFieldsCount > 0 && (
+                <p className="text-[11px] font-mono-tabular text-sky-300/90">
+                  已无损挂载 {unknownFieldsCount} 项未知扩展字段，编辑保存不会丢失。
+                </p>
+              )}
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="grid grid-cols-[1fr_76px] gap-2 pt-1">
                 <label className="text-xs text-slate-400 space-y-1">
                   <span>本层名称</span>
                   <input
                     type="text"
                     value={activeFloor.floor_name}
                     onChange={(e) =>
-                      onUpdateProject((prev) =>
-                        updateFloorInProject(prev, activeFloor.floor_id, (fl) => ({
-                          ...fl,
-                          floor_name: e.target.value,
-                        }))
+                      onUpdateProject(
+                        (prev) =>
+                          updateFloorInProject(prev, activeFloor.floor_id, (fl) => ({
+                            ...fl,
+                            floor_name: e.target.value,
+                          })),
+                        {
+                          label: '修改楼层名称',
+                          scope: 'map',
+                          coalesceKey: `floor_name_${activeFloor.floor_id}`,
+                        }
                       )
                     }
                     className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs text-slate-100"
                   />
                 </label>
                 <label className="text-xs text-slate-400 space-y-1">
-                  <span>楼层 ID</span>
+                  <span>层号 (00-50)</span>
                   <input
-                    type="text"
-                    value={activeFloor.floor_id}
-                    onChange={(e) => {
-                      const nextId = sanitizeIdentifier(e.target.value) || activeFloor.floor_id;
-                      onUpdateProject((prev) => ({
+                    type="number"
+                    min={MIN_FLOOR_LEVEL}
+                    max={MAX_FLOOR_LEVEL}
+                    value={activeFloor.floor_level}
+                    onChange={(e) => onChangeFloorLevel(activeFloor.floor_id, Number(e.target.value))}
+                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs font-mono-tabular text-slate-100 text-center"
+                  />
+                </label>
+              </div>
+
+              <label className="block text-xs text-slate-400 space-y-1">
+                <span>楼层 ID (floor_id)</span>
+                <input
+                  type="text"
+                  value={activeFloor.floor_id}
+                  onChange={(e) => {
+                    const nextId = sanitizeIdentifier(e.target.value) || activeFloor.floor_id;
+                    onUpdateProject(
+                      (prev) => ({
                         ...prev,
                         active_floor_id: nextId,
                         floors: prev.floors.map((fl) =>
                           fl.floor_id === activeFloor.floor_id ? { ...fl, floor_id: nextId } : fl
                         ),
                         updated_at: new Date().toISOString(),
-                      }));
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs font-mono-tabular text-slate-100"
-                  />
-                </label>
-              </div>
+                      }),
+                      {
+                        label: '修改楼层 ID',
+                        scope: 'map',
+                        coalesceKey: 'floor_id_edit',
+                      }
+                    );
+                  }}
+                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs font-mono-tabular text-slate-100"
+                />
+              </label>
 
-              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-2.5">
+              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-medium">本层画板空间（上限 50×50）</span>
+                  <span className="text-slate-300 font-medium">本层网格尺寸 (5~50)</span>
                   <span className="font-mono-tabular text-slate-400">
                     {activeFloor.grid.rows} × {activeFloor.grid.cols}
                   </span>
@@ -543,7 +1546,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
                 <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
                   <label className="text-[11px] text-slate-400">
-                    行数 (5-50)
+                    行数
                     <input
                       type="number"
                       min={MIN_GRID_DIM}
@@ -554,7 +1557,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     />
                   </label>
                   <label className="text-[11px] text-slate-400">
-                    列数 (5-50)
+                    列数
                     <input
                       type="number"
                       min={MIN_GRID_DIM}
@@ -566,7 +1569,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   </label>
                   <button
                     type="button"
-                    onClick={handleApplyResize}
+                    onClick={() => requestGridResize(draftRows, draftCols)}
                     className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white cursor-pointer whitespace-nowrap"
                   >
                     应用
@@ -585,10 +1588,116 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
             </div>
 
+            {/* Unified Database Objects Section */}
+            <div className="space-y-2.5 border-b border-white/10 pb-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-white">02. 项目数据库对象 · 点击绘制</h2>
+                <span className="text-[11px] font-mono-tabular text-slate-400">
+                  {dbEntities.length} 项
+                </span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1">
+                {(
+                  [
+                    ['monsters', '+ 怪物'],
+                    ['chests_and_nodes', '+ 箱/泉'],
+                    ['altars', '+ 祭坛'],
+                    ['items', '+ 道具'],
+                  ] as Array<[EditableEntityCollection, string]>
+                ).map(([col, btnLabel]) => (
+                  <button
+                    key={col}
+                    type="button"
+                    onClick={() =>
+                      setDbModal({
+                        open: true,
+                        collection: col,
+                        editingRecord: null,
+                        bindToSelectedCell: false,
+                      })
+                    }
+                    className="px-1.5 py-1 rounded bg-white/5 hover:bg-white/12 border border-white/10 text-[11px] text-slate-200 cursor-pointer whitespace-nowrap text-center"
+                  >
+                    {btnLabel}
+                  </button>
+                ))}
+              </div>
+
+              {dbEntities.length === 0 ? (
+                <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-2">
+                  <p className="text-[11px] text-slate-400 leading-relaxed">
+                    当前项目数据库为空（默认不预填充假数据）。你可以点击上方按钮新建怪物/宝箱/圣泉/祭坛，或按需导入标准模板：
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSeedStandardTemplate}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-medium text-sky-200 cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>导入克苏鲁深渊标准图鉴模板</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1 max-h-[180px] overflow-y-auto pr-1">
+                  {dbEntities.map(({ collection, categoryLabel, record }) => {
+                    const linkedBrush = project.brushes.find((b) => b.ref_id === record.id);
+                    const isSelected = Boolean(linkedBrush && linkedBrush.id === activeBrushId && toolMode === 'paint');
+                    const swatchColor =
+                      (record as MonsterRecord).tint_color ||
+                      (record as ResourceNodeRecord).tint_color ||
+                      (record as AltarRecord).tint_color ||
+                      (record as ItemRecord).tint_color ||
+                      '#f59e0b';
+                    return (
+                      <div
+                        key={record.id}
+                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-xs ${
+                          isSelected
+                            ? 'bg-amber-500/18 border-amber-400 text-amber-100'
+                            : 'bg-[#0b0e14] border-white/8 text-slate-300 hover:border-white/20'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectDbEntityForPaint(collection, record)}
+                          className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
+                        >
+                          <span
+                            className="w-3 h-3 rounded-sm shrink-0 border border-white/25"
+                            style={getSwatchBackgroundStyle(swatchColor)}
+                          />
+                          <span className="text-[10px] font-mono-tabular text-slate-400 shrink-0">
+                            [{categoryLabel}]
+                          </span>
+                          <span className="truncate font-medium">{record.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          title="编辑此数据库条目"
+                          onClick={() =>
+                            setDbModal({
+                              open: true,
+                              collection,
+                              editingRecord: record,
+                              bindToSelectedCell: false,
+                            })
+                          }
+                          className="p-1 rounded text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Brush List + Custom Brush Creator */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">02. 共享画笔库（可自定义名称）</h2>
+                <h2 className="text-sm font-semibold text-white">03. 地形与基础画笔库</h2>
                 <button
                   type="button"
                   onClick={() => setShowNewBrush((v) => !v)}
@@ -599,6 +1708,32 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </button>
               </div>
 
+              <div className="flex flex-wrap gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+                {(
+                  [
+                    ['all', '全部'],
+                    ['terrain', '地形'],
+                    ['doors_stairs', '门梯'],
+                    ['monsters', '怪物'],
+                    ['chests_springs', '箱泉'],
+                    ['altars_items', '坛道具'],
+                  ] as Array<[PaletteCategory, string]>
+                ).map(([cat, label]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPaletteCategory(cat)}
+                    className={`px-2 py-1 rounded text-[11px] cursor-pointer whitespace-nowrap ${
+                      paletteCategory === cat
+                        ? 'bg-slate-700 text-white font-semibold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {showNewBrush && (
                 <div className="bg-[#0a0d14] border border-amber-500/35 rounded-lg p-3 space-y-2.5">
                   <div className="text-xs font-semibold text-amber-300">新建自定义画笔</div>
@@ -606,7 +1741,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <span>自定义画笔名称</span>
                     <input
                       type="text"
-                      placeholder="例如：黄金史莱姆 / 二层密室红门"
+                      placeholder="例如：黄金史莱姆 / 二层彩门"
                       value={newBrushName}
                       onChange={(e) => setNewBrushName(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded bg-[#111622] border border-white/12 text-xs text-white"
@@ -622,7 +1757,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           const mId = e.target.value as ModelId;
                           setNewBrushModel(mId);
                           const found = MODEL_CATALOG.find((m) => m.model_id === mId);
-                          if (found && !isRainbowTint(newBrushColor)) {
+                          if (found) {
                             setNewBrushColor(found.default_color);
                           }
                         }}
@@ -643,7 +1778,6 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           type="color"
                           value={isRainbowTint(newBrushColor) ? '#f43f5e' : newBrushColor}
                           onChange={(e) => setNewBrushColor(e.target.value)}
-                          title="选择单色"
                           className="w-8 h-7 rounded bg-[#111622] border border-white/12 cursor-pointer"
                         />
                         <button
@@ -685,6 +1819,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             <option value="yellow">黄锁 (yellow)</option>
                             <option value="blue">蓝锁 (blue)</option>
                             <option value="red">红锁 (red)</option>
+                            <option value="gold">金锁 (gold)</option>
+                            <option value="rainbow">彩锁 (rainbow)</option>
                             <option value="iron">铁栅门 (iron)</option>
                             <option value="none">无锁 (none)</option>
                           </select>
@@ -729,7 +1865,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             <option value="yellow">黄钥匙 (yellow)</option>
                             <option value="blue">蓝钥匙 (blue)</option>
                             <option value="red">红钥匙 (red)</option>
-                            <option value="none">通用/彩色 (none)</option>
+                            <option value="gold">金钥匙 (gold)</option>
+                            <option value="rainbow">彩钥匙 (rainbow)</option>
+                            <option value="none">通用 (none)</option>
                           </select>
                         </label>
                       );
@@ -756,8 +1894,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1.5 max-h-[260px] overflow-y-auto pr-1">
-                {project.brushes.map((b) => {
+              <div className="grid grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto pr-1">
+                {filteredBrushes.map((b) => {
                   const isSelected = b.id === activeBrushId;
                   return (
                     <button
@@ -765,10 +1903,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       onClick={() => {
                         setActiveBrushId(b.id);
-                        setToolMode('paint');
+                        if (toolMode !== 'fill' && toolMode !== 'paint') {
+                          setToolMode('paint');
+                        }
                       }}
                       className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs border transition-colors cursor-pointer ${
-                        isSelected && toolMode === 'paint'
+                        isSelected && (toolMode === 'paint' || toolMode === 'fill')
                           ? 'bg-amber-500/20 border-amber-400 text-amber-100 font-semibold'
                           : 'bg-[#0b0e14] border-white/8 text-slate-300 hover:border-white/20'
                       }`}
@@ -778,6 +1918,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         style={getSwatchBackgroundStyle(b.tint_color)}
                       />
                       <span className="truncate flex-1">{b.name}</span>
+                      {b.ref_id && (
+                        <span className="text-[9px] font-mono-tabular text-sky-300 shrink-0">
+                          DB
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -786,7 +1931,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               {activeBrush && (
                 <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>编辑当前画笔名称与色调</span>
+                    <span>当前画笔属性</span>
                     <span className="font-mono-tabular">{activeBrush.model_id}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -802,7 +1947,6 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         isRainbowTint(activeBrush.tint_color) ? '#f43f5e' : activeBrush.tint_color
                       }
                       onChange={(e) => handleUpdateActiveBrush({ tint_color: e.target.value })}
-                      title="调整单色"
                       className="w-7 h-7 rounded bg-[#111622] border border-white/12 cursor-pointer shrink-0"
                     />
                     <button
@@ -814,7 +1958,6 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             : RAINBOW_TINT,
                         })
                       }
-                      title="切换彩色系列"
                       className={`px-2 py-1 rounded text-[11px] border cursor-pointer whitespace-nowrap shrink-0 ${
                         isRainbowTint(activeBrush.tint_color)
                           ? 'border-white text-white font-semibold'
@@ -844,39 +1987,40 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             </div>
           </aside>
 
-          {/* Center Panel: 2D Grid Canvas */}
+          {/* Center Panel: Toolbar + 2D Grid Canvas */}
           <section className="bg-[#111622] border border-white/10 rounded-xl p-4 flex flex-col gap-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-              <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
-                <button
-                  type="button"
-                  onClick={() => setToolMode('paint')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
-                    toolMode === 'paint'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Paintbrush className="w-3.5 h-3.5" />
-                  <span>画笔绘制</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setToolMode('inspect')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
-                    toolMode === 'inspect'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <MousePointer className="w-3.5 h-3.5" />
-                  <span>选择 / 单格属性</span>
-                </button>
+            {/* Editing Modes & Zoom Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
+              <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+                {(
+                  [
+                    ['paint', '绘制', Paintbrush],
+                    ['erase', '擦除', Eraser],
+                    ['fill', '填充', PaintBucket],
+                    ['room_rect', '房间/通道', SquareDashed],
+                    ['select', '框选/移动', MousePointer],
+                    ['inspect', '属性', SlidersHorizontal],
+                    ['pan', '平移', Hand],
+                  ] as Array<[EditorToolMode, string, React.ComponentType<{ className?: string }>]>
+                ).map(([mode, label, Icon]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setToolMode(mode)}
+                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
+                      toolMode === mode
+                        ? 'bg-amber-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    <span>{label}</span>
+                  </button>
+                ))}
               </div>
 
-              {/* Zoom Slider Bar */}
-              <div className="flex items-center gap-2 bg-[#0a0d14] px-2.5 py-1 rounded-lg border border-white/8">
-                <span className="text-[11px] text-slate-400 whitespace-nowrap">画布缩放</span>
+              {/* Zoom + Pan Controls */}
+              <div className="flex flex-wrap items-center gap-2 bg-[#0a0d14] px-2.5 py-1 rounded-lg border border-white/8">
                 <button
                   type="button"
                   onClick={() => setCellSizePx((s) => Math.max(12, s - 4))}
@@ -892,7 +2036,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   value={cellSizePx}
                   onChange={(e) => setCellSizePx(Number(e.target.value))}
                   aria-label="网格缩放滑动条"
-                  className="w-24 sm:w-32 accent-amber-500 cursor-pointer"
+                  className="w-20 sm:w-28 accent-amber-500 cursor-pointer"
                 />
                 <button
                   type="button"
@@ -913,24 +2057,172 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 >
                   适应
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setWheelZoomEnabled((v) => !v)}
+                  className={`px-2 py-0.5 rounded text-[11px] border cursor-pointer whitespace-nowrap ${
+                    wheelZoomEnabled
+                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
+                      : 'bg-white/5 border-white/10 text-slate-400'
+                  }`}
+                >
+                  滚轮缩放
+                </button>
               </div>
+            </div>
 
-              <div className="text-xs text-slate-400 font-mono-tabular">
-                {hoveredCell && hoverBrush ? (
+            {/* Contextual Sub-Toolbar for Room/Corridor or Selection Copy/Move/Zones */}
+            {(toolMode === 'room_rect' || toolMode === 'select' || clipboard) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0a0d14] border border-white/10 text-xs">
+                {toolMode === 'room_rect' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-slate-400">拖拽框选生成：</span>
+                    <button
+                      type="button"
+                      onClick={() => setRoomStampKind('room')}
+                      className={`px-2.5 py-1 rounded cursor-pointer ${
+                        roomStampKind === 'room'
+                          ? 'bg-amber-500 text-slate-950 font-semibold'
+                          : 'bg-white/5 text-slate-300'
+                      }`}
+                    >
+                      墙体围合房间 (Room)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoomStampKind('corridor')}
+                      className={`px-2.5 py-1 rounded cursor-pointer ${
+                        roomStampKind === 'corridor'
+                          ? 'bg-sky-500 text-slate-950 font-semibold'
+                          : 'bg-white/5 text-slate-300'
+                      }`}
+                    >
+                      通道走廊 (Corridor)
+                    </button>
+                  </div>
+                )}
+
+                {(toolMode === 'select' || clipboard) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {selectionBounds && (
+                      <span className="font-mono-tabular text-amber-300 mr-1">
+                        选区 {selectionBounds.maxR - selectionBounds.minR + 1}×
+                        {selectionBounds.maxC - selectionBounds.minC + 1}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      disabled={!selectionBounds}
+                      onClick={() => copyCurrentSelection(false)}
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/12 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+                    >
+                      <ClipboardCopy className="w-3.5 h-3.5" />
+                      <span>复制</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectionBounds}
+                      onClick={() => copyCurrentSelection(true)}
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/12 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span>剪切移动</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!clipboard}
+                      onClick={pasteClipboardAtSelection}
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 text-sky-200 cursor-pointer whitespace-nowrap"
+                    >
+                      <ClipboardPaste className="w-3.5 h-3.5" />
+                      <span>粘贴{clipboard ? ` (${clipboard.rows}×${clipboard.cols})` : ''}</span>
+                    </button>
+                    {selectionBounds && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={batchPaintSelection}
+                          className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 cursor-pointer whitespace-nowrap"
+                        >
+                          批量放置当前画笔
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyZoneTagToSelection('boss_zone')}
+                          className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 cursor-pointer whitespace-nowrap"
+                        >
+                          标记 Boss区域
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleIntentionalSelection(true)}
+                          className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 cursor-pointer whitespace-nowrap"
+                        >
+                          标为有意隔离区
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyZoneTagToSelection('clear');
+                            toggleIntentionalSelection(false);
+                          }}
+                          className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 text-slate-400 cursor-pointer whitespace-nowrap"
+                        >
+                          清区域标
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Status & Legend Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <div className="font-mono-tabular">
+                {hoveredCell && hoverBrush && hoverResolved ? (
                   <span>
                     [{String(hoveredCell.row).padStart(2, '0')}, {String(hoveredCell.col).padStart(2, '0')}] ·{' '}
-                    {hoverBrush.name} ({hoverBrush.object_type})
+                    <span className="text-slate-100">{hoverResolved.name}</span> ({hoverBrush.object_type})
+                    {hoverResolved.refId ? ` · DB:${hoverResolved.refId}` : ''}
                   </span>
                 ) : (
                   <span>
                     {formatFloorTag(activeFloor.floor_level)} · {activeFloor.grid.rows} × {activeFloor.grid.cols} ·{' '}
-                    {activeFloor.grid.tile_size_m.toFixed(1)}m
+                    按住空格或中键可拖动画布平移
                   </span>
                 )}
               </div>
+              <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm border-2 border-rose-500 inline-block" /> Boss区
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm border border-dashed border-sky-400 inline-block" /> 有意隔离区
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-purple-800 inline-block" /> 特殊地形
+                </span>
+                <span className="flex items-center gap-1">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-900 inline-block" /> 通道
+                </span>
+              </div>
             </div>
 
-            <div className="w-full max-h-[72vh] overflow-auto rounded-lg border border-white/10 bg-[#070a0f] p-3">
+            {/* Interactive Scroll + Zoom + Pan Grid Canvas */}
+            <div
+              ref={canvasScrollRef}
+              onMouseDown={handleCanvasContainerMouseDown}
+              onMouseMove={handleCanvasContainerMouseMove}
+              onWheel={handleCanvasWheel}
+              className={`w-full max-h-[72vh] overflow-auto rounded-lg border border-white/10 bg-[#070a0f] p-3 ${
+                panningState.active
+                  ? 'cursor-grabbing'
+                  : spacePressed || toolMode === 'pan'
+                  ? 'cursor-grab'
+                  : ''
+              }`}
+            >
               <div
                 className="mx-auto grid select-none"
                 style={{
@@ -942,41 +2234,92 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               >
                 {activeFloor.cells.map((rowArr, rIdx) =>
                   rowArr.map((brushId, cIdx) => {
+                    const ck = cellKey(rIdx, cIdx);
                     const b = brushMap.get(brushId);
+                    const ov = activeFloor.cell_overrides[ck];
+                    const resolved = resolveCellEffectiveData(b, ov, workbenchProject.databases);
+
                     const isWall = !b || b.object_type === 'wall';
                     const isFloor = b?.object_type === 'floor';
+                    const zoneTag = ov?.zone_tag ?? activeFloor.zone_cells?.[ck];
+                    const isBossZone = zoneTag === 'boss_zone';
+                    const isIntentional = intentionalSet.has(ck);
+                    const hasOverlap = (activeFloor.extra_placements?.[ck]?.length ?? 0) > 0;
+
                     const isSelected = selectedCell?.row === rIdx && selectedCell?.col === cIdx;
+                    const inSelectionBox = Boolean(
+                      selectionBounds &&
+                        rIdx >= selectionBounds.minR &&
+                        rIdx <= selectionBounds.maxR &&
+                        cIdx >= selectionBounds.minC &&
+                        cIdx <= selectionBounds.maxC
+                    );
                     const isHighlighted = highlightedSet.has(`${rIdx}_${cIdx}`);
-                    const ov = activeFloor.cell_overrides[cellKey(rIdx, cIdx)];
-                    const label = ov?.custom_name || b?.name || brushId;
-                    const fontSizePx = Math.max(7, Math.round(cellSizePx * 0.48));
-                    const rainbowCell = !isWall && !isFloor && isRainbowTint(b?.tint_color);
-                    const bgStyle = isWall
-                      ? { backgroundColor: '#1e293b' }
-                      : isFloor
-                      ? { backgroundColor: '#334155' }
-                      : getSwatchBackgroundStyle(b?.tint_color);
+
+                    const fontSizePx = Math.max(7, Math.round(cellSizePx * 0.46));
+                    const rainbowCell = !isWall && !isFloor && isRainbowTint(resolved.tintColor);
+
+                    let bgStyle: { background?: string; backgroundColor?: string };
+                    if (isWall) {
+                      bgStyle = { backgroundColor: '#1e293b' };
+                    } else if (isFloor) {
+                      if (b?.model_id === 'terrain_special' || zoneTag === 'special_terrain') {
+                        bgStyle = { backgroundColor: '#581c87' };
+                      } else if (b?.model_id === 'floor_corridor' || zoneTag === 'corridor') {
+                        bgStyle = { backgroundColor: '#1e3a5f' };
+                      } else if (b?.model_id === 'floor_room' || zoneTag === 'room') {
+                        bgStyle = { backgroundColor: '#3b4252' };
+                      } else {
+                        bgStyle = { backgroundColor: '#334155' };
+                      }
+                    } else {
+                      bgStyle = getSwatchBackgroundStyle(resolved.tintColor);
+                    }
+
+                    const glyph = getCellGlyph(b, resolved);
+                    const showFloorGlyph = isFloor && (b?.model_id === 'terrain_special' || b?.model_id === 'floor_corridor');
+
+                    let boxShadow = '';
+                    if (isBossZone) boxShadow = 'inset 0 0 0 2px #ef4444';
+                    else if (resolved.isBoss) boxShadow = 'inset 0 0 0 2px #facc15';
+                    else if (isIntentional) boxShadow = 'inset 0 0 0 1px #38bdf8';
 
                     return (
                       <button
                         key={`${rIdx}-${cIdx}`}
                         type="button"
-                        onMouseDown={() => handleCellPointerDown(rIdx, cIdx)}
+                        onMouseDown={(e) => handleCellPointerDown(rIdx, cIdx, e)}
                         onMouseEnter={() => handleCellEnter(rIdx, cIdx)}
-                        title={`[${rIdx}, ${cIdx}] ${label}`}
-                        className={`w-full h-full flex items-center justify-center rounded-[2px] font-bold leading-none transition-opacity hover:opacity-85 ${
-                          toolMode === 'inspect' ? 'cursor-pointer' : 'cursor-crosshair'
+                        title={`[${rIdx}, ${cIdx}] ${resolved.name}${resolved.refId ? ` (${resolved.refId})` : ''}${zoneTag ? ` [${zoneTag}]` : ''}${hasOverlap ? ' [资源重叠]' : ''}`}
+                        className={`relative w-full h-full flex items-center justify-center rounded-[2px] font-bold leading-none transition-opacity hover:opacity-90 ${
+                          spacePressed || toolMode === 'pan'
+                            ? 'cursor-grab'
+                            : toolMode === 'inspect' || toolMode === 'select'
+                            ? 'cursor-pointer'
+                            : 'cursor-crosshair'
                         } ${isSelected ? 'ring-2 ring-white z-10' : ''} ${
-                          isHighlighted ? 'ring-2 ring-rose-400 z-10' : ''
-                        }`}
+                          inSelectionBox ? 'ring-2 ring-sky-400/90 z-10' : ''
+                        } ${isHighlighted || hasOverlap ? 'ring-2 ring-rose-500 z-10' : ''}`}
                         style={{
                           ...bgStyle,
-                          color: isWall || isFloor ? 'transparent' : getContrastTextColor(b?.tint_color),
+                          boxShadow: boxShadow || undefined,
+                          color: isWall
+                            ? 'transparent'
+                            : isFloor
+                            ? showFloorGlyph
+                              ? 'rgba(226, 232, 240, 0.45)'
+                              : 'transparent'
+                            : getContrastTextColor(resolved.tintColor),
                           fontSize: `${fontSizePx}px`,
                           textShadow: rainbowCell ? '0 1px 2px rgba(0, 0, 0, 0.85)' : undefined,
                         }}
                       >
-                        {!isWall && !isFloor ? label.slice(0, 1) : ''}
+                        {glyph}
+                        {hasOverlap && (
+                          <span className="absolute -top-0.5 -right-0.5 text-[8px] px-0.5 rounded bg-rose-600 text-white leading-tight">
+                            !
+                          </span>
+                        )}
                       </button>
                     );
                   })
@@ -989,7 +2332,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           <aside className="space-y-4">
             <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <h2 className="text-sm font-semibold text-white">本层导出前校验</h2>
+                <h2 className="text-sm font-semibold text-white">本层地图实时校验</h2>
                 <div className="flex items-center gap-1.5 text-xs font-mono-tabular">
                   {validation.valid ? (
                     <span className="flex items-center gap-1 text-emerald-400">
@@ -1007,27 +2350,28 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
               <div className="text-xs text-slate-400 space-y-1 font-mono-tabular">
                 <div>
-                  可达格 {validation.stats.reachableWalkable} / {validation.stats.totalWalkable}
-                  <span className="mx-2 text-slate-600">·</span>
-                  <span>上楼 {validation.stats.upStairsCount} / 下楼 {validation.stats.downStairsCount}</span>
+                  可达 {validation.stats.reachableWalkable}/{validation.stats.totalWalkable}
+                  {validation.stats.intentionalIsolatedCount > 0 && (
+                    <span className="text-sky-300">
+                      {' '}(+隔离 {validation.stats.intentionalIsolatedCount})
+                    </span>
+                  )}
+                  <span className="mx-1.5 text-slate-600">·</span>
+                  <span>DB关联 {validation.stats.dbLinkedCount}</span>
                 </div>
                 <div>
                   门 (黄{validation.stats.doorsByLock.yellow} 蓝{validation.stats.doorsByLock.blue} 红
-                  {validation.stats.doorsByLock.red})
-                  <span className="mx-2 text-slate-600">·</span>
-                  <span>
-                    钥匙 (黄{validation.stats.keysByColor.yellow} 蓝{validation.stats.keysByColor.blue} 红
-                    {validation.stats.keysByColor.red})
-                  </span>
+                  {validation.stats.doorsByLock.red} 金{validation.stats.doorsByLock.gold} 彩
+                  {validation.stats.doorsByLock.rainbow})
                 </div>
               </div>
 
               {validation.issues.length === 0 ? (
                 <p className="text-xs text-emerald-300/90 leading-relaxed">
-                  连通性、门锁钥匙平衡、楼梯目标与格子合法性全部校验通过。
+                  连通性、数据库引用、门锁钥匙平衡、楼梯目标与合法格子全部通过。
                 </p>
               ) : (
-                <div className="space-y-2 max-h-[250px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
                   {validation.issues.map((issue) => (
                     <button
                       key={issue.id}
@@ -1043,21 +2387,25 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       className={`w-full text-left p-2.5 rounded-lg border text-xs space-y-1 cursor-pointer transition-colors ${
                         issue.severity === 'error'
                           ? 'bg-rose-500/10 border-rose-500/30 text-rose-200 hover:bg-rose-500/15'
-                          : 'bg-amber-500/10 border-amber-500/30 text-amber-200 hover:bg-amber-500/15'
+                          : issue.severity === 'warning'
+                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-200 hover:bg-amber-500/15'
+                          : 'bg-sky-500/10 border-sky-500/30 text-sky-200 hover:bg-sky-500/15'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 font-semibold">
                         {issue.severity === 'error' ? (
                           <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
-                        ) : (
+                        ) : issue.severity === 'warning' ? (
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                        ) : (
+                          <Info className="w-3.5 h-3.5 shrink-0 text-sky-400" />
                         )}
                         <span>{issue.title}</span>
                       </div>
                       <p className="text-[11px] opacity-85 leading-relaxed">{issue.detail}</p>
                       {issue.cells.length > 0 && (
                         <p className="text-[11px] font-mono-tabular opacity-75">
-                          点击定位问题格 ({issue.cells.slice(0, 3).map((c) => `[${c.row},${c.col}]`).join(' ')})
+                          点击高亮问题格 ({issue.cells.slice(0, 3).map((c) => `[${c.row},${c.col}]`).join(' ')})
                         </p>
                       )}
                     </button>
@@ -1066,15 +2414,45 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               )}
             </div>
 
-            {/* Single Cell Inspector */}
+            {/* Single Cell Inspector & DB Linker */}
             <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-3">
-              <h2 className="text-sm font-semibold text-white border-b border-white/10 pb-2.5">
-                单格实例属性检查器
-              </h2>
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <h2 className="text-sm font-semibold text-white">单格属性与数据库关联</h2>
+                {selectedCell && selectedBrush && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopiedEncounter({
+                          brushId: selectedBrush.id,
+                          override: selectedOverride
+                            ? (JSON.parse(JSON.stringify(selectedOverride)) as CellOverride)
+                            : undefined,
+                          zoneTag:
+                            selectedOverride?.zone_tag ?? activeFloor.zone_cells?.[selectedKey],
+                        });
+                        onNotice('已复制当前格遭遇/资源配置');
+                      }}
+                      className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer"
+                    >
+                      复制配置
+                    </button>
+                    {copiedEncounter && (
+                      <button
+                        type="button"
+                        onClick={applyCopiedEncounterToTarget}
+                        className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-[11px] text-sky-200 cursor-pointer"
+                      >
+                        应用
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
 
-              {!selectedCell || !selectedBrush ? (
+              {!selectedCell || !selectedBrush || !selectedResolved ? (
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  切换至「选择 / 单格属性」模式后，点击画板任意门、楼梯、怪物或道具格，即可单独配置目标楼层、落点、门锁或怪物数值。
+                  使用「框选/移动」或「属性」模式点击画板任意格子，即可关联数据库怪物/宝箱/圣泉/祭坛、标记 Boss 区域或有意隔离区、配置楼梯目标或清理资源重叠。
                 </p>
               ) : (
                 <div className="space-y-3 text-xs">
@@ -1085,11 +2463,187 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <span className="text-amber-300">{selectedBrush.object_type}</span>
                   </div>
 
+                  {/* Overlapping resource cleanup warning */}
+                  {selectedOverlaps.length > 0 && (
+                    <div className="bg-rose-500/12 border border-rose-500/35 rounded-lg p-2.5 space-y-2">
+                      <div className="text-rose-200 font-semibold">
+                        检测到 {selectedOverlaps.length} 条重叠放置资源
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => clearCellOverlaps(selectedKey)}
+                        className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                      >
+                        清理本格重叠资源
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Database Object Linker (Zero ID Typing) */}
+                  {(selectedBrush.object_type === 'monster' || selectedBrush.object_type === 'item') && (
+                    <div className="bg-[#0a0d14] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sky-300 font-semibold">关联项目数据库对象</span>
+                        {selectedResolved.refId && (
+                          <span className="font-mono-tabular text-[11px] text-slate-400">
+                            {selectedResolved.refId}
+                          </span>
+                        )}
+                      </div>
+
+                      <select
+                        value={selectedResolved.refId ?? ''}
+                        onChange={(e) => {
+                          const chosenId = e.target.value;
+                          if (!chosenId) {
+                            updateSelectedOverride({ ref_id: undefined, db_collection: undefined });
+                            return;
+                          }
+                          const found = compatibleDbCandidates.find((c) => c.record.id === chosenId);
+                          updateSelectedOverride({
+                            ref_id: chosenId,
+                            db_collection: found?.collection,
+                          });
+                        }}
+                        className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                      >
+                        <option value="">（未绑定数据库 · 使用画笔本地属性）</option>
+                        {compatibleDbCandidates.map((c) => (
+                          <option key={c.record.id} value={c.record.id}>
+                            {c.record.name} ({c.record.id})
+                          </option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDbModal({
+                              open: true,
+                              collection:
+                                selectedBrush.object_type === 'monster'
+                                  ? 'monsters'
+                                  : selectedBrush.model_id === 'altar_curse' ||
+                                    selectedBrush.model_id === 'altar_blessing' ||
+                                    selectedBrush.model_id === 'altar_demon' ||
+                                    selectedBrush.model_id === 'altar_goddess'
+                                  ? 'altars'
+                                  : 'chests_and_nodes',
+                              editingRecord: null,
+                              bindToSelectedCell: true,
+                            })
+                          }
+                          className="flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 cursor-pointer"
+                        >
+                          + 新建并绑定至此格
+                        </button>
+                        {selectedResolved.refId && !selectedResolved.dbMissing && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const found = compatibleDbCandidates.find(
+                                (c) => c.record.id === selectedResolved.refId
+                              );
+                              if (found) {
+                                setDbModal({
+                                  open: true,
+                                  collection: found.collection,
+                                  editingRecord: found.record,
+                                  bindToSelectedCell: false,
+                                });
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
+                          >
+                            编辑对象
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Zone & Intentional Isolation */}
+                  <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
+                    <label className="block text-slate-400 space-y-1">
+                      <span>区域分类 (zone_tag)</span>
+                      <select
+                        value={
+                          selectedOverride?.zone_tag ??
+                          activeFloor.zone_cells?.[selectedKey] ??
+                          ''
+                        }
+                        onChange={(e) => {
+                          const val = e.target.value as CellZoneTag | '';
+                          onUpdateProject(
+                            (prev) =>
+                              updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
+                                const nextZones = { ...(fl.zone_cells ?? {}) };
+                                if (!val) delete nextZones[selectedKey];
+                                else nextZones[selectedKey] = val;
+                                return {
+                                  ...fl,
+                                  zone_cells: nextZones,
+                                  cell_overrides: {
+                                    ...fl.cell_overrides,
+                                    [selectedKey]: {
+                                      ...(fl.cell_overrides[selectedKey] ?? {}),
+                                      zone_tag: val || undefined,
+                                    },
+                                  },
+                                };
+                              }),
+                            { label: `设置区域标签 [${selectedCell.row},${selectedCell.col}]`, scope: 'map' }
+                          );
+                        }}
+                        className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
+                      >
+                        <option value="">默认</option>
+                        <option value="corridor">通道走廊 (corridor)</option>
+                        <option value="room">房间内部 (room)</option>
+                        <option value="boss_zone">Boss 区域 (boss_zone)</option>
+                        <option value="special_terrain">特殊地形 (special_terrain)</option>
+                      </select>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={intentionalSet.has(selectedKey)}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          onUpdateProject(
+                            (prev) =>
+                              updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
+                                const set = new Set(fl.intentional_unreachable_cells ?? []);
+                                if (checked) set.add(selectedKey);
+                                else set.delete(selectedKey);
+                                return {
+                                  ...fl,
+                                  intentional_unreachable_cells: Array.from(set),
+                                  cell_overrides: {
+                                    ...fl.cell_overrides,
+                                    [selectedKey]: {
+                                      ...(fl.cell_overrides[selectedKey] ?? {}),
+                                      intentional_unreachable: checked,
+                                    },
+                                  },
+                                };
+                              }),
+                            { label: '切换有意隔离区标记', scope: 'map' }
+                          );
+                        }}
+                        className="accent-sky-500"
+                      />
+                      <span>标记为有意隔离区域（密室/彩蛋）</span>
+                    </label>
+                  </div>
+
                   <label className="block text-slate-400 space-y-1">
-                    <span>实例显示名称 (custom_name)</span>
+                    <span>实例显示名称覆盖 (custom_name)</span>
                     <input
                       type="text"
-                      value={selectedOverride?.custom_name ?? selectedBrush.name}
+                      value={selectedOverride?.custom_name ?? selectedResolved.name}
                       onChange={(e) => updateSelectedOverride({ custom_name: e.target.value })}
                       className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
                     />
@@ -1163,6 +2717,19 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             />
                           </label>
                         </div>
+                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer pt-0.5">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(sp.is_exit)}
+                            onChange={(e) =>
+                              updateSelectedOverride({
+                                stairs_props: { ...sp, is_exit: e.target.checked },
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          <span>标记为塔楼边界出入口 (is_exit)</span>
+                        </label>
                       </div>
                     );
                   })()}
@@ -1187,15 +2754,23 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                   ...dp,
                                   lock_type: lt,
                                   required_key_id:
-                                    lt === 'yellow' || lt === 'blue' || lt === 'red' ? `key_${lt}` : '',
+                                    lt === 'yellow' ||
+                                    lt === 'blue' ||
+                                    lt === 'red' ||
+                                    lt === 'gold' ||
+                                    lt === 'rainbow'
+                                      ? `key_${lt}`
+                                      : '',
                                 },
                               });
                             }}
                             className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
                           >
-                            <option value="yellow">黄锁 (yellow)</option>
-                            <option value="blue">蓝锁 (blue)</option>
-                            <option value="red">红锁 (red)</option>
+                            <option value="yellow">黄门 (yellow)</option>
+                            <option value="blue">蓝门 (blue)</option>
+                            <option value="red">红门 (red)</option>
+                            <option value="gold">金门 (gold)</option>
+                            <option value="rainbow">彩门 (rainbow)</option>
                             <option value="iron">铁栅门 (iron)</option>
                             <option value="none">无锁 (none)</option>
                           </select>
@@ -1218,32 +2793,46 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   })()}
 
                   {selectedBrush.object_type === 'monster' && (() => {
-                    const mp = selectedOverride?.monster_props ??
-                      selectedBrush.monster_props ?? { hp: 50, atk: 20, def: 2, gold: 5 };
+                    const mp = selectedResolved.monsterProps ?? { hp: 50, atk: 20, def: 2, gold: 5 };
                     return (
-                      <div className="grid grid-cols-2 gap-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
-                        {(
-                          [
-                            ['hp', 'HP'],
-                            ['atk', '攻击'],
-                            ['def', '防御'],
-                            ['gold', '金币'],
-                          ] as const
-                        ).map(([field, label]) => (
-                          <label key={field} className="text-slate-400 space-y-1">
-                            <span>{label}</span>
-                            <input
-                              type="number"
-                              value={mp[field]}
-                              onChange={(e) =>
-                                updateSelectedOverride({
-                                  monster_props: { ...mp, [field]: Number(e.target.value) },
-                                })
-                              }
-                              className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
-                            />
-                          </label>
-                        ))}
+                      <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              ['hp', 'HP'],
+                              ['atk', '攻击'],
+                              ['def', '防御'],
+                              ['gold', '金币'],
+                            ] as const
+                          ).map(([field, label]) => (
+                            <label key={field} className="text-slate-400 space-y-1">
+                              <span>{label}</span>
+                              <input
+                                type="number"
+                                value={mp[field]}
+                                onChange={(e) =>
+                                  updateSelectedOverride({
+                                    monster_props: { ...mp, [field]: Number(e.target.value) },
+                                  })
+                                }
+                                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                              />
+                            </label>
+                          ))}
+                        </div>
+                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(mp.is_boss)}
+                            onChange={(e) =>
+                              updateSelectedOverride({
+                                monster_props: { ...mp, is_boss: e.target.checked },
+                              })
+                            }
+                            className="accent-amber-500"
+                          />
+                          <span>标记为 Boss 遭遇</span>
+                        </label>
                       </div>
                     );
                   })()}
@@ -1253,6 +2842,16 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </aside>
         </div>
       </div>
+
+      {/* Database Entity Quick Create / Edit Modal */}
+      <DatabaseEntityModal
+        open={dbModal.open}
+        collection={dbModal.collection}
+        editingRecord={dbModal.editingRecord}
+        project={workbenchProject}
+        onClose={() => setDbModal((prev) => ({ ...prev, open: false }))}
+        onSave={handleSaveDatabaseEntity}
+      />
 
       {/* Grid Shrink Confirmation Modal */}
       {pendingResize && (
@@ -1271,11 +2870,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   <span className="font-mono-tabular text-amber-300 font-semibold">
                     {pendingResize.rows} × {pendingResize.cols}
                   </span>
-                  。超出新边界的地块与单格覆盖属性将被永久裁剪，后续再放大回原尺寸也无法恢复被裁掉的地块。
+                  。超出新边界的地块与单格覆盖属性将被永久裁剪。
                 </p>
                 {pendingResize.croppedEntities > 0 && (
                   <p className="text-xs text-rose-300 font-medium">
-                    注意：被裁剪区域内包含 {pendingResize.croppedEntities} 个已放置的门 / 楼梯 / 怪物 / 道具格。
+                    注意：被裁剪区域内包含 {pendingResize.croppedEntities} 个已放置的实体格。
                   </p>
                 )}
               </div>
@@ -1295,6 +2894,65 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
               >
                 确认裁剪并切换
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Import Diagnostics Modal */}
+      {importDiagnostics && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 px-4">
+          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111622] p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              {importDiagnostics.ok ? (
+                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              ) : (
+                <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1">
+                <h3 className="text-sm font-semibold text-white">
+                  {importDiagnostics.ok
+                    ? `已载入「${importDiagnostics.filename}」（含提示/警告）`
+                    : `导入被拦截：「${importDiagnostics.filename}」存在结构或校验错误`}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {importDiagnostics.ok
+                    ? '项目已成功载入，请检查以下非阻塞提示。'
+                    : '工作台拒绝静默覆盖损坏字段，当前编辑中的项目未被修改。'}
+                  {importDiagnostics.unknownCount > 0 &&
+                    `（已无损识别 ${importDiagnostics.unknownCount} 项未知扩展字段）`}
+                </p>
+              </div>
+            </div>
+
+            <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1">
+              {importDiagnostics.issues.map((issue) => (
+                <div
+                  key={issue.id}
+                  className={`p-3 rounded-lg border text-xs space-y-1 ${
+                    issue.severity === 'error'
+                      ? 'bg-rose-500/10 border-rose-500/35 text-rose-100'
+                      : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">{issue.title}</span>
+                    <span className="font-mono-tabular text-[11px] opacity-80">{issue.category}</span>
+                  </div>
+                  <div className="font-mono-tabular text-[11px] opacity-75">路径：{issue.path}</div>
+                  <p className="opacity-90 leading-relaxed">{issue.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setImportDiagnostics(null)}
+                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+              >
+                关闭报告
               </button>
             </div>
           </div>

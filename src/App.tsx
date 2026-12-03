@@ -3,47 +3,109 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   getActiveFloor,
   MagicTowerProjectSource,
+  MAX_FLOOR_LEVEL,
+  MIN_FLOOR_LEVEL,
   sanitizeIdentifier,
 } from './schema/magicTowerSchema';
 import {
+  addFloorAtLevel,
   addFloorRelative,
   buildRuntimeExport,
-  createDefaultProject,
   deleteFloor,
   duplicateActiveFloor,
   formatFloorTag,
-  parseProjectSourceFile,
   resizeFloorGrid,
   updateFloorInProject,
 } from './schema/defaultProject';
 import { validateMagicTowerProject } from './schema/validationEngine';
+import {
+  applyMapProjectUpdate,
+  auditUnknownFields,
+  canRedo,
+  canUndo,
+  clearRecoveryDraft,
+  computeWorkbenchFingerprint,
+  createBlankWorkbenchProject,
+  createDefaultWorkbenchProject,
+  createHistoryState,
+  createNewStorageId,
+  CthulhuAbyssProject,
+  deleteSavedProjectRecord,
+  exportWorkbenchProject,
+  getActiveStorageId,
+  HistoryChangeMeta,
+  importWorkbenchProject,
+  listRecentProjects,
+  loadRecoveryDraft,
+  loadSavedProjectRecord,
+  ProjectSourceKind,
+  pushHistoryChange,
+  RecentProjectSummary,
+  redoHistory,
+  replacePresentWithoutHistory,
+  resetHistoryState,
+  saveProjectRecord,
+  saveProjectToDiskFile,
+  saveRecoveryDraft,
+  setActiveStorageId,
+  toLegacyMapProjectView,
+  undoHistory,
+  validateWorkbenchProject,
+  WorkbenchHistoryState,
+  WorkbenchValidationIssue,
+} from './workbench';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
 import { ReferenceBlueprintView } from './components/ReferenceBlueprintView';
 import { GridEditorView } from './components/GridEditorView';
 import { GodotExportView } from './components/GodotExportView';
 import { SchemaContractView } from './components/SchemaContractView';
+import {
+  AutoSaveStatus,
+  ProjectModalTab,
+  WorkbenchProjectBar,
+} from './components/WorkbenchProjectBar';
+import { ProjectManagerModal } from './components/ProjectManagerModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
 type WorkspaceTab = 'editor' | 'viewport3d' | 'schema' | 'godot' | 'reference';
 
-const STORAGE_KEY = 'magic_tower_editor_project_v1';
+const LEGACY_V2_LS_KEY = 'cthulhu_abyss_workbench_v2';
+const LEGACY_V1_LS_KEY = 'magic_tower_editor_project_v1';
+const DEFAULT_STORAGE_ID = 'proj_default_workbench';
 
-function loadInitialProject(): MagicTowerProjectSource {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      return parseProjectSourceFile(saved);
-    }
-  } catch {
-    // Fallback to default 30x30 project
-  }
-  return createDefaultProject();
+interface StorageLoadError {
+  sourceKey: string;
+  issues: WorkbenchValidationIssue[];
+}
+
+interface RecoveryBannerState {
+  updatedAt: string;
+  label: string;
+  canRevertToSaved: boolean;
+}
+
+/**
+ * 计算与视图导航无关的设计状态指纹，确保单纯切换查看楼层不会误触发未保存标记。
+ */
+function computeDesignDigest(project: CthulhuAbyssProject): string {
+  const normalized: CthulhuAbyssProject = {
+    ...project,
+    meta: {
+      ...project.meta,
+      updated_at: '__digest__',
+    },
+    map: {
+      ...project.map,
+      active_floor_id: '__view__',
+    },
+  };
+  return exportWorkbenchProject(normalized).fingerprint;
 }
 
 function triggerJsonDownload(filename: string, jsonText: string) {
@@ -59,71 +121,896 @@ function triggerJsonDownload(filename: string, jsonText: string) {
 }
 
 export default function App() {
+  const initialProject = useMemo(() => createDefaultWorkbenchProject(), []);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('editor');
-  const [project, setProject] = useState<MagicTowerProjectSource>(() => loadInitialProject());
+  const [history, setHistory] = useState<WorkbenchHistoryState>(() =>
+    createHistoryState(initialProject, '初始化工作台')
+  );
+
+  // Project persistence & lifecycle state
+  const [hydrated, setHydrated] = useState(false);
+  const [storageId, setStorageId] = useState<string>(DEFAULT_STORAGE_ID);
+  const [sourceKind, setSourceKind] = useState<ProjectSourceKind>('local');
+  const [linkedFileName, setLinkedFileName] = useState<string | undefined>(undefined);
+  const [committedDesignDigest, setCommittedDesignDigest] = useState<string>(() =>
+    computeDesignDigest(initialProject)
+  );
+  const [committedFingerprint, setCommittedFingerprint] = useState<string>(() =>
+    computeWorkbenchFingerprint(initialProject)
+  );
+  const [committedBaseline, setCommittedBaseline] = useState<CthulhuAbyssProject | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<AutoSaveStatus>({ state: 'idle' });
+  const [storageError, setStorageError] = useState<StorageLoadError | null>(null);
+  const [recoveryBanner, setRecoveryBanner] = useState<RecoveryBannerState | null>(null);
+
+  // Recent projects & modal state
+  const [recentProjects, setRecentProjects] = useState<RecentProjectSummary[]>([]);
+  const [recentLoadError, setRecentLoadError] = useState<string | null>(null);
+  const [projectModal, setProjectModal] = useState<{ open: boolean; tab: ProjectModalTab }>({
+    open: false,
+    tab: 'recent',
+  });
+
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const sceneRootRef = useRef<THREE.Group | null>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [project]);
-
-  const activeFloor = getActiveFloor(project);
-  const validation = useMemo(
-    () => validateMagicTowerProject(project, activeFloor.floor_id),
-    [project, activeFloor.floor_id]
+  const workbenchProject = history.present;
+  const currentDesignDigest = useMemo(
+    () => computeDesignDigest(workbenchProject),
+    [workbenchProject]
   );
+  const isDirty = hydrated ? currentDesignDigest !== committedDesignDigest : false;
 
-  const showNotice = (msg: string) => {
+  const showNotice = useCallback((msg: string) => {
     setNotice(msg);
     window.setTimeout(() => {
       setNotice((curr) => (curr === msg ? null : curr));
-    }, 4200);
+    }, 4500);
+  }, []);
+
+  const refreshRecentList = useCallback(async () => {
+    const res = await listRecentProjects();
+    if (res.ok) {
+      setRecentProjects(res.data);
+      setRecentLoadError(null);
+    } else {
+      setRecentLoadError(res.error);
+    }
+  }, []);
+
+  // Startup hydration: IndexedDB saved project + crash/refresh recovery draft + legacy migration
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrate = async () => {
+      try {
+        const activeId = await getActiveStorageId();
+        const targetId = activeId || DEFAULT_STORAGE_ID;
+
+        const savedRes = await loadSavedProjectRecord(targetId);
+        if (cancelled) return;
+
+        if (!savedRes.ok) {
+          setStorageError({
+            sourceKey: targetId,
+            issues: savedRes.validationIssues ?? [
+              {
+                id: 'idb_load_error',
+                severity: 'error',
+                category: 'data_types',
+                path: targetId,
+                title: '加载本地项目失败',
+                detail: savedRes.error,
+              },
+            ],
+          });
+          await refreshRecentList();
+          setHydrated(true);
+          return;
+        }
+
+        const draftRes = await loadRecoveryDraft(targetId);
+        if (cancelled) return;
+
+        if (savedRes.data) {
+          const savedRec = savedRes.data;
+          setStorageId(savedRec.storageId);
+          setSourceKind(savedRec.sourceKind);
+          setLinkedFileName(savedRec.fileName);
+          setCommittedBaseline(savedRec.project);
+          setCommittedFingerprint(savedRec.committedFingerprint);
+          setCommittedDesignDigest(computeDesignDigest(savedRec.project));
+          setLastSavedAt(savedRec.savedAt);
+
+          if (
+            draftRes.ok &&
+            draftRes.data &&
+            draftRes.data.draftFingerprint !== savedRec.committedFingerprint
+          ) {
+            // 页面刷新或异常关闭后，自动恢复未保存草稿，同时保留未保存状态
+            setHistory(resetHistoryState(draftRes.data.project, '恢复未保存草稿'));
+            setRecoveryBanner({
+              updatedAt: draftRes.data.updatedAt,
+              label: draftRes.data.label,
+              canRevertToSaved: true,
+            });
+          } else {
+            setHistory(resetHistoryState(savedRec.project, '载入已保存项目'));
+            if (!draftRes.ok) {
+              showNotice(`警告：自动保存草稿损坏已跳过 (${draftRes.error})`);
+            }
+          }
+          await refreshRecentList();
+          setHydrated(true);
+          return;
+        }
+
+        // 若目标草稿存在但尚无正式保存记录
+        if (draftRes.ok && draftRes.data) {
+          setStorageId(targetId);
+          setCommittedDesignDigest('');
+          setCommittedFingerprint('');
+          setCommittedBaseline(null);
+          setHistory(resetHistoryState(draftRes.data.project, '恢复未保存草稿'));
+          setRecoveryBanner({
+            updatedAt: draftRes.data.updatedAt,
+            label: draftRes.data.label,
+            canRevertToSaved: false,
+          });
+          await refreshRecentList();
+          setHydrated(true);
+          return;
+        }
+
+        // 首次进入工作台：检查是否有第一批 / v1 localStorage 缓存需要迁移至项目库
+        let legacyRaw: string | null = null;
+        let legacyKeyName = '';
+        try {
+          const v2Ls = localStorage.getItem(LEGACY_V2_LS_KEY);
+          const v1Ls = localStorage.getItem(LEGACY_V1_LS_KEY);
+          if (v2Ls) {
+            legacyRaw = v2Ls;
+            legacyKeyName = LEGACY_V2_LS_KEY;
+          } else if (v1Ls) {
+            legacyRaw = v1Ls;
+            legacyKeyName = LEGACY_V1_LS_KEY;
+          }
+        } catch {
+          // Ignore localStorage read errors
+        }
+
+        if (legacyRaw) {
+          const imported = importWorkbenchProject(legacyRaw);
+          if (imported.ok && imported.project) {
+            const saveInit = await saveProjectRecord({
+              storageId: DEFAULT_STORAGE_ID,
+              project: imported.project,
+              sourceKind: 'local',
+            });
+            if (cancelled) return;
+            if (saveInit.ok) {
+              setStorageId(DEFAULT_STORAGE_ID);
+              setCommittedBaseline(saveInit.data.project);
+              setCommittedFingerprint(saveInit.data.committedFingerprint);
+              setCommittedDesignDigest(computeDesignDigest(saveInit.data.project));
+              setLastSavedAt(saveInit.data.savedAt);
+              setHistory(resetHistoryState(saveInit.data.project, '迁移本地项目'));
+              showNotice(`已将原本地缓存 (${legacyKeyName}) 纳入项目库管理`);
+            } else {
+              setSaveError(saveInit.error);
+              setHistory(resetHistoryState(imported.project, '载入缓存'));
+            }
+            await refreshRecentList();
+            setHydrated(true);
+            return;
+          } else {
+            setStorageError({
+              sourceKey: legacyKeyName,
+              issues: imported.issues,
+            });
+            await refreshRecentList();
+            setHydrated(true);
+            return;
+          }
+        }
+
+        // 全新空环境：创建并保存默认起始项目到本地库
+        const freshDefault = createDefaultWorkbenchProject();
+        const initSave = await saveProjectRecord({
+          storageId: DEFAULT_STORAGE_ID,
+          project: freshDefault,
+          sourceKind: 'local',
+        });
+        if (cancelled) return;
+        if (initSave.ok) {
+          setStorageId(DEFAULT_STORAGE_ID);
+          setCommittedBaseline(initSave.data.project);
+          setCommittedFingerprint(initSave.data.committedFingerprint);
+          setCommittedDesignDigest(computeDesignDigest(initSave.data.project));
+          setLastSavedAt(initSave.data.savedAt);
+          setHistory(resetHistoryState(initSave.data.project, '初始化默认项目'));
+        } else {
+          setSaveError(initSave.error);
+          setHistory(resetHistoryState(freshDefault, '默认项目'));
+        }
+        await refreshRecentList();
+        setHydrated(true);
+      } catch (err) {
+        if (cancelled) return;
+        setStorageError({
+          sourceKey: 'workbench_init',
+          issues: [
+            {
+              id: 'init_exception',
+              severity: 'error',
+              category: 'data_types',
+              path: 'storage',
+              title: '工作台本地持久化初始化失败',
+              detail: err instanceof Error ? err.message : '未知初始化错误',
+            },
+          ],
+        });
+        setHydrated(true);
+      }
+    };
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshRecentList, showNotice]);
+
+  // Refs for pagehide / visibilitychange immediate auto-save flush
+  const latestStateRef = useRef({
+    hydrated,
+    storageError,
+    isDirty,
+    storageId,
+    workbenchProject,
+    committedFingerprint,
+    label: history.presentMeta.label,
+  });
+  latestStateRef.current = {
+    hydrated,
+    storageError,
+    isDirty,
+    storageId,
+    workbenchProject,
+    committedFingerprint,
+    label: history.presentMeta.label,
   };
 
+  const performAutoSaveDraft = useCallback(async () => {
+    const cur = latestStateRef.current;
+    if (!cur.hydrated || cur.storageError || !cur.isDirty) return;
+
+    setAutoSaveStatus({ state: 'saving' });
+    const res = await saveRecoveryDraft({
+      storageId: cur.storageId,
+      project: cur.workbenchProject,
+      committedFingerprint: cur.committedFingerprint,
+      label: cur.label,
+    });
+    if (res.ok) {
+      setAutoSaveStatus({ state: 'saved', updatedAt: res.data.updatedAt });
+    } else {
+      setAutoSaveStatus({ state: 'error', message: res.error });
+    }
+  }, []);
+
+  // Debounced auto-save draft (1200ms after design changes)
+  useEffect(() => {
+    if (!hydrated || storageError) return;
+    if (!isDirty) {
+      setAutoSaveStatus({ state: 'idle' });
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void performAutoSaveDraft();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, storageError, isDirty, workbenchProject, performAutoSaveDraft]);
+
+  // Flush auto-save draft when tab is hidden or page is unloading
+  useEffect(() => {
+    const flushNow = () => {
+      const cur = latestStateRef.current;
+      if (cur.hydrated && !cur.storageError && cur.isDirty) {
+        void saveRecoveryDraft({
+          storageId: cur.storageId,
+          project: cur.workbenchProject,
+          committedFingerprint: cur.committedFingerprint,
+          label: cur.label,
+        });
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  // Warn before closing if saving failed or auto-save draft failed/pending
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (saveError || (isDirty && autoSaveStatus.state === 'error')) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [saveError, isDirty, autoSaveStatus.state]);
+
+  const commitWorkbenchChange = useCallback(
+    (
+      updater: (prev: CthulhuAbyssProject) => CthulhuAbyssProject,
+      meta: HistoryChangeMeta
+    ) => {
+      setSaveError(null);
+      setHistory((prev) => {
+        const nextProject = updater(prev.present);
+        return pushHistoryChange(prev, nextProject, meta);
+      });
+    },
+    []
+  );
+
+  const project = useMemo(
+    () => toLegacyMapProjectView(workbenchProject),
+    [workbenchProject]
+  );
+
+  const handleUpdateMapProject = useCallback(
+    (
+      updater: (prev: MagicTowerProjectSource) => MagicTowerProjectSource,
+      historyMeta?: HistoryChangeMeta
+    ) => {
+      commitWorkbenchChange(
+        (prevWb) => applyMapProjectUpdate(prevWb, updater),
+        historyMeta ?? { label: '编辑地图数据', scope: 'map' }
+      );
+    },
+    [commitWorkbenchChange]
+  );
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => {
+      if (!canUndo(prev)) return prev;
+      const undoneLabel = prev.presentMeta.label;
+      const next = undoHistory(prev);
+      showNotice(`已撤销：${undoneLabel}`);
+      return next;
+    });
+  }, [showNotice]);
+
+  const handleRedo = useCallback(() => {
+    setHistory((prev) => {
+      if (!canRedo(prev)) return prev;
+      const nextLabel = prev.future[0]?.label ?? '重做操作';
+      const next = redoHistory(prev);
+      showNotice(`已重做：${nextLabel}`);
+      return next;
+    });
+  }, [showNotice]);
+
+  // Explicit Save Project (never claims success if storage write fails)
+  const handleSaveProject = useCallback(async (): Promise<boolean> => {
+    if (saving) return false;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const stamped: CthulhuAbyssProject = {
+        ...workbenchProject,
+        meta: {
+          ...workbenchProject.meta,
+          updated_at: new Date().toISOString(),
+        },
+      };
+      const res = await saveProjectRecord({
+        storageId,
+        project: stamped,
+        sourceKind,
+        fileName: linkedFileName,
+      });
+      if (!res.ok) {
+        setSaveError(res.error);
+        showNotice(`保存失败：${res.error}`);
+        return false;
+      }
+
+      setHistory((prev) => replacePresentWithoutHistory(prev, res.data.project));
+      setCommittedBaseline(res.data.project);
+      setCommittedFingerprint(res.data.committedFingerprint);
+      setCommittedDesignDigest(computeDesignDigest(res.data.project));
+      setLastSavedAt(res.data.savedAt);
+      setRecoveryBanner(null);
+      setAutoSaveStatus({ state: 'idle' });
+      await refreshRecentList();
+      showNotice(`已保存项目「${res.data.project.meta.name}」（哈希 ${res.data.committedFingerprint}）`);
+      return true;
+    } finally {
+      setSaving(false);
+    }
+  }, [saving, workbenchProject, storageId, sourceKind, linkedFileName, refreshRecentList, showNotice]);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+S, Ctrl/Cmd+Z, Ctrl/Cmd+Y / Ctrl+Shift+Z
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+
+      if (key === 's') {
+        e.preventDefault();
+        void handleSaveProject();
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isTextInput =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
+      if (isTextInput) return;
+
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleSaveProject, handleUndo, handleRedo]);
+
+  // Switch active project session cleanly
+  const activateLoadedProject = useCallback(
+    async (params: {
+      storageId: string;
+      project: CthulhuAbyssProject;
+      committedFingerprint: string;
+      committedBaseline: CthulhuAbyssProject | null;
+      savedAt: string | null;
+      sourceKind: ProjectSourceKind;
+      fileName?: string;
+      historyLabel: string;
+    }) => {
+      setStorageError(null);
+      setSaveError(null);
+      setRecoveryBanner(null);
+      setAutoSaveStatus({ state: 'idle' });
+      setStorageId(params.storageId);
+      setSourceKind(params.sourceKind);
+      setLinkedFileName(params.fileName);
+      setCommittedBaseline(params.committedBaseline);
+      setCommittedFingerprint(params.committedFingerprint);
+      setCommittedDesignDigest(
+        params.committedBaseline ? computeDesignDigest(params.committedBaseline) : ''
+      );
+      setLastSavedAt(params.savedAt);
+      setHistory(resetHistoryState(params.project, params.historyLabel));
+      await setActiveStorageId(params.storageId);
+      await refreshRecentList();
+    },
+    [refreshRecentList]
+  );
+
+  const handleCreateNewProject = useCallback(
+    async (params: {
+      mode: 'blank' | 'classic_demo';
+      name: string;
+      gameTitle: string;
+      projectId: string;
+      rows: number;
+      cols: number;
+    }) => {
+      const nextProj =
+        params.mode === 'classic_demo'
+          ? {
+              ...createDefaultWorkbenchProject(),
+              meta: {
+                ...createDefaultWorkbenchProject().meta,
+                project_id: params.projectId,
+                name: params.name,
+                game_title: params.gameTitle,
+              },
+            }
+          : createBlankWorkbenchProject({
+              projectId: params.projectId,
+              name: params.name,
+              gameTitle: params.gameTitle,
+              rows: params.rows,
+              cols: params.cols,
+            });
+
+      const nextStorageId = createNewStorageId(params.projectId);
+      const saved = await saveProjectRecord({
+        storageId: nextStorageId,
+        project: nextProj,
+        sourceKind: 'local',
+      });
+      if (!saved.ok) {
+        setSaveError(saved.error);
+        showNotice(`新建项目保存失败：${saved.error}`);
+        return;
+      }
+
+      await activateLoadedProject({
+        storageId: nextStorageId,
+        project: saved.data.project,
+        committedFingerprint: saved.data.committedFingerprint,
+        committedBaseline: saved.data.project,
+        savedAt: saved.data.savedAt,
+        sourceKind: 'local',
+        historyLabel: `新建项目：${params.name}`,
+      });
+      showNotice(`已创建并打开新项目「${params.name}」`);
+    },
+    [activateLoadedProject, showNotice]
+  );
+
+  const handleOpenRecentProject = useCallback(
+    async (targetStorageId: string) => {
+      const loaded = await loadSavedProjectRecord(targetStorageId);
+      if (!loaded.ok) {
+        setSaveError(loaded.error);
+        showNotice(`打开失败：${loaded.error}`);
+        return;
+      }
+      if (!loaded.data) {
+        showNotice('未找到该项目记录，可能已被移除');
+        await refreshRecentList();
+        return;
+      }
+
+      const rec = loaded.data;
+      const draftRes = await loadRecoveryDraft(targetStorageId);
+      const hasNewerDraft =
+        draftRes.ok && draftRes.data && draftRes.data.draftFingerprint !== rec.committedFingerprint;
+
+      await activateLoadedProject({
+        storageId: rec.storageId,
+        project: hasNewerDraft && draftRes.data ? draftRes.data.project : rec.project,
+        committedFingerprint: rec.committedFingerprint,
+        committedBaseline: rec.project,
+        savedAt: rec.savedAt,
+        sourceKind: rec.sourceKind,
+        fileName: rec.fileName,
+        historyLabel: `打开项目：${rec.project.meta.name}`,
+      });
+
+      if (hasNewerDraft && draftRes.data) {
+        setRecoveryBanner({
+          updatedAt: draftRes.data.updatedAt,
+          label: draftRes.data.label,
+          canRevertToSaved: true,
+        });
+        showNotice(`已打开「${rec.project.meta.name}」并恢复未保存草稿`);
+      } else {
+        showNotice(`已打开项目「${rec.project.meta.name}」`);
+      }
+    },
+    [activateLoadedProject, refreshRecentList, showNotice]
+  );
+
+  const handleDeleteRecentProject = useCallback(
+    async (targetStorageId: string) => {
+      const res = await deleteSavedProjectRecord(targetStorageId);
+      if (!res.ok) {
+        showNotice(`删除失败：${res.error}`);
+        return;
+      }
+      await refreshRecentList();
+      showNotice('已从本地项目库移除该项目');
+    },
+    [refreshRecentList, showNotice]
+  );
+
+  // Import from disk JSON into a tracked local project slot (with strict error reporting)
+  const handleImportWorkbenchProject = useCallback(
+    async (nextProject: CthulhuAbyssProject, fileName?: string) => {
+      const nextStorageId = createNewStorageId(nextProject.meta.project_id);
+      const saved = await saveProjectRecord({
+        storageId: nextStorageId,
+        project: nextProject,
+        sourceKind: 'file',
+        fileName,
+      });
+      if (!saved.ok) {
+        // 即使本地持久化受限，也显式提示错误同时允许当前工作区查看已校验的文件
+        setSaveError(saved.error);
+        await activateLoadedProject({
+          storageId: nextStorageId,
+          project: nextProject,
+          committedFingerprint: '',
+          committedBaseline: null,
+          savedAt: null,
+          sourceKind: 'file',
+          fileName,
+          historyLabel: `导入文件：${fileName || nextProject.meta.name}`,
+        });
+        showNotice(`文件已载入，但同步到本地库失败：${saved.error}`);
+        return;
+      }
+
+      await activateLoadedProject({
+        storageId: nextStorageId,
+        project: saved.data.project,
+        committedFingerprint: saved.data.committedFingerprint,
+        committedBaseline: saved.data.project,
+        savedAt: saved.data.savedAt,
+        sourceKind: 'file',
+        fileName,
+        historyLabel: `打开文件：${fileName || nextProject.meta.name}`,
+      });
+    },
+    [activateLoadedProject, showNotice]
+  );
+
+  const handleOpenFromDiskText = useCallback(
+    async (rawJson: string, fileName: string): Promise<boolean> => {
+      const res = importWorkbenchProject(rawJson);
+      if (!res.ok || !res.project) {
+        setStorageError({
+          sourceKey: fileName,
+          issues: res.issues,
+        });
+        showNotice(`打开失败：「${fileName}」存在 ${res.issues.length} 项校验错误`);
+        return false;
+      }
+      await handleImportWorkbenchProject(res.project, fileName);
+      showNotice(
+        `已打开文件「${fileName}」${res.migratedFromLegacy ? `（已从 v${res.migratedFromLegacy} 迁移）` : ''}`
+      );
+      return true;
+    },
+    [handleImportWorkbenchProject, showNotice]
+  );
+
+  const handleSaveAsNewLocal = useCallback(
+    async (params: { name: string; projectId: string }) => {
+      const nextStorageId = createNewStorageId(params.projectId);
+      const cloned: CthulhuAbyssProject = {
+        ...workbenchProject,
+        meta: {
+          ...workbenchProject.meta,
+          name: params.name,
+          project_id: params.projectId,
+          updated_at: new Date().toISOString(),
+        },
+      };
+      const saved = await saveProjectRecord({
+        storageId: nextStorageId,
+        project: cloned,
+        sourceKind: 'local',
+      });
+      if (!saved.ok) {
+        setSaveError(saved.error);
+        showNotice(`另存为失败：${saved.error}`);
+        return;
+      }
+      await activateLoadedProject({
+        storageId: nextStorageId,
+        project: saved.data.project,
+        committedFingerprint: saved.data.committedFingerprint,
+        committedBaseline: saved.data.project,
+        savedAt: saved.data.savedAt,
+        sourceKind: 'local',
+        historyLabel: `另存为：${params.name}`,
+      });
+      showNotice(`已另存为新本地项目「${params.name}」`);
+    },
+    [workbenchProject, activateLoadedProject, showNotice]
+  );
+
+  const handleSaveAsDiskFile = useCallback(
+    async (suggestedName: string) => {
+      const res = await saveProjectToDiskFile(workbenchProject, suggestedName);
+      if (!res.ok) {
+        if (res.cancelled) {
+          showNotice('已取消磁盘文件保存');
+          return;
+        }
+        setSaveError(res.error);
+        showNotice(`文件保存失败：${res.error}`);
+        return;
+      }
+
+      // 同步记录关联文件名到本地库
+      const saved = await saveProjectRecord({
+        storageId,
+        project: workbenchProject,
+        sourceKind: 'file',
+        fileName: res.fileName,
+      });
+      if (saved.ok) {
+        setSourceKind('file');
+        setLinkedFileName(res.fileName);
+        setCommittedBaseline(saved.data.project);
+        setCommittedFingerprint(saved.data.committedFingerprint);
+        setCommittedDesignDigest(computeDesignDigest(saved.data.project));
+        setLastSavedAt(saved.data.savedAt);
+        setRecoveryBanner(null);
+        await refreshRecentList();
+      }
+      showNotice(res.note);
+    },
+    [workbenchProject, storageId, refreshRecentList, showNotice]
+  );
+
+  const handleUpdateProjectMeta = useCallback(
+    (patch: {
+      name: string;
+      game_title: string;
+      project_id: string;
+      version: string;
+      author: string;
+      description: string;
+    }) => {
+      commitWorkbenchChange(
+        (prev) => ({
+          ...prev,
+          meta: {
+            ...prev.meta,
+            name: patch.name,
+            game_title: patch.game_title,
+            project_id: patch.project_id,
+            version: patch.version,
+            author: patch.author || undefined,
+            description: patch.description || undefined,
+            updated_at: new Date().toISOString(),
+          },
+        }),
+        { label: '修改项目基本信息', scope: 'meta' }
+      );
+      showNotice('已更新项目基本信息（未正式保存，支持撤销）');
+    },
+    [commitWorkbenchChange, showNotice]
+  );
+
+  const handleDiscardRecoveryDraft = useCallback(async () => {
+    if (!committedBaseline) return;
+    await clearRecoveryDraft(storageId);
+    setRecoveryBanner(null);
+    setAutoSaveStatus({ state: 'idle' });
+    setHistory(resetHistoryState(committedBaseline, '还原至上次保存'));
+    showNotice('已丢弃未保存草稿并还原至上次正式保存版本');
+  }, [committedBaseline, storageId, showNotice]);
+
+  const activeFloor = getActiveFloor(project);
+  const validation = useMemo(
+    () => validateMagicTowerProject(project, activeFloor.floor_id, workbenchProject.databases),
+    [project, activeFloor.floor_id, workbenchProject.databases]
+  );
+
+  const workbenchValidation = useMemo(
+    () => validateWorkbenchProject(workbenchProject, { includeMapTopology: false }),
+    [workbenchProject]
+  );
+
+  const unknownFields = useMemo(
+    () => auditUnknownFields(workbenchProject),
+    [workbenchProject]
+  );
+
+  // Pure navigation: switching floor tab does NOT dirty or push undo history
   const handleSelectFloor = (floorId: string) => {
-    setProject((prev) => ({
-      ...prev,
-      active_floor_id: floorId,
-      updated_at: new Date().toISOString(),
-    }));
+    setHistory((prev) =>
+      replacePresentWithoutHistory(prev, {
+        ...prev.present,
+        map: {
+          ...prev.present.map,
+          active_floor_id: floorId,
+        },
+      })
+    );
   };
 
   const handleAddFloor = (direction: 'above' | 'below') => {
-    setProject((prev) => {
-      const next = addFloorRelative(prev, direction);
-      const created = getActiveFloor(next);
-      showNotice(
-        `已在${direction === 'above' ? '上方' : '下方'}新增楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`
-      );
-      return next;
-    });
+    handleUpdateMapProject(
+      (prev) => {
+        const next = addFloorRelative(prev, direction);
+        const created = getActiveFloor(next);
+        showNotice(
+          `已在${direction === 'above' ? '上方' : '下方'}新增楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`
+        );
+        return next;
+      },
+      { label: direction === 'above' ? '上方新增楼层' : '下方新增楼层', scope: 'map' }
+    );
+  };
+
+  const handleAddFloorAtLevel = (levelRaw: number) => {
+    const level = Math.max(MIN_FLOOR_LEVEL, Math.min(MAX_FLOOR_LEVEL, Math.round(levelRaw)));
+    handleUpdateMapProject(
+      (prev) => {
+        const alreadyExists = prev.floors.some((f) => f.floor_level === level);
+        const next = addFloorAtLevel(prev, level);
+        const target = getActiveFloor(next);
+        showNotice(
+          alreadyExists
+            ? `已跳转至现有楼层 ${formatFloorTag(target.floor_level)}（${target.floor_name}）`
+            : `已新建并切换至 ${formatFloorTag(target.floor_level)}（${target.floor_name}）`
+        );
+        return next;
+      },
+      { label: `创建/切换 ${formatFloorTag(level)}`, scope: 'map' }
+    );
+  };
+
+  const handleChangeFloorLevel = (floorId: string, nextLevelRaw: number) => {
+    const clamped = Math.max(
+      MIN_FLOOR_LEVEL,
+      Math.min(MAX_FLOOR_LEVEL, Math.round(Number(nextLevelRaw) || 0))
+    );
+    handleUpdateMapProject(
+      (prev) => {
+        const conflict = prev.floors.find(
+          (f) => f.floor_id !== floorId && f.floor_level === clamped
+        );
+        if (conflict) {
+          showNotice(
+            `无法改为 ${formatFloorTag(clamped)}：已被「${conflict.floor_name}」占用`
+          );
+          return prev;
+        }
+        const nextFloors = prev.floors
+          .map((f) =>
+            f.floor_id === floorId
+              ? {
+                  ...f,
+                  floor_level: clamped,
+                }
+              : f
+          )
+          .sort((a, b) => a.floor_level - b.floor_level);
+        showNotice(`已将当前楼层编号调整为 ${formatFloorTag(clamped)}`);
+        return {
+          ...prev,
+          floors: nextFloors,
+          updated_at: new Date().toISOString(),
+        };
+      },
+      { label: `修改楼层序号为 ${formatFloorTag(clamped)}`, scope: 'map' }
+    );
   };
 
   const handleDuplicateFloor = () => {
-    setProject((prev) => {
-      const next = duplicateActiveFloor(prev);
-      const created = getActiveFloor(next);
-      showNotice(`已复制生成新楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`);
-      return next;
-    });
+    handleUpdateMapProject(
+      (prev) => {
+        const next = duplicateActiveFloor(prev);
+        const created = getActiveFloor(next);
+        showNotice(`已复制生成新楼层 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`);
+        return next;
+      },
+      { label: '复制当前楼层', scope: 'map' }
+    );
   };
 
   const handleDeleteFloor = (floorId: string) => {
-    setProject((prev) => {
-      if (prev.floors.length <= 1) {
-        showNotice('至少需保留 1 个楼层，无法继续删除');
-        return prev;
-      }
-      const next = deleteFloor(prev, floorId);
-      showNotice('已删除选中楼层并切换至相邻楼层');
-      return next;
-    });
+    handleUpdateMapProject(
+      (prev) => {
+        if (prev.floors.length <= 1) {
+          showNotice('至少需保留 1 个楼层，无法继续删除');
+          return prev;
+        }
+        const next = deleteFloor(prev, floorId);
+        showNotice('已删除选中楼层并切换至相邻楼层');
+        return next;
+      },
+      { label: '删除楼层', scope: 'map' }
+    );
   };
 
   const handleResizeGrid = (
@@ -132,22 +1019,45 @@ export default function App() {
     cols: number,
     sealPerimeter: boolean
   ) => {
-    setProject((prev) => resizeFloorGrid(prev, floorId, rows, cols, sealPerimeter));
-  };
-
-  const handleTileSizeChange = (size: number) => {
-    setProject((prev) =>
-      updateFloorInProject(prev, getActiveFloor(prev).floor_id, (floor) => ({
-        ...floor,
-        grid: { ...floor.grid, tile_size_m: size },
-      }))
+    handleUpdateMapProject(
+      (prev) => resizeFloorGrid(prev, floorId, rows, cols, sealPerimeter),
+      { label: `调整画板为 ${rows}×${cols}`, scope: 'map' }
     );
   };
 
-  const handleResetProject = () => {
-    const fresh = createDefaultProject();
-    setProject(fresh);
-    showNotice('已重置为默认 30×30 经典魔塔项目源文件');
+  const handleTileSizeChange = (size: number) => {
+    handleUpdateMapProject(
+      (prev) =>
+        updateFloorInProject(prev, getActiveFloor(prev).floor_id, (floor) => ({
+          ...floor,
+          grid: { ...floor.grid, tile_size_m: size },
+        })),
+      { label: '调整单格米数', scope: 'map', coalesceKey: 'tile_size_m' }
+    );
+  };
+
+  const handleResetProject = async () => {
+    const fresh = createDefaultWorkbenchProject();
+    const res = await saveProjectRecord({
+      storageId,
+      project: fresh,
+      sourceKind: 'local',
+    });
+    if (!res.ok) {
+      setSaveError(res.error);
+      showNotice(`重置保存失败：${res.error}`);
+      return;
+    }
+    await activateLoadedProject({
+      storageId,
+      project: res.data.project,
+      committedFingerprint: res.data.committedFingerprint,
+      committedBaseline: res.data.project,
+      savedAt: res.data.savedAt,
+      sourceKind: 'local',
+      historyLabel: '重置默认项目',
+    });
+    showNotice('已重置为默认工作台项目并保存至本地库');
   };
 
   const handleExportCurrentFloor = async () => {
@@ -168,7 +1078,12 @@ export default function App() {
         await exportProjectRootToGLB(sceneRootRef.current, `${baseName}.glb`);
       } else {
         const textures = createDungeonTextures(4);
-        const built = buildMagicTowerFromProject(project, textures, floor.floor_id);
+        const built = buildMagicTowerFromProject(
+          project,
+          textures,
+          floor.floor_id,
+          workbenchProject.databases
+        );
         try {
           await exportProjectRootToGLB(built.root, `${baseName}.glb`);
         } finally {
@@ -177,7 +1092,11 @@ export default function App() {
         }
       }
 
-      const { jsonText, fingerprint } = buildRuntimeExport(project, floor.floor_id);
+      const { jsonText, fingerprint } = buildRuntimeExport(
+        project,
+        floor.floor_id,
+        workbenchProject.databases
+      );
       triggerJsonDownload(`${baseName}.runtime.json`, jsonText);
 
       showNotice(
@@ -191,7 +1110,8 @@ export default function App() {
   const handleExportAllFloors = async () => {
     if (exporting) return;
     const failedFloor = project.floors.find(
-      (f) => !validateMagicTowerProject(project, f.floor_id).valid
+      (f) =>
+        !validateMagicTowerProject(project, f.floor_id, workbenchProject.databases).valid
     );
     if (failedFloor) {
       handleSelectFloor(failedFloor.floor_id);
@@ -208,13 +1128,22 @@ export default function App() {
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
       for (const floor of project.floors) {
         const baseName = `${slug}_${floor.floor_id}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
-        const built = buildMagicTowerFromProject(project, textures, floor.floor_id);
+        const built = buildMagicTowerFromProject(
+          project,
+          textures,
+          floor.floor_id,
+          workbenchProject.databases
+        );
         try {
           await exportProjectRootToGLB(built.root, `${baseName}.glb`);
         } finally {
           built.dispose();
         }
-        const { jsonText } = buildRuntimeExport(project, floor.floor_id);
+        const { jsonText } = buildRuntimeExport(
+          project,
+          floor.floor_id,
+          workbenchProject.databases
+        );
         triggerJsonDownload(`${baseName}.runtime.json`, jsonText);
         await new Promise((resolve) => setTimeout(resolve, 180));
       }
@@ -230,7 +1159,7 @@ export default function App() {
       {/* Strict 3-Zone Top Bar Contract */}
       <header className="flex items-center justify-between gap-8 px-6 h-14 border-b border-white/10 bg-[#0d111a] shrink-0">
         <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-          魔塔地图工坊
+          克苏鲁深渊工作台
         </span>
 
         <nav className="flex items-center gap-6 text-sm font-medium overflow-x-auto">
@@ -238,7 +1167,7 @@ export default function App() {
             [
               ['editor', '地图编辑器'],
               ['viewport3d', '3D 预览'],
-              ['schema', '契约与样例'],
+              ['schema', '数据底座与契约'],
               ['godot', 'Godot 4 导出'],
               ['reference', '顶视参考图'],
             ] as Array<[WorkspaceTab, string]>
@@ -263,7 +1192,7 @@ export default function App() {
 
         <div className="flex items-center gap-3 shrink-0">
           <span className="hidden xl:inline text-xs font-mono-tabular text-slate-400 whitespace-nowrap shrink-0">
-            {formatFloorTag(activeFloor.floor_level)} · {project.floors.length} 层
+            {formatFloorTag(activeFloor.floor_level)} · {project.floors.length} 层 · v{workbenchProject.schema_version}
           </span>
           <button
             type="button"
@@ -276,34 +1205,138 @@ export default function App() {
         </div>
       </header>
 
+      {/* Batch 2: Unified Project Lifecycle + Undo/Redo Bar */}
+      <WorkbenchProjectBar
+        project={workbenchProject}
+        storageId={storageId}
+        linkedFileName={linkedFileName}
+        isDirty={isDirty}
+        saving={saving}
+        lastSavedAt={lastSavedAt}
+        saveError={saveError}
+        autoSaveStatus={autoSaveStatus}
+        canUndo={canUndo(history)}
+        canRedo={canRedo(history)}
+        undoLabel={history.presentMeta.label}
+        redoLabel={history.future[0]?.label}
+        undoCount={history.past.length}
+        redoCount={history.future.length}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onSave={() => void handleSaveProject()}
+        onOpenModal={(tab) => setProjectModal({ open: true, tab })}
+      />
+
+      {storageError && (
+        <div className="bg-rose-950/90 border-b border-rose-500/40 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-100 shrink-0">
+          <div className="space-y-0.5">
+            <div className="font-semibold">
+              数据源 ({storageError.sourceKey}) 校验未通过，已暂停自动写入以免覆盖原数据：
+            </div>
+            <div className="text-rose-200/90 font-mono-tabular">
+              {storageError.issues.slice(0, 2).map((i) => `[${i.path}] ${i.title}: ${i.detail}`).join(' ｜ ')}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setStorageError(null)}
+              className="px-3 py-1.5 rounded border border-rose-400/40 bg-rose-900/50 hover:bg-rose-900 text-rose-100 cursor-pointer whitespace-nowrap"
+            >
+              关闭提示
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleResetProject()}
+              className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer whitespace-nowrap"
+            >
+              放弃异常缓存并启用默认项目
+            </button>
+          </div>
+        </div>
+      )}
+
+      {recoveryBanner && !storageError && (
+        <div className="bg-amber-950/80 border-b border-amber-500/35 px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100 shrink-0">
+          <div>
+            <span className="font-semibold">已恢复上次未保存的工作：</span>
+            <span className="text-amber-200/90">
+              草稿保存于 {new Date(recoveryBanner.updatedAt).toLocaleString('zh-CN', { hour12: false })}
+              （最后操作：{recoveryBanner.label}）。
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {recoveryBanner.canRevertToSaved && (
+              <button
+                type="button"
+                onClick={() => void handleDiscardRecoveryDraft()}
+                className="px-2.5 py-1 rounded border border-amber-400/35 bg-black/25 hover:bg-black/40 text-amber-200 cursor-pointer whitespace-nowrap"
+              >
+                丢弃草稿并还原上次保存
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSaveProject()}
+              className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer whitespace-nowrap"
+            >
+              立即正式保存
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecoveryBanner(null)}
+              className="px-2.5 py-1 rounded text-amber-300 hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              继续编辑
+            </button>
+          </div>
+        </div>
+      )}
+
       <main className="relative flex-1 min-h-0 overflow-hidden">
         {activeTab === 'editor' && (
           <GridEditorView
             project={project}
+            workbenchProject={workbenchProject}
+            unknownFieldsCount={unknownFields.length}
             validation={validation}
-            onUpdateProject={setProject}
+            onUpdateProject={handleUpdateMapProject}
+            onCommitWorkbenchChange={commitWorkbenchChange}
+            onImportWorkbenchProject={(proj, fName) => void handleImportWorkbenchProject(proj, fName)}
+            onSaveDiskFile={() => void handleSaveAsDiskFile(`${sanitizeIdentifier(workbenchProject.meta.project_id)}.abyss.json`)}
             onSelectFloor={handleSelectFloor}
             onAddFloor={handleAddFloor}
+            onAddFloorAtLevel={handleAddFloorAtLevel}
+            onChangeFloorLevel={handleChangeFloorLevel}
             onDuplicateFloor={handleDuplicateFloor}
             onDeleteFloor={handleDeleteFloor}
             onResizeGrid={handleResizeGrid}
-            onResetProject={handleResetProject}
+            onResetProject={() => void handleResetProject()}
             onNotice={showNotice}
           />
         )}
         {activeTab === 'viewport3d' && (
           <MagicTowerViewport
             project={project}
+            databases={workbenchProject.databases}
             onSelectFloor={handleSelectFloor}
             onTileSizeChange={handleTileSizeChange}
             onExportSuccess={showNotice}
             sceneRootRef={sceneRootRef}
           />
         )}
-        {activeTab === 'schema' && <SchemaContractView project={project} />}
+        {activeTab === 'schema' && (
+          <SchemaContractView
+            project={project}
+            workbenchProject={workbenchProject}
+            workbenchValidation={workbenchValidation}
+            unknownFields={unknownFields}
+          />
+        )}
         {activeTab === 'godot' && (
           <GodotExportView
             project={project}
+            databases={workbenchProject.databases}
             validation={validation}
             onExportCurrentFloor={handleExportCurrentFloor}
             onExportAllFloors={handleExportAllFloors}
@@ -324,6 +1357,31 @@ export default function App() {
           </div>
         )}
       </main>
+
+      <ProjectManagerModal
+        open={projectModal.open}
+        initialTab={projectModal.tab}
+        project={workbenchProject}
+        storageId={storageId}
+        sourceKind={sourceKind}
+        linkedFileName={linkedFileName}
+        committedFingerprint={committedFingerprint}
+        lastSavedAt={lastSavedAt}
+        isDirty={isDirty}
+        recentProjects={recentProjects}
+        recentLoadError={recentLoadError}
+        onClose={() => setProjectModal((prev) => ({ ...prev, open: false }))}
+        onCreateNewProject={handleCreateNewProject}
+        onOpenRecentProject={handleOpenRecentProject}
+        onDeleteRecentProject={handleDeleteRecentProject}
+        onOpenFromDiskText={handleOpenFromDiskText}
+        onSaveCurrentBeforeSwitch={handleSaveProject}
+        onSaveAsNewLocal={handleSaveAsNewLocal}
+        onSaveAsDiskFile={handleSaveAsDiskFile}
+        onUpdateProjectMeta={handleUpdateProjectMeta}
+      />
     </div>
   );
 }
+
+

@@ -7,6 +7,7 @@ import {
   Download,
   FileCode2,
   FolderInput,
+  Info,
   Layers,
   XCircle,
 } from 'lucide-react';
@@ -18,9 +19,11 @@ import {
 } from '../schema/magicTowerSchema';
 import { buildRuntimeExport, formatFloorTag } from '../schema/defaultProject';
 import { ValidationReport } from '../schema/validationEngine';
+import type { WorkbenchDatabases } from '../workbench';
 
 interface GodotExportViewProps {
   project: MagicTowerProjectSource;
+  databases?: WorkbenchDatabases;
   validation: ValidationReport;
   onExportCurrentFloor: () => void;
   onExportAllFloors: () => void;
@@ -234,6 +237,7 @@ type ScriptTabId = 'verify_nodes' | 'visualizer' | 'post_import';
 
 export const GodotExportView: React.FC<GodotExportViewProps> = ({
   project,
+  databases,
   validation,
   onExportCurrentFloor,
   onExportAllFloors,
@@ -244,8 +248,8 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
 
   const activeFloor = getActiveFloor(project);
   const { jsonText, fingerprint } = useMemo(
-    () => buildRuntimeExport(project, activeFloor.floor_id),
-    [project, activeFloor.floor_id]
+    () => buildRuntimeExport(project, activeFloor.floor_id, databases),
+    [project, activeFloor.floor_id, databases]
   );
 
   const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
@@ -389,8 +393,10 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 >
                   {issue.severity === 'error' ? (
                     <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
-                  ) : (
+                  ) : issue.severity === 'warning' ? (
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
                   )}
                   <div>
                     <div className="font-semibold text-slate-100">{issue.title}</div>

@@ -8,7 +8,7 @@ export interface DungeonTextureSet {
   floorTileBump: THREE.CanvasTexture;
   stairMap: THREE.CanvasTexture;
   rainbowMap: THREE.CanvasTexture;
-  doorMaps: Record<'Y' | 'B' | 'R' | 'G', THREE.CanvasTexture>;
+  doorMaps: Record<'Y' | 'B' | 'R' | 'G' | 'GOLD', THREE.CanvasTexture>;
   dispose: () => void;
 }
 
@@ -203,7 +203,7 @@ function createFloorTileTextures(maxAnisotropy: number) {
 }
 
 function createDoorTexture(
-  kind: 'Y' | 'B' | 'R' | 'G',
+  kind: 'Y' | 'B' | 'R' | 'G' | 'GOLD',
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   const size = 256;
@@ -214,6 +214,7 @@ function createDoorTexture(
     B: { base: '#1d4ed8', panel: '#3b82f6', trim: '#bfdbfe', dark: '#1e3a8a' },
     R: { base: '#b91c1c', panel: '#ef4444', trim: '#fecaca', dark: '#7f1d1d' },
     G: { base: '#334155', panel: '#64748b', trim: '#cbd5e1', dark: '#0f172a' },
+    GOLD: { base: '#92400e', panel: '#f59e0b', trim: '#fde68a', dark: '#451a03' },
   }[kind];
 
   ctx.fillStyle = palette.dark;
@@ -322,6 +323,7 @@ export function createDungeonTextures(maxAnisotropy: number): DungeonTextureSet 
     B: createDoorTexture('B', maxAnisotropy),
     R: createDoorTexture('R', maxAnisotropy),
     G: createDoorTexture('G', maxAnisotropy),
+    GOLD: createDoorTexture('GOLD', maxAnisotropy),
   };
 
   return {
@@ -342,6 +344,7 @@ export function createDungeonTextures(maxAnisotropy: number): DungeonTextureSet 
       doorMaps.B.dispose();
       doorMaps.R.dispose();
       doorMaps.G.dispose();
+      doorMaps.GOLD.dispose();
     },
   };
 }

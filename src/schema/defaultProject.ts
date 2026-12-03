@@ -7,14 +7,19 @@ import {
   getActiveFloor,
   MagicTowerProjectSource,
   MagicTowerRuntimeExport,
+  MAX_FLOOR_LEVEL,
   MAX_GRID_DIM,
+  MIN_FLOOR_LEVEL,
   MIN_GRID_DIM,
   normalizeModelId,
   PROJECT_FORMAT_VERSION,
+  RAINBOW_TINT,
   RuntimeEntity,
   SCHEMA_VERSION,
   TowerFloor,
 } from './magicTowerSchema';
+import { resolveCellEffectiveData } from '../workbench/mapEntityResolver';
+import type { WorkbenchDatabases } from '../workbench/types';
 
 export const DEFAULT_BRUSHES: CustomBrush[] = [
   {
@@ -31,6 +36,30 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     object_type: 'floor',
     model_id: 'floor_slate',
     tint_color: '#1e293b',
+    builtin: true,
+  },
+  {
+    id: 'floor_corridor',
+    name: '通道地面',
+    object_type: 'floor',
+    model_id: 'floor_corridor',
+    tint_color: '#263244',
+    builtin: true,
+  },
+  {
+    id: 'floor_room',
+    name: '房间地面',
+    object_type: 'floor',
+    model_id: 'floor_room',
+    tint_color: '#3b4252',
+    builtin: true,
+  },
+  {
+    id: 'terrain_special',
+    name: '特殊地形（深渊裂隙）',
+    object_type: 'floor',
+    model_id: 'terrain_special',
+    tint_color: '#581c87',
     builtin: true,
   },
   {
@@ -94,6 +123,24 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     tint_color: '#94a3b8',
     builtin: true,
     door_props: { lock_type: 'iron', required_key_id: '', locked: true },
+  },
+  {
+    id: 'door_gold',
+    name: '金门',
+    object_type: 'door',
+    model_id: 'door_gold',
+    tint_color: '#f59e0b',
+    builtin: true,
+    door_props: { lock_type: 'gold', required_key_id: 'key_gold', locked: true },
+  },
+  {
+    id: 'door_rainbow',
+    name: '彩门',
+    object_type: 'door',
+    model_id: 'door_rainbow',
+    tint_color: RAINBOW_TINT,
+    builtin: true,
+    door_props: { lock_type: 'rainbow', required_key_id: 'key_rainbow', locked: true },
   },
   {
     id: 'slime_green',
@@ -177,13 +224,112 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     item_props: { item_subtype: 'key', key_color: 'red', value: 1 },
   },
   {
+    id: 'key_gold',
+    name: '金钥匙',
+    object_type: 'item',
+    model_id: 'key',
+    tint_color: '#f59e0b',
+    builtin: true,
+    item_props: { item_subtype: 'key', key_color: 'gold', value: 1 },
+  },
+  {
+    id: 'key_rainbow',
+    name: '彩钥匙',
+    object_type: 'item',
+    model_id: 'key',
+    tint_color: RAINBOW_TINT,
+    builtin: true,
+    item_props: { item_subtype: 'key', key_color: 'rainbow', value: 1 },
+  },
+  {
     id: 'chest',
-    name: '宝箱',
+    name: '通用宝箱',
     object_type: 'item',
     model_id: 'chest',
     tint_color: '#f59e0b',
     builtin: true,
-    item_props: { item_subtype: 'chest', key_color: 'none', value: 100 },
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 100, chest_tier: 'normal' },
+  },
+  {
+    id: 'chest_normal',
+    name: '普通宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: '#d97706',
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 100, chest_tier: 'normal' },
+  },
+  {
+    id: 'chest_silver',
+    name: '白银宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: '#cbd5e1',
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 250, chest_tier: 'silver' },
+  },
+  {
+    id: 'chest_gold',
+    name: '黄金宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: '#facc15',
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 500, chest_tier: 'gold' },
+  },
+  {
+    id: 'chest_rainbow',
+    name: '彩虹宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: RAINBOW_TINT,
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 1000, chest_tier: 'rainbow' },
+  },
+  {
+    id: 'chest_boss_red',
+    name: 'Boss红色宝箱',
+    object_type: 'item',
+    model_id: 'chest',
+    tint_color: '#dc2626',
+    builtin: true,
+    item_props: { item_subtype: 'chest', key_color: 'none', value: 2000, chest_tier: 'boss_red' },
+  },
+  {
+    id: 'spring_isis',
+    name: '伊西斯圣泉',
+    object_type: 'item',
+    model_id: 'spring_isis',
+    tint_color: '#22d3ee',
+    builtin: true,
+    item_props: { item_subtype: 'spring', key_color: 'none', value: 1, spring_kind: 'isis' },
+  },
+  {
+    id: 'spring_nut',
+    name: '努特圣泉',
+    object_type: 'item',
+    model_id: 'spring_nut',
+    tint_color: '#818cf8',
+    builtin: true,
+    item_props: { item_subtype: 'spring', key_color: 'none', value: 1, spring_kind: 'nut' },
+  },
+  {
+    id: 'altar_curse',
+    name: '诅咒祭坛',
+    object_type: 'item',
+    model_id: 'altar_curse',
+    tint_color: '#991b1b',
+    builtin: true,
+    item_props: { item_subtype: 'altar', key_color: 'none', value: 1 },
+  },
+  {
+    id: 'altar_blessing',
+    name: '祝福祭坛',
+    object_type: 'item',
+    model_id: 'altar_blessing',
+    tint_color: '#fcd34d',
+    builtin: true,
+    item_props: { item_subtype: 'altar', key_color: 'none', value: 1 },
   },
   {
     id: 'altar_demon',
@@ -337,11 +483,24 @@ const DEFAULT_ASCII_30X30: string[] = [
 ];
 
 export function formatFloorTag(level: number): string {
-  return level >= 1 ? `F${level}` : `B${Math.abs(level - 1)}`;
+  if (level >= 0) {
+    return `F${String(level).padStart(2, '0')}`;
+  }
+  return `B${Math.abs(level)}`;
 }
 
-function makeFloorId(level: number, existingIds: Set<string>): string {
-  const base = level >= 1 ? `floor_${String(level).padStart(2, '0')}` : `floor_b${Math.abs(level - 1)}`;
+export function formatFloorDisplayName(level: number): string {
+  if (level >= 0) {
+    return `${String(level).padStart(2, '0')}层`;
+  }
+  return `地下 ${Math.abs(level)} 层`;
+}
+
+export function makeFloorId(level: number, existingIds: Set<string>): string {
+  const base =
+    level >= 0
+      ? `floor_${String(level).padStart(2, '0')}`
+      : `floor_b${Math.abs(level)}`;
   if (!existingIds.has(base)) return base;
   let idx = 2;
   while (existingIds.has(`${base}_${idx}`)) idx++;
@@ -354,7 +513,7 @@ export function createDefaultProject(): MagicTowerProjectSource {
   );
   const floor1: TowerFloor = {
     floor_id: 'floor_01',
-    floor_name: '第 1 层 · 暗影回廊',
+    floor_name: '01层 · 暗影回廊',
     floor_level: 1,
     grid: {
       rows: 30,
@@ -376,20 +535,69 @@ export function createDefaultProject(): MagicTowerProjectSource {
   };
 }
 
-export function addFloorRelative(
+function findBestStairLandingCell(
+  targetFloor: TowerFloor,
+  brushMap: Map<string, CustomBrush>,
+  preferredDirection: 'up' | 'down',
+  fallbackHint: { row: number; col: number }
+): { row: number; col: number } {
+  const { rows, cols } = targetFloor.grid;
+  // 1. Prefer opposite-direction stair on the target floor
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = brushMap.get(targetFloor.cells[r]?.[c]);
+      if (b?.object_type !== 'stairs') continue;
+      const ov = targetFloor.cell_overrides[cellKey(r, c)];
+      const dir = ov?.stairs_props?.direction ?? b.stairs_props?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+      if (dir === preferredDirection) {
+        return { row: r, col: c };
+      }
+    }
+  }
+  // 2. Fallback hint clamped inside target floor if walkable
+  const clampedR = Math.max(0, Math.min(rows - 1, fallbackHint.row));
+  const clampedC = Math.max(0, Math.min(cols - 1, fallbackHint.col));
+  const hintBrush = brushMap.get(targetFloor.cells[clampedR]?.[clampedC]);
+  if (hintBrush && hintBrush.object_type !== 'wall') {
+    return { row: clampedR, col: clampedC };
+  }
+  // 3. Nearest walkable cell on target floor
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = brushMap.get(targetFloor.cells[r]?.[c]);
+      if (b && b.object_type !== 'wall') {
+        return { row: r, col: c };
+      }
+    }
+  }
+  return { row: Math.min(1, rows - 1), col: Math.min(1, cols - 1) };
+}
+
+export function addFloorAtLevel(
   project: MagicTowerProjectSource,
-  direction: 'above' | 'below'
+  targetLevelRaw: number,
+  options?: { rows?: number; cols?: number; tileSizeM?: number; floorName?: string }
 ): MagicTowerProjectSource {
+  const targetLevel = Math.max(MIN_FLOOR_LEVEL, Math.min(MAX_FLOOR_LEVEL, Math.round(targetLevelRaw)));
+  const usedLevels = new Set(project.floors.map((f) => f.floor_level));
+  if (usedLevels.has(targetLevel)) {
+    const existing = project.floors.find((f) => f.floor_level === targetLevel);
+    if (existing) {
+      return {
+        ...project,
+        active_floor_id: existing.floor_id,
+      };
+    }
+  }
+
   const active = getActiveFloor(project);
-  const sorted = [...project.floors].sort((a, b) => a.floor_level - b.floor_level);
-  const minLevel = sorted[0]?.floor_level ?? 1;
-  const maxLevel = sorted[sorted.length - 1]?.floor_level ?? 1;
+  const rows = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(options?.rows ?? active.grid.rows)));
+  const cols = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(options?.cols ?? active.grid.cols)));
+  const tile_size_m = Number(options?.tileSizeM ?? active.grid.tile_size_m) || 2.0;
 
-  const nextLevel = direction === 'above' ? maxLevel + 1 : minLevel - 1;
   const existingIds = new Set(project.floors.map((f) => f.floor_id));
-  const newFloorId = makeFloorId(nextLevel, existingIds);
+  const newFloorId = makeFloorId(targetLevel, existingIds);
 
-  const { rows, cols, tile_size_m } = active.grid;
   const cells: string[][] = [];
   for (let r = 0; r < rows; r++) {
     const rowArr: string[] = [];
@@ -400,56 +608,56 @@ export function addFloorRelative(
     cells.push(rowArr);
   }
 
-  // Place starter down & up stairs with auto-linked target_floor
   const midCol = Math.floor(cols / 2);
   const downRow = Math.max(1, rows - 3);
   const upRow = Math.min(rows - 2, 2);
 
   cells[downRow][midCol] = 'stairs_down';
-  cells[upRow][midCol] = 'stairs_up';
+  if (upRow !== downRow) {
+    cells[upRow][midCol] = 'stairs_up';
+  }
 
-  const neighborFloor =
-    direction === 'above' ? sorted[sorted.length - 1] : sorted[0];
+  const sorted = [...project.floors].sort((a, b) => a.floor_level - b.floor_level);
+  const lowerNeighbor = [...sorted].reverse().find((f) => f.floor_level < targetLevel);
+  const upperNeighbor = sorted.find((f) => f.floor_level > targetLevel);
+  const brushMap = buildBrushLookup(project.brushes);
 
-  const newOverrides: Record<string, { stairs_props?: { direction: 'down' | 'up'; target_floor: string; target_cell: { row: number; col: number } } }> = {};
-
-  if (direction === 'above') {
-    newOverrides[cellKey(downRow, midCol)] = {
-      stairs_props: {
-        direction: 'down',
-        target_floor: neighborFloor.floor_id,
-        target_cell: { row: upRow, col: midCol },
-      },
-    };
+  const newOverrides: TowerFloor['cell_overrides'] = {};
+  newOverrides[cellKey(downRow, midCol)] = {
+    stairs_props: {
+      direction: 'down',
+      target_floor: lowerNeighbor
+        ? lowerNeighbor.floor_id
+        : targetLevel > MIN_FLOOR_LEVEL
+        ? makeFloorId(targetLevel - 1, new Set())
+        : '',
+      target_cell: lowerNeighbor
+        ? findBestStairLandingCell(lowerNeighbor, brushMap, 'up', { row: upRow, col: midCol })
+        : { row: upRow, col: midCol },
+      ...(targetLevel === MIN_FLOOR_LEVEL ? { is_exit: true } : {}),
+    },
+  };
+  if (upRow !== downRow) {
     newOverrides[cellKey(upRow, midCol)] = {
       stairs_props: {
         direction: 'up',
-        target_floor: `floor_${String(nextLevel + 1).padStart(2, '0')}`,
-        target_cell: { row: downRow, col: midCol },
-      },
-    };
-  } else {
-    newOverrides[cellKey(upRow, midCol)] = {
-      stairs_props: {
-        direction: 'up',
-        target_floor: neighborFloor.floor_id,
-        target_cell: { row: downRow, col: midCol },
-      },
-    };
-    newOverrides[cellKey(downRow, midCol)] = {
-      stairs_props: {
-        direction: 'down',
-        target_floor: `floor_b${Math.abs(nextLevel - 2)}`,
-        target_cell: { row: upRow, col: midCol },
+        target_floor: upperNeighbor
+          ? upperNeighbor.floor_id
+          : targetLevel < MAX_FLOOR_LEVEL
+          ? makeFloorId(targetLevel + 1, new Set())
+          : '',
+        target_cell: upperNeighbor
+          ? findBestStairLandingCell(upperNeighbor, brushMap, 'down', { row: downRow, col: midCol })
+          : { row: downRow, col: midCol },
+        ...(targetLevel === MAX_FLOOR_LEVEL ? { is_exit: true } : {}),
       },
     };
   }
 
-  const labelPrefix = nextLevel >= 1 ? `第 ${nextLevel} 层` : `地下 ${Math.abs(nextLevel - 1)} 层`;
   const newFloor: TowerFloor = {
     floor_id: newFloorId,
-    floor_name: `${labelPrefix} · 新建楼层`,
-    floor_level: nextLevel,
+    floor_name: options?.floorName?.trim() || `${formatFloorDisplayName(targetLevel)} · 新建楼层`,
+    floor_level: targetLevel,
     grid: { rows, cols, tile_size_m },
     cells,
     cell_overrides: newOverrides,
@@ -464,25 +672,173 @@ export function addFloorRelative(
   };
 }
 
+export function addFloorRelative(
+  project: MagicTowerProjectSource,
+  direction: 'above' | 'below'
+): MagicTowerProjectSource {
+  const sorted = [...project.floors].sort((a, b) => a.floor_level - b.floor_level);
+  const minLevel = sorted[0]?.floor_level ?? 1;
+  const maxLevel = sorted[sorted.length - 1]?.floor_level ?? 1;
+
+  const nextLevel = direction === 'above' ? maxLevel + 1 : minLevel - 1;
+  if (nextLevel < MIN_FLOOR_LEVEL || nextLevel > MAX_FLOOR_LEVEL) {
+    return project;
+  }
+
+  return addFloorAtLevel(project, nextLevel);
+}
+
+/**
+ * 复制当前楼层：
+ * 1. 严格限制楼层范围在 00–50 层并保证 floor_id 唯一；
+ * 2. 深拷贝全部单格覆盖属性、区域标记、有意隔离区、资源叠加记录与未知字段；
+ * 3. 自动重算并修正副本楼梯的 target_floor 与 target_cell，避免指向自身或越级错指原下层；
+ *    若原层作为直接相邻下层且存在未创建目标层的上楼楼梯，则同步建立双向安全连接。
+ */
 export function duplicateActiveFloor(project: MagicTowerProjectSource): MagicTowerProjectSource {
   const active = getActiveFloor(project);
-  const maxLevel = Math.max(...project.floors.map((f) => f.floor_level));
-  const nextLevel = maxLevel + 1;
+  const usedLevels = new Set(project.floors.map((f) => f.floor_level));
+
+  let nextLevel: number | null = null;
+  if (active.floor_level + 1 <= MAX_FLOOR_LEVEL && !usedLevels.has(active.floor_level + 1)) {
+    nextLevel = active.floor_level + 1;
+  } else {
+    const maxLevel = Math.max(...project.floors.map((f) => f.floor_level));
+    if (maxLevel + 1 <= MAX_FLOOR_LEVEL && !usedLevels.has(maxLevel + 1)) {
+      nextLevel = maxLevel + 1;
+    } else {
+      for (let lvl = active.floor_level + 1; lvl <= MAX_FLOOR_LEVEL; lvl++) {
+        if (!usedLevels.has(lvl)) {
+          nextLevel = lvl;
+          break;
+        }
+      }
+      if (nextLevel === null) {
+        for (let lvl = active.floor_level - 1; lvl >= MIN_FLOOR_LEVEL; lvl--) {
+          if (!usedLevels.has(lvl)) {
+            nextLevel = lvl;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (nextLevel === null) {
+    return project;
+  }
+
   const existingIds = new Set(project.floors.map((f) => f.floor_id));
   const newFloorId = makeFloorId(nextLevel, existingIds);
 
+  const deepCloned = JSON.parse(JSON.stringify(active)) as TowerFloor;
   const cloned: TowerFloor = {
+    ...deepCloned,
     floor_id: newFloorId,
-    floor_name: `${active.floor_name} (副本)`,
+    floor_name: `${formatFloorDisplayName(nextLevel)} · ${active.floor_name.replace(/^\d+层\s*·\s*/, '')} (副本)`,
     floor_level: nextLevel,
-    grid: { ...active.grid },
-    cells: active.cells.map((r) => [...r]),
-    cell_overrides: JSON.parse(JSON.stringify(active.cell_overrides)),
+    grid: { ...deepCloned.grid },
+    cells: deepCloned.cells.map((r) => [...r]),
+    cell_overrides: deepCloned.cell_overrides ?? {},
   };
+
+  const brushMap = buildBrushLookup(project.brushes);
+  const allWithClone = [...project.floors, cloned].sort((a, b) => a.floor_level - b.floor_level);
+  const lowerNeighbor = [...allWithClone].reverse().find((f) => f.floor_level < nextLevel);
+  const upperNeighbor = allWithClone.find((f) => f.floor_level > nextLevel);
+
+  let firstClonedDownCell: { row: number; col: number } | null = null;
+  const { rows, cols } = cloned.grid;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = brushMap.get(cloned.cells[r]?.[c]);
+      if (b?.object_type !== 'stairs') continue;
+      const ck = cellKey(r, c);
+      const existingOv = cloned.cell_overrides[ck] ?? {};
+      const baseProps = existingOv.stairs_props ?? b.stairs_props;
+      const dir = baseProps?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+
+      if (dir === 'down') {
+        if (!firstClonedDownCell) firstClonedDownCell = { row: r, col: c };
+        const targetFloorId = lowerNeighbor
+          ? lowerNeighbor.floor_id
+          : nextLevel > MIN_FLOOR_LEVEL
+          ? makeFloorId(nextLevel - 1, new Set())
+          : '';
+        const targetCell = lowerNeighbor
+          ? findBestStairLandingCell(lowerNeighbor, brushMap, 'up', baseProps?.target_cell ?? { row: r, col: c })
+          : baseProps?.target_cell ?? { row: r, col: c };
+        cloned.cell_overrides[ck] = {
+          ...existingOv,
+          stairs_props: {
+            ...baseProps,
+            direction: 'down',
+            target_floor: targetFloorId,
+            target_cell: targetCell,
+          },
+        };
+      } else {
+        const targetFloorId = upperNeighbor
+          ? upperNeighbor.floor_id
+          : nextLevel < MAX_FLOOR_LEVEL
+          ? makeFloorId(nextLevel + 1, new Set())
+          : '';
+        const targetCell = upperNeighbor
+          ? findBestStairLandingCell(upperNeighbor, brushMap, 'down', baseProps?.target_cell ?? { row: r, col: c })
+          : baseProps?.target_cell ?? { row: r, col: c };
+        cloned.cell_overrides[ck] = {
+          ...existingOv,
+          stairs_props: {
+            ...baseProps,
+            direction: 'up',
+            target_floor: targetFloorId,
+            target_cell: targetCell,
+          },
+        };
+      }
+    }
+  }
+
+  // Update active floor's up-stairs if cloned sits immediately above active and active's up-stair pointed to a placeholder/nonexistent floor
+  const existingFloorIdSet = new Set(project.floors.map((f) => f.floor_id));
+  const updatedFloors = project.floors.map((fl) => {
+    if (fl.floor_id !== active.floor_id || lowerNeighbor?.floor_id !== active.floor_id) {
+      return fl;
+    }
+    let modified = false;
+    const nextOverrides = { ...fl.cell_overrides };
+    for (let r = 0; r < fl.grid.rows; r++) {
+      for (let c = 0; c < fl.grid.cols; c++) {
+        const b = brushMap.get(fl.cells[r]?.[c]);
+        if (b?.object_type !== 'stairs') continue;
+        const ck = cellKey(r, c);
+        const ov = nextOverrides[ck];
+        const sp = ov?.stairs_props ?? b.stairs_props;
+        const dir = sp?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+        if (dir !== 'up') continue;
+        const prevTarget = sp?.target_floor?.trim() ?? '';
+        const targetMissing = !prevTarget || !existingFloorIdSet.has(prevTarget) || prevTarget === cloned.floor_id;
+        if (targetMissing) {
+          modified = true;
+          nextOverrides[ck] = {
+            ...(ov ?? {}),
+            stairs_props: {
+              ...(sp ?? { direction: 'up', target_floor: cloned.floor_id, target_cell: { row: r, col: c } }),
+              direction: 'up',
+              target_floor: cloned.floor_id,
+              target_cell: firstClonedDownCell ?? sp?.target_cell ?? { row: r, col: c },
+            },
+          };
+        }
+      }
+    }
+    return modified ? { ...fl, cell_overrides: nextOverrides } : fl;
+  });
 
   return {
     ...project,
-    floors: [...project.floors, cloned].sort((a, b) => a.floor_level - b.floor_level),
+    floors: [...updatedFloors, cloned].sort((a, b) => a.floor_level - b.floor_level),
     active_floor_id: cloned.floor_id,
     updated_at: new Date().toISOString(),
   };
@@ -550,22 +906,37 @@ export function resizeFloorGrid(
       cells.push(rowArr);
     }
 
+    const inBounds = (k: string): boolean => {
+      const m = /^r(\d+)_c(\d+)$/.exec(k);
+      if (!m) return false;
+      return Number(m[1]) < rows && Number(m[2]) < cols;
+    };
+
     const nextOverrides: TowerFloor['cell_overrides'] = {};
     for (const [k, v] of Object.entries(floor.cell_overrides)) {
-      const m = /^r(\d+)_c(\d+)$/.exec(k);
-      if (!m) continue;
-      const r = Number(m[1]);
-      const c = Number(m[2]);
-      if (r < rows && c < cols) {
-        nextOverrides[k] = v;
-      }
+      if (inBounds(k)) nextOverrides[k] = v;
     }
+
+    const nextZones = floor.zone_cells
+      ? Object.fromEntries(Object.entries(floor.zone_cells).filter(([k]) => inBounds(k)))
+      : undefined;
+
+    const nextIntentional = floor.intentional_unreachable_cells
+      ? floor.intentional_unreachable_cells.filter(inBounds)
+      : undefined;
+
+    const nextExtras = floor.extra_placements
+      ? Object.fromEntries(Object.entries(floor.extra_placements).filter(([k]) => inBounds(k)))
+      : undefined;
 
     return {
       ...floor,
       grid: { ...floor.grid, rows, cols },
       cells,
       cell_overrides: nextOverrides,
+      ...(nextZones ? { zone_cells: nextZones } : {}),
+      ...(nextIntentional ? { intentional_unreachable_cells: nextIntentional } : {}),
+      ...(nextExtras ? { extra_placements: nextExtras } : {}),
     };
   });
 }
@@ -600,7 +971,8 @@ export function computeDoorRotationY(
 
 export function buildRuntimeExport(
   project: MagicTowerProjectSource,
-  targetFloorId?: string
+  targetFloorId?: string,
+  databases?: WorkbenchDatabases
 ): {
   runtime: MagicTowerRuntimeExport;
   jsonText: string;
@@ -622,8 +994,9 @@ export function buildRuntimeExport(
         continue;
       }
 
-      const override = floor.cell_overrides[cellKey(r, c)];
-      const customName = override?.custom_name?.trim() || brush.name;
+      const ck = cellKey(r, c);
+      const override = floor.cell_overrides[ck];
+      const resolved = resolveCellEffectiveData(brush, override, databases);
       const glbNodeName = buildGlbNodeName(brush.object_type, brush.id, r, c);
       const id = `${brush.object_type}_r${String(r).padStart(2, '0')}_c${String(c).padStart(2, '0')}`;
       const worldPos = cellToWorld(r, c, rows, cols, tile_size_m);
@@ -632,13 +1005,17 @@ export function buildRuntimeExport(
           ? computeDoorRotationY(floor.cells, brushMap, r, c, rows, cols)
           : 0;
 
+      const zoneTag = override?.zone_tag ?? floor.zone_cells?.[ck];
+
       const entity: RuntimeEntity = {
         id,
         glb_node_name: glbNodeName,
         brush_id: brush.id,
-        custom_name: customName,
-        model_id: normalizeModelId(brush.model_id),
+        ...(resolved.refId ? { ref_id: resolved.refId } : {}),
+        custom_name: resolved.name,
+        model_id: resolved.modelId,
         object_type: brush.object_type,
+        ...(zoneTag ? { zone_tag: zoneTag } : {}),
         cell: { row: r, col: c },
         world_position: worldPos,
         rotation_y_rad: rotationY,
@@ -655,11 +1032,9 @@ export function buildRuntimeExport(
             target_cell: { row: r, col: c },
           };
       } else if (brush.object_type === 'monster') {
-        entity.monster_props = override?.monster_props ??
-          brush.monster_props ?? { hp: 50, atk: 20, def: 2, gold: 5 };
+        entity.monster_props = resolved.monsterProps ?? { hp: 50, atk: 20, def: 2, gold: 5 };
       } else if (brush.object_type === 'item') {
-        entity.item_props = override?.item_props ??
-          brush.item_props ?? { item_subtype: 'potion', key_color: 'none', value: 100 };
+        entity.item_props = resolved.itemProps ?? { item_subtype: 'potion', key_color: 'none', value: 100 };
       }
 
       entities.push(entity);
@@ -751,10 +1126,12 @@ export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource
         throw new Error(`楼层 ${f.floor_id || idx} 尺寸超出 ${MIN_GRID_DIM}×${MIN_GRID_DIM} 至 ${MAX_GRID_DIM}×${MAX_GRID_DIM} 范围`);
       }
       return {
+        ...f,
         floor_id: f.floor_id || `floor_${String(idx + 1).padStart(2, '0')}`,
         floor_name: f.floor_name || `第 ${idx + 1} 层`,
         floor_level: typeof f.floor_level === 'number' ? f.floor_level : idx + 1,
         grid: {
+          ...f.grid,
           rows: f.grid.rows,
           cols: f.grid.cols,
           tile_size_m: Number(f.grid.tile_size_m) || 2.0,
@@ -772,6 +1149,7 @@ export function parseProjectSourceFile(rawJson: string): MagicTowerProjectSource
     );
 
     return {
+      ...parsed,
       project_format_version: String(parsed.project_format_version ?? PROJECT_FORMAT_VERSION),
       project_id: String(parsed.project_id ?? 'mt_imported_tower'),
       map_version: String(parsed.map_version ?? '1.0.0'),

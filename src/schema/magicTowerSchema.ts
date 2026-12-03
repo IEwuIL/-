@@ -2,6 +2,8 @@ export const SCHEMA_VERSION = '1.0.0' as const;
 export const PROJECT_FORMAT_VERSION = '1.1.0' as const;
 export const MAX_GRID_DIM = 50;
 export const MIN_GRID_DIM = 5;
+export const MIN_FLOOR_LEVEL = 0;
+export const MAX_FLOOR_LEVEL = 50;
 export const RAINBOW_TINT = 'rainbow' as const;
 
 export type ObjectType = 'wall' | 'floor' | 'door' | 'stairs' | 'monster' | 'item';
@@ -9,10 +11,15 @@ export type ObjectType = 'wall' | 'floor' | 'door' | 'stairs' | 'monster' | 'ite
 export type ModelId =
   | 'wall_stone'
   | 'floor_slate'
+  | 'floor_corridor'
+  | 'floor_room'
+  | 'terrain_special'
   | 'door_yellow'
   | 'door_blue'
   | 'door_red'
   | 'door_iron'
+  | 'door_gold'
+  | 'door_rainbow'
   | 'stairs_down'
   | 'stairs_up'
   | 'slime'
@@ -22,6 +29,10 @@ export type ModelId =
   | 'wizard_boss'
   | 'key'
   | 'chest'
+  | 'spring_isis'
+  | 'spring_nut'
+  | 'altar_curse'
+  | 'altar_blessing'
   | 'altar_demon'
   | 'altar_goddess'
   | 'corpse'
@@ -33,10 +44,23 @@ export type ModelId =
   | 'sword'
   | 'shield';
 
-export type LockType = 'yellow' | 'blue' | 'red' | 'iron' | 'none';
-export type KeyColor = 'yellow' | 'blue' | 'red' | 'none';
+export type LockType = 'yellow' | 'blue' | 'red' | 'iron' | 'gold' | 'rainbow' | 'none';
+export type KeyColor = 'yellow' | 'blue' | 'red' | 'gold' | 'rainbow' | 'none';
 export type StairDirection = 'down' | 'up';
-export type ItemSubtype = 'key' | 'chest' | 'altar' | 'corpse' | 'pouch' | 'potion' | 'gem' | 'weapon' | 'shield';
+export type ChestTier = 'normal' | 'silver' | 'gold' | 'rainbow' | 'boss_red';
+export type SpringKind = 'isis' | 'nut';
+export type CellZoneTag = 'corridor' | 'room' | 'boss_zone' | 'special_terrain';
+export type ItemSubtype =
+  | 'key'
+  | 'chest'
+  | 'spring'
+  | 'altar'
+  | 'corpse'
+  | 'pouch'
+  | 'potion'
+  | 'gem'
+  | 'weapon'
+  | 'shield';
 
 export interface DoorProperties {
   lock_type: LockType;
@@ -51,6 +75,8 @@ export interface StairsProperties {
     row: number;
     col: number;
   };
+  /** 标记该楼梯是否为塔楼出入口，允许连接至暂未创建的边界外部楼层 */
+  is_exit?: boolean;
 }
 
 export interface MonsterProperties {
@@ -58,12 +84,15 @@ export interface MonsterProperties {
   atk: number;
   def: number;
   gold: number;
+  is_boss?: boolean;
 }
 
 export interface ItemProperties {
   item_subtype: ItemSubtype;
   key_color: KeyColor;
   value: number;
+  chest_tier?: ChestTier;
+  spring_kind?: SpringKind;
 }
 
 export interface CustomBrush {
@@ -74,18 +103,39 @@ export interface CustomBrush {
   /** Hex color like "#22c55e" or special multi-color keyword "rainbow" */
   tint_color: string;
   builtin: boolean;
+  /** Optional stable Workbench DB ID reference (e.g. MON-001, CHEST-001, ALTAR-001) */
+  ref_id?: string;
   door_props?: DoorProperties;
   stairs_props?: StairsProperties;
   monster_props?: MonsterProperties;
   item_props?: ItemProperties;
+  [extra: string]: unknown;
 }
 
 export interface CellOverride {
   custom_name?: string;
+  /** Optional per-cell stable Workbench DB ID reference override */
+  ref_id?: string;
+  /** Optional explicit database collection hint for this cell */
+  db_collection?: string;
+  /** Optional zone tag override for this coordinate */
+  zone_tag?: CellZoneTag;
+  /** Marked true by designer when a cell/zone is intentionally isolated/secret */
+  intentional_unreachable?: boolean;
+  encounter_notes?: string;
   door_props?: DoorProperties;
   stairs_props?: StairsProperties;
   monster_props?: MonsterProperties;
   item_props?: ItemProperties;
+  [extra: string]: unknown;
+}
+
+export interface FloorOverlapPlacement {
+  id: string;
+  brush_id: string;
+  ref_id?: string;
+  custom_name?: string;
+  [extra: string]: unknown;
 }
 
 export interface TowerFloor {
@@ -96,15 +146,23 @@ export interface TowerFloor {
     rows: number;
     cols: number;
     tile_size_m: number;
+    [extra: string]: unknown;
   };
   /** rows × cols 二维矩阵，每个元素为 brush.id */
   cells: string[][];
   /** key 为 "r{row}_c{col}"，保存针对特定格子的实例属性覆盖 */
   cell_overrides: Record<string, CellOverride>;
+  /** key 为 "r{row}_c{col}"，标注通道 / 房间 / Boss区域 / 特殊地形 */
+  zone_cells?: Record<string, CellZoneTag>;
+  /** 设计师显式标记为“有意隔离区”的格子 key 列表 ("r{row}_c{col}") */
+  intentional_unreachable_cells?: string[];
+  /** 同格叠放资源点记录（用于检测与清理资源点重叠） */
+  extra_placements?: Record<string, FloorOverlapPlacement[]>;
+  [extra: string]: unknown;
 }
 
 /**
- * 编辑器独立项目源文件格式 (*.mtproj.json, v1.1.0 多楼层支持)
+ * 编辑器独立项目源文件格式 (*.mtproj.json, v1.1.0 多楼层兼容视图)
  * 负责保存塔楼多楼层地图、共享自定义画笔库与单格属性覆盖。
  */
 export interface MagicTowerProjectSource {
@@ -113,9 +171,10 @@ export interface MagicTowerProjectSource {
   map_version: string;
   active_floor_id: string;
   brushes: CustomBrush[];
-  /** 按 floor_level 升序排列（底层 -> 顶层） */
+  /** 按 floor_level 升序排列（底层 00层 -> 顶层 50层） */
   floors: TowerFloor[];
   updated_at: string;
+  [extra: string]: unknown;
 }
 
 /**
@@ -125,9 +184,11 @@ export interface RuntimeEntity {
   id: string;
   glb_node_name: string;
   brush_id: string;
+  ref_id?: string;
   custom_name: string;
   model_id: ModelId;
   object_type: 'door' | 'stairs' | 'monster' | 'item';
+  zone_tag?: CellZoneTag;
   cell: {
     row: number;
     col: number;
@@ -195,10 +256,15 @@ export interface ModelCatalogItem {
 export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'wall_stone', label: '石砖墙体 (默认)', object_type: 'wall', default_color: '#334155' },
   { model_id: 'floor_slate', label: '地牢石板 (默认)', object_type: 'floor', default_color: '#1e293b' },
+  { model_id: 'floor_corridor', label: '通道石砖', object_type: 'floor', default_color: '#263244' },
+  { model_id: 'floor_room', label: '房间地砖', object_type: 'floor', default_color: '#3b4252' },
+  { model_id: 'terrain_special', label: '特殊地形（深渊/秘境）', object_type: 'floor', default_color: '#581c87' },
   { model_id: 'door_yellow', label: '黄门模型', object_type: 'door', default_color: '#eab308' },
   { model_id: 'door_blue', label: '蓝门模型', object_type: 'door', default_color: '#3b82f6' },
   { model_id: 'door_red', label: '红门模型', object_type: 'door', default_color: '#ef4444' },
   { model_id: 'door_iron', label: '铁栅门模型', object_type: 'door', default_color: '#94a3b8' },
+  { model_id: 'door_gold', label: '金门模型', object_type: 'door', default_color: '#f59e0b' },
+  { model_id: 'door_rainbow', label: '彩门模型', object_type: 'door', default_color: 'rainbow' },
   { model_id: 'stairs_down', label: '下楼阶梯模型', object_type: 'stairs', default_color: '#38bdf8' },
   { model_id: 'stairs_up', label: '上楼阶梯模型', object_type: 'stairs', default_color: '#fde047' },
   { model_id: 'slime', label: '史莱姆 (Q版)', object_type: 'monster', default_color: '#22c55e' },
@@ -208,6 +274,10 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'wizard_boss', label: '暗黑巫师 Boss (Q版)', object_type: 'monster', default_color: '#c084fc' },
   { model_id: 'key', label: '钥匙', object_type: 'item', default_color: '#facc15' },
   { model_id: 'chest', label: '宝箱', object_type: 'item', default_color: '#f59e0b' },
+  { model_id: 'spring_isis', label: '伊西斯圣泉', object_type: 'item', default_color: '#22d3ee' },
+  { model_id: 'spring_nut', label: '努特圣泉', object_type: 'item', default_color: '#818cf8' },
+  { model_id: 'altar_curse', label: '诅咒祭坛', object_type: 'item', default_color: '#991b1b' },
+  { model_id: 'altar_blessing', label: '祝福祭坛', object_type: 'item', default_color: '#fcd34d' },
   { model_id: 'altar_demon', label: '恶魔祭坛', object_type: 'item', default_color: '#dc2626' },
   { model_id: 'altar_goddess', label: '女神祭坛', object_type: 'item', default_color: '#38bdf8' },
   { model_id: 'corpse', label: '冒险者尸体', object_type: 'item', default_color: '#cbd5e1' },

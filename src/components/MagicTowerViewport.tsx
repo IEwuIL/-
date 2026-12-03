@@ -16,6 +16,7 @@ import {
   exportProjectRootToGLB,
   LayerVisibility,
 } from '../three/magicTowerBuilder';
+import type { WorkbenchDatabases } from '../workbench';
 
 export type CameraPresetId = 'topdown' | 'isometric' | 'corridor' | 'center';
 
@@ -65,6 +66,7 @@ interface HoverInfo {
 
 interface MagicTowerViewportProps {
   project: MagicTowerProjectSource;
+  databases?: WorkbenchDatabases;
   onSelectFloor: (floorId: string) => void;
   onTileSizeChange: (size: number) => void;
   onExportSuccess: (message: string) => void;
@@ -73,6 +75,7 @@ interface MagicTowerViewportProps {
 
 export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   project,
+  databases,
   onSelectFloor,
   onTileSizeChange,
   onExportSuccess,
@@ -392,7 +395,12 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       builtSceneRef.current.dispose();
     }
 
-    const built = buildMagicTowerFromProject(project, textures, activeFloor.floor_id);
+    const built = buildMagicTowerFromProject(
+      project,
+      textures,
+      activeFloor.floor_id,
+      databases
+    );
     built.groups.walls.visible = layersRef.current.walls;
     built.groups.floor.visible = layersRef.current.floors;
     built.groups.doors.visible = layersRef.current.doors;
@@ -411,7 +419,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     cameraGoalRef.current.active = true;
 
     requestRenderRef.current();
-  }, [project, activeFloor.floor_id, rows, cols, tileSize, sceneRootRef]);
+  }, [project, databases, activeFloor.floor_id, rows, cols, tileSize, sceneRootRef]);
 
   useEffect(() => {
     const built = builtSceneRef.current;
