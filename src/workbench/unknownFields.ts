@@ -5,7 +5,7 @@ export function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-const ROOT_KNOWN_KEYS = new Set(['schema_version', 'meta', 'map', 'databases']);
+const ROOT_KNOWN_KEYS = new Set(['schema_version', 'meta', 'map', 'databases', 'ca_contract']);
 
 const META_KNOWN_KEYS = new Set([
   'project_id',
@@ -30,6 +30,8 @@ const FLOOR_KNOWN_KEYS = new Set([
   'zone_cells',
   'intentional_unreachable_cells',
   'extra_placements',
+  'ca_region_id',
+  '_contract_placeholder',
 ]);
 
 const GRID_KNOWN_KEYS = new Set(['rows', 'cols', 'tile_size_m']);
@@ -59,6 +61,9 @@ const CELL_OVERRIDE_KNOWN_KEYS = new Set([
   'stairs_props',
   'monster_props',
   'item_props',
+  'ca_entity_id',
+  'ca_entity_type',
+  'ca_note',
 ]);
 
 const DATABASE_KNOWN_COLLECTIONS = new Set<string>(DATABASE_COLLECTIONS.map((c) => c.key));
@@ -77,6 +82,13 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   characters: new Set([
     ...COMMON_RECORD_KEYS,
     'class_id',
+    'role',
+    'weapon_type',
+    'artifact_id',
+    'traits',
+    'bio',
+    'base_stats',
+    'start_equipment',
     'six_stats',
     'growth_data',
     'allowed_weapon_types',
@@ -88,6 +100,8 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   ]),
   classes: new Set([
     ...COMMON_RECORD_KEYS,
+    'role',
+    'weapon_types',
     'role_positioning',
     'skill_ids',
     'allowed_equipment_tags',
@@ -98,6 +112,19 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
     ...COMMON_RECORD_KEYS,
     'category',
     'level',
+    'difficulty_band',
+    'tier',
+    'hp_grade',
+    'patk_grade',
+    'pdef_grade',
+    'mdef_grade',
+    'affinity',
+    'resistance',
+    'accuracy',
+    'evasion',
+    'traits',
+    'ai',
+    'phases',
     'model_id',
     'tint_color',
     'hp',
@@ -119,8 +146,23 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   equipments: new Set([
     ...COMMON_RECORD_KEYS,
     'equipment_kind',
+    'quality',
     'slot',
     'weapon_type',
+    'effects',
+    'patk_band',
+    'pdef_band',
+    'matk_band',
+    'mdef_band',
+    'hp',
+    'pp',
+    'accuracy',
+    'evasion',
+    'speed',
+    'affinity',
+    'resistance',
+    'source',
+    'upgrade_path',
     'rarity',
     'base_stats',
     'special_effects',
@@ -135,6 +177,15 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   ]),
   skills: new Set([
     ...COMMON_RECORD_KEYS,
+    'owner_character_id',
+    'learn_level',
+    'max_level',
+    'scarab_compatible',
+    'element',
+    'cost',
+    'target',
+    'aoe',
+    'effects',
     'pp_cost',
     'target_type',
     'area_of_effect',
@@ -147,6 +198,12 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   ]),
   buffs: new Set([
     ...COMMON_RECORD_KEYS,
+    'category',
+    'stacks',
+    'duration_spec',
+    'dispellable',
+    'effects',
+    'trigger',
     'polarity',
     'effect_summary',
     'duration',
@@ -158,6 +215,13 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   items: new Set([
     ...COMMON_RECORD_KEYS,
     'category',
+    'quality',
+    'stack_limit',
+    'effects',
+    'gold_value',
+    'source',
+    'usable_in_battle',
+    'once_per_run',
     'item_subtype',
     'rarity',
     'usage',
@@ -182,6 +246,12 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   materials: new Set([
     ...COMMON_RECORD_KEYS,
     'category',
+    'quality',
+    'stack_limit',
+    'material_line',
+    'effects',
+    'gold_value',
+    'source',
     'tier',
     'rarity',
     'usage',
@@ -198,6 +268,7 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
     ...COMMON_RECORD_KEYS,
     'node_kind',
     'chest_tier',
+    'fixed',
     'spring_kind',
     'tint_color',
     'value',
@@ -227,6 +298,8 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
     ...COMMON_RECORD_KEYS,
     'altar_kind',
     'altar_archetype',
+    'region',
+    'rules',
     'tint_color',
     'model_id',
     'cost_hp',
@@ -247,6 +320,11 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   quests: new Set([
     ...COMMON_RECORD_KEYS,
     'quest_kind',
+    'giver_npc_id',
+    'objectives',
+    'rewards',
+    'region',
+    'failure_conditions',
     'prerequisite_quest_ids',
     'target_monster_ids',
     'reward_item_ids',
@@ -255,6 +333,8 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   encounters: new Set([
     ...COMMON_RECORD_KEYS,
     'encounter_kind',
+    'forced',
+    'contract_rewards',
     'floor_ids',
     'map_location',
     'ally_slots',
@@ -266,6 +346,7 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
   shops: new Set([
     ...COMMON_RECORD_KEYS,
     'shop_kind',
+    'npc_id',
     'currency_kind',
     'currency_item_id',
     'floor_ids',

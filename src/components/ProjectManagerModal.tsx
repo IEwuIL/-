@@ -13,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { MAX_GRID_DIM, MIN_GRID_DIM, sanitizeIdentifier } from '../schema/magicTowerSchema';
-import { CthulhuAbyssProject, RecentProjectSummary } from '../workbench';
+import {
+  CA_CONTRACT_SCHEMA_VERSION,
+  CthulhuAbyssProject,
+  exportWorkbenchToCaContract,
+  RecentProjectSummary,
+} from '../workbench';
 import { ProjectModalTab } from './WorkbenchProjectBar';
 
 interface ProjectManagerModalProps {
@@ -43,6 +48,7 @@ interface ProjectManagerModalProps {
   onSaveCurrentBeforeSwitch: () => Promise<boolean>;
   onSaveAsNewLocal: (params: { name: string; projectId: string }) => Promise<void>;
   onSaveAsDiskFile: (suggestedName: string) => Promise<void>;
+  onExportCaContractDiskFile?: (suggestedName: string) => Promise<void>;
   onUpdateProjectMeta: (patch: {
     name: string;
     game_title: string;
@@ -85,6 +91,7 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   onSaveCurrentBeforeSwitch,
   onSaveAsNewLocal,
   onSaveAsDiskFile,
+  onExportCaContractDiskFile,
   onUpdateProjectMeta,
 }) => {
   const [tab, setTab] = useState<ProjectModalTab>(initialTab);
@@ -102,6 +109,9 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
   const [copyName, setCopyName] = useState('');
   const [copyProjectId, setCopyProjectId] = useState('');
   const [diskFileName, setDiskFileName] = useState('');
+  const [caContractFileName, setCaContractFileName] = useState(
+    `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`
+  );
 
   // Project Info form
   const [metaName, setMetaName] = useState(project.meta.name);
@@ -120,6 +130,9 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
     setCopyName(`${project.meta.name || '项目'} (副本)`);
     setCopyProjectId(`${project.meta.project_id || 'cthulhu_abyss'}_copy`);
     setDiskFileName(`${sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss')}.abyss.json`);
+    setCaContractFileName(
+      `ca_contract_v${project.ca_contract?.schema_version || CA_CONTRACT_SCHEMA_VERSION}.json`
+    );
     setMetaName(project.meta.name || '');
     setMetaGameTitle(project.meta.game_title || '');
     setMetaProjectId(project.meta.project_id || '');
@@ -279,9 +292,9 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0a0d14] border border-white/10 rounded-lg p-3.5">
                 <div className="space-y-0.5">
-                  <div className="text-slate-100 font-semibold">从磁盘文件打开项目</div>
+                  <div className="text-slate-100 font-semibold">从磁盘文件打开项目 / 数据契约</div>
                   <div className="text-slate-400">
-                    支持统一工作台源文件 (.abyss.json) 与旧版地图源文件 (.mtproj.json v1.0/v1.1)
+                    支持统一工作台源文件 (.abyss.json)、CA 数据契约 JSON (v0.1.x) 与旧版地图源文件 (.mtproj.json v1.0/v1.1)
                   </div>
                 </div>
                 <button
@@ -488,95 +501,161 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
             </div>
           )}
 
-          {tab === 'saveas' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="rounded-lg border border-white/10 bg-[#0a0d14] p-4 space-y-3">
-                <div className="flex items-center gap-2 font-semibold text-white">
-                  <HardDrive className="w-4 h-4 text-amber-400" />
-                  <span>另存为新本地项目副本</span>
-                </div>
-                <p className="text-slate-400 leading-relaxed">
-                  分配独立本地存储标识（不覆盖原项目），将当前全部楼层、未知字段与数据库状态复制保存为新项目。
-                </p>
-                <label className="block space-y-1 text-slate-300">
-                  <span>副本项目名称</span>
-                  <input
-                    type="text"
-                    value={copyName}
-                    onChange={(e) => setCopyName(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
-                  />
-                </label>
-                <label className="block space-y-1 text-slate-300">
-                  <span>副本代号 (project_id)</span>
-                  <input
-                    type="text"
-                    value={copyProjectId}
-                    onChange={(e) => setCopyProjectId(e.target.value)}
-                    className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await onSaveAsNewLocal({
-                        name: copyName.trim() || `${project.meta.name} (副本)`,
-                        projectId: sanitizeIdentifier(copyProjectId || project.meta.project_id),
-                      });
-                      onClose();
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
-                >
-                  <CopyPlus className="w-4 h-4" />
-                  <span>保存为新本地项目</span>
-                </button>
-              </div>
+          {tab === 'saveas' && (() => {
+            const caPreview = exportWorkbenchToCaContract(project);
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-lg border border-white/10 bg-[#0a0d14] p-4 space-y-3">
+                    <div className="flex items-center gap-2 font-semibold text-white">
+                      <HardDrive className="w-4 h-4 text-amber-400" />
+                      <span>另存为新本地项目副本</span>
+                    </div>
+                    <p className="text-slate-400 leading-relaxed">
+                      分配独立本地存储标识（不覆盖原项目），将当前全部楼层、未知字段与数据库状态复制保存为新项目。
+                    </p>
+                    <label className="block space-y-1 text-slate-300">
+                      <span>副本项目名称</span>
+                      <input
+                        type="text"
+                        value={copyName}
+                        onChange={(e) => setCopyName(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-slate-300">
+                      <span>副本代号 (project_id)</span>
+                      <input
+                        type="text"
+                        value={copyProjectId}
+                        onChange={(e) => setCopyProjectId(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await onSaveAsNewLocal({
+                            name: copyName.trim() || `${project.meta.name} (副本)`,
+                            projectId: sanitizeIdentifier(copyProjectId || project.meta.project_id),
+                          });
+                          onClose();
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+                    >
+                      <CopyPlus className="w-4 h-4" />
+                      <span>保存为新本地项目</span>
+                    </button>
+                  </div>
 
-              <div className="rounded-lg border border-white/10 bg-[#0a0d14] p-4 space-y-3 flex flex-col justify-between">
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2 font-semibold text-white">
-                    <Download className="w-4 h-4 text-sky-400" />
-                    <span>另存为磁盘文件 (.abyss.json)</span>
+                  <div className="rounded-lg border border-white/10 bg-[#0a0d14] p-4 space-y-3 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-2 font-semibold text-white">
+                        <Download className="w-4 h-4 text-sky-400" />
+                        <span>另存为磁盘文件 (.abyss.json)</span>
+                      </div>
+                      <p className="text-slate-400 leading-relaxed">
+                        写入完整 CthulhuAbyssProject 统一项目 JSON（含 Schema v{project.schema_version}、全楼层及扩展字段），可用于 Git 版本管理或外部协作。
+                      </p>
+                      <label className="block space-y-1 text-slate-300">
+                        <span>导出文件名</span>
+                        <input
+                          type="text"
+                          value={diskFileName}
+                          onChange={(e) => setDiskFileName(e.target.value)}
+                          className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                        />
+                      </label>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          await onSaveAsDiskFile(diskFileName.trim() || 'project.abyss.json');
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 font-semibold cursor-pointer"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>保存磁盘源文件</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* CA Data Contract v0.1.1 Export Card */}
+                <div className="rounded-lg border border-emerald-500/30 bg-[#0a0d14] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-white">
+                      <Download className="w-4 h-4 text-emerald-400" />
+                      <span>导出 CA 数据契约 JSON (v{CA_CONTRACT_SCHEMA_VERSION})</span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-mono-tabular px-2 py-0.5 rounded border ${
+                        caPreview.validation.valid
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                      }`}
+                    >
+                      {caPreview.validation.errorCount} 错误 · {caPreview.validation.warningCount} 警告
+                    </span>
                   </div>
                   <p className="text-slate-400 leading-relaxed">
-                    写入完整 CthulhuAbyssProject 统一项目 JSON（含 Schema v{project.schema_version}、全楼层及扩展字段），可用于 Git 版本管理或外部协作。
+                    严格按照 CA Data Contract schema_v0 (16 个集合，含 null/空对象/可选字段精确保留与怪物 difficulty_band 原值) 导出互通 JSON。
                   </p>
-                  <label className="block space-y-1 text-slate-300">
-                    <span>导出文件名</span>
+                  <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="text"
-                      value={diskFileName}
-                      onChange={(e) => setDiskFileName(e.target.value)}
-                      className="w-full px-3 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                      value={caContractFileName}
+                      onChange={(e) => setCaContractFileName(e.target.value)}
+                      className="flex-1 min-w-[200px] px-3 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
                     />
-                  </label>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        try {
+                          if (onExportCaContractDiskFile) {
+                            await onExportCaContractDiskFile(
+                              caContractFileName.trim() || `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`
+                            );
+                          } else {
+                            const blob = new Blob([caPreview.jsonText], { type: 'application/json' });
+                            const url = URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.download =
+                              caContractFileName.trim() || `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`;
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          }
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                      className="flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-200 font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>导出 CA 数据契约 (.json)</span>
+                    </button>
+                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    try {
-                      await onSaveAsDiskFile(diskFileName.trim() || 'project.abyss.json');
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-sky-400/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 font-semibold cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>保存磁盘源文件</span>
-                </button>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {tab === 'info' && (
             <div className="space-y-4">
@@ -648,6 +727,16 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                 </div>
                 <div>最近保存：{formatTimestamp(lastSavedAt)}</div>
                 <div>基准指纹：{committedFingerprint || '尚未正式保存'}</div>
+                {project.ca_contract && (
+                  <>
+                    <div className="text-emerald-300">
+                      CA 契约版本：v{project.ca_contract.schema_version} ({project.ca_contract.project_id})
+                    </div>
+                    <div className="text-emerald-300 truncate" title={project.ca_contract.source_snapshot_hash}>
+                      契约源快照：{project.ca_contract.source_snapshot_hash.slice(0, 22)}...
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex justify-end">

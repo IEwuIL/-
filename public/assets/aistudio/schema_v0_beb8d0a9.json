@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://clthulhu-abyss.local/contract/0.1.1/schema_v0.json",
+  "title": "CA Data Contract v0.1.1 (frozen candidate)",
+  "description": "CA 设定集 → 契约 JSON 的机器可读层。字段/枚举/空值/坐标规则见 契约字段说明_v0.1.md。",
+  "type": "object",
+  "required": ["meta", "collections"],
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["schema_version", "project_id", "source", "source_snapshot_hash", "exported_at"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "type": "string", "pattern": "^0\\.1\\.[0-9]+$" },
+        "project_id": { "const": "clthulhu-abyss" },
+        "official_version": { "type": ["string", "null"] },
+        "source": { "type": "string", "minLength": 1 },
+        "source_snapshot_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "exported_at": { "type": "string", "format": "date-time" },
+        "generator": { "type": "string" }
+      }
+    },
+    "collections": {
+      "type": "object",
+      "required": ["characters", "classes", "monsters", "weapons", "armors", "accessories", "skills", "buffs", "items", "materials", "chests", "altars", "quests", "encounters", "shops", "floors"],
+      "additionalProperties": false,
+      "properties": {
+        "characters": { "type": "array", "items": { "$ref": "#/$defs/character" } },
+        "classes": { "type": "array", "items": { "$ref": "#/$defs/class" } },
+        "monsters": { "type": "array", "items": { "$ref": "#/$defs/monster" } },
+        "weapons": { "type": "array", "items": { "$ref": "#/$defs/equipment" } },
+        "armors": { "type": "array", "items": { "$ref": "#/$defs/equipment" } },
+        "accessories": { "type": "array", "items": { "$ref": "#/$defs/accessory" } },
+        "skills": { "type": "array", "items": { "$ref": "#/$defs/skill" } },
+        "buffs": { "type": "array", "items": { "$ref": "#/$defs/buff" } },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+        "materials": { "type": "array", "items": { "$ref": "#/$defs/material" } },
+        "chests": { "type": "array", "items": { "$ref": "#/$defs/chest" } },
+        "altars": { "type": "array", "items": { "$ref": "#/$defs/altar" } },
+        "quests": { "type": "array", "items": { "$ref": "#/$defs/quest" } },
+        "encounters": { "type": "array", "items": { "$ref": "#/$defs/encounter" } },
+        "shops": { "type": "array", "items": { "$ref": "#/$defs/shop" } },
+        "floors": { "type": "array", "items": { "$ref": "#/$defs/floor" } }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9_]+$", "minLength": 1 },
+    "nullable_id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "band": { "enum": ["small", "medium", "large", "extreme", null] },
+    "grade": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "element": { "enum": ["fire", "ice", "thunder", "wind", "earth", "light", "dark"] },
+    "quality": { "enum": ["common", "fine", "excellent", "epic", "legendary", "artifact"] },
+    "slot": { "enum": ["weapon", "head", "top", "bottom", "shoes", "ring", "amulet", "collar"] },
+    "role": { "enum": ["melee_dps", "ranged_dps", "magic_melee", "magic_ranged", "tank", "healer", "control"] },
+    "weapon_type": { "enum": ["blade", "bow", "holy_weapon", "holy_tome", "heavy"] },
+    "stats": {
+      "type": "object",
+      "required": ["strength", "constitution", "intelligence", "agility", "perception", "divinity"],
+      "additionalProperties": false,
+      "properties": {
+        "strength": { "type": ["integer", "null"] },
+        "constitution": { "type": ["integer", "null"] },
+        "intelligence": { "type": ["integer", "null"] },
+        "agility": { "type": ["integer", "null"] },
+        "perception": { "type": ["integer", "null"] },
+        "divinity": { "type": ["integer", "null"] }
+      }
+    },
+    "derived_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "physical_attack": { "type": ["integer", "null"] },
+        "physical_defense": { "type": ["integer", "null"] },
+        "magic_attack": { "type": ["integer", "null"] },
+        "magic_defense": { "type": ["integer", "null"] },
+        "element_affinity": { "type": ["integer", "null"] },
+        "element_resistance": { "type": ["integer", "null"] },
+        "accuracy": { "type": ["integer", "null"] },
+        "evasion": { "type": ["integer", "null"], "maximum": 50 },
+        "speed": { "type": ["integer", "null"] }
+      }
+    },
+    "duration": {
+      "type": "object",
+      "required": ["unit", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "unit": { "enum": ["turn", "minute", "battle", "until_leave"] },
+        "value": { "type": ["integer", "null"], "minimum": 0 },
+        "note": { "type": "string" }
+      }
+    },
+    "effects": { "type": "array", "items": { "type": "string" } },
+    "character": {
+      "type": "object",
+      "required": ["id", "display_name", "class_id", "role", "weapon_type", "artifact_id", "stats", "traits"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "name_en": { "type": "string" },
+        "class_id": { "$ref": "#/$defs/id" },
+        "role": { "$ref": "#/$defs/role" },
+        "weapon_type": { "$ref": "#/$defs/weapon_type" },
+        "artifact_id": { "$ref": "#/$defs/nullable_id" },
+        "stats": { "$ref": "#/$defs/stats" },
+        "traits": { "type": "array", "items": { "type": "string" } },
+        "bio": { "type": "string" },
+        "base_stats": { "$ref": "#/$defs/derived_stats" },
+        "start_equipment": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["slot", "item_id"],
+            "additionalProperties": false,
+            "properties": {
+              "slot": { "$ref": "#/$defs/slot" },
+              "item_id": { "$ref": "#/$defs/nullable_id" }
+            }
+          }
+        }
+      }
+    },
+    "class": {
+      "type": "object",
+      "required": ["id", "display_name", "role", "weapon_types"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "role": { "$ref": "#/$defs/role" },
+        "weapon_types": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/weapon_type" } },
+        "description": { "type": "string" }
+      }
+    },
+    "monster": {
+      "type": "object",
+      "required": ["id", "display_name", "region", "difficulty_band", "tier", "hp_grade", "patk_grade", "pdef_grade", "mdef_grade", "speed", "accuracy", "evasion", "traits", "drops"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "region": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "difficulty_band": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "tier": { "enum": ["normal", "elite", "boss", null] },
+        "hp_grade": { "$ref": "#/$defs/grade" },
+        "patk_grade": { "$ref": "#/$defs/grade" },
+        "pdef_grade": { "$ref": "#/$defs/grade" },
+        "mdef_grade": { "$ref": "#/$defs/grade" },
+        "affinity": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "null"], "minimum": 0, "maximum": 10 }
+        },
+        "resistance": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 }
+        },
+        "speed": { "type": "integer", "minimum": 0 },
+        "accuracy": { "type": "number", "minimum": 0 },
+        "evasion": { "type": "number", "minimum": 0, "maximum": 50 },
+        "traits": { "type": "array", "items": { "type": "string" } },
+        "drops": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "skills": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "ai": { "type": "string" },
+        "phases": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "equipment": {
+      "type": "object",
+      "required": ["id", "display_name", "quality", "slot", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "quality": { "$ref": "#/$defs/quality" },
+        "slot": { "$ref": "#/$defs/slot" },
+        "weapon_type": { "$ref": "#/$defs/weapon_type" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "patk_band": { "$ref": "#/$defs/band" },
+        "pdef_band": { "$ref": "#/$defs/band" },
+        "matk_band": { "$ref": "#/$defs/band" },
+        "mdef_band": { "$ref": "#/$defs/band" },
+        "hp": { "type": ["integer", "null"] },
+        "pp": { "type": ["integer", "null"] },
+        "accuracy": { "type": ["integer", "null"] },
+        "evasion": { "type": ["integer", "null"], "maximum": 50 },
+        "speed": { "type": ["integer", "null"] },
+        "affinity": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "null"], "minimum": 0, "maximum": 10 }
+        },
+        "resistance": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 }
+        },
+        "source": { "type": "string" },
+        "upgrade_path": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "accessory": {
+      "type": "object",
+      "required": ["id", "display_name", "quality", "slot", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "quality": { "$ref": "#/$defs/quality" },
+        "slot": { "enum": ["ring", "amulet", "collar"] },
+        "effects": { "$ref": "#/$defs/effects" },
+        "source": { "type": "string" }
+      }
+    },
+    "skill": {
+      "type": "object",
+      "required": ["id", "display_name", "owner_character_id", "learn_level", "max_level", "scarab_compatible", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "owner_character_id": { "$ref": "#/$defs/id" },
+        "learn_level": { "enum": [1, 5, 10, 15, 20, 25, 30, 35] },
+        "max_level": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "scarab_compatible": { "type": "boolean" },
+        "element": { "$ref": "#/$defs/element" },
+        "cost": {
+          "type": "object",
+          "additionalProperties": { "type": ["integer", "null"], "minimum": 0 }
+        },
+        "target": { "type": "string" },
+        "aoe": { "type": "boolean" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "description": { "type": "string" }
+      }
+    },
+    "buff": {
+      "type": "object",
+      "required": ["id", "display_name", "category", "stacks", "duration", "dispellable", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "category": { "enum": ["abnormal_buff", "abnormal_state", "buff", "trait", "artifact_state"] },
+        "stacks": { "type": ["integer", "null"], "minimum": 0 },
+        "duration": { "$ref": "#/$defs/duration" },
+        "dispellable": { "type": "boolean" },
+        "effects": { "$ref": "#/$defs/effects" },
+        "trigger": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "item": {
+      "type": "object",
+      "required": ["id", "display_name", "category", "quality", "stack_limit", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "category": { "enum": ["consumable", "material", "quest", "collectible", "book", "antiquity"] },
+        "quality": { "$ref": "#/$defs/quality" },
+        "stack_limit": { "type": "integer", "minimum": 1 },
+        "effects": { "$ref": "#/$defs/effects" },
+        "gold_value": { "type": ["integer", "null"], "minimum": 0 },
+        "source": { "type": "string" },
+        "usable_in_battle": { "type": "boolean" },
+        "once_per_run": { "type": "boolean" },
+        "description": { "type": "string" }
+      }
+    },
+    "material": {
+      "type": "object",
+      "required": ["id", "display_name", "category", "quality", "stack_limit", "material_line", "effects"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "category": { "const": "material" },
+        "quality": { "$ref": "#/$defs/quality" },
+        "stack_limit": { "type": "integer", "minimum": 1 },
+        "material_line": { "enum": ["weapon", "weapon_special", "armor", "artifact"] },
+        "effects": { "$ref": "#/$defs/effects" },
+        "gold_value": { "type": ["integer", "null"], "minimum": 0 },
+        "source": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "chest": {
+      "type": "object",
+      "required": ["id", "tier", "fixed", "contents"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "tier": { "enum": ["normal", "silver", "gold", "rainbow", "red"] },
+        "fixed": { "type": "boolean" },
+        "contents": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "notes": { "type": "string" }
+      }
+    },
+    "altar": {
+      "type": "object",
+      "required": ["id", "type", "region", "effects_by_tier", "rules"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["ren", "ka", "isfet", "apep", "texts", "maat", "hapi", "khepri", "bastet"] },
+        "region": { "type": ["integer", "null"], "minimum": 1, "maximum": 5 },
+        "effects_by_tier": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["tier", "effects"],
+            "additionalProperties": false,
+            "properties": {
+              "tier": { "enum": [1, 2, 3, 4] },
+              "effects": { "$ref": "#/$defs/effects" },
+              "cost": { "$ref": "#/$defs/effects" }
+            }
+          }
+        },
+        "rules": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "quest": {
+      "type": "object",
+      "required": ["id", "display_name", "giver_npc_id", "objectives"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "display_name": { "type": "string", "minLength": 1 },
+        "giver_npc_id": { "$ref": "#/$defs/id" },
+        "prerequisites": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+        "objectives": { "type": "array", "items": { "type": "string" } },
+        "rewards": { "type": "array", "items": { "type": "string" } },
+        "region": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "failure_conditions": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "encounter": {
+      "type": "object",
+      "required": ["id", "floor_id", "monster_ids", "forced"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "floor_id": { "$ref": "#/$defs/id" },
+        "monster_ids": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+        "forced": { "type": "boolean" },
+        "position": {
+          "type": "object",
+          "required": ["x", "z"],
+          "additionalProperties": false,
+          "properties": { "x": { "type": "integer" }, "z": { "type": "integer" } }
+        },
+        "rewards": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "shop": {
+      "type": "object",
+      "required": ["id", "npc_id", "stock"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "npc_id": { "$ref": "#/$defs/id" },
+        "stock": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["item_id", "price", "quantity"],
+            "additionalProperties": false,
+            "properties": {
+              "item_id": { "$ref": "#/$defs/id" },
+              "price": { "type": "integer", "minimum": 0 },
+              "quantity": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "floor": {
+      "type": "object",
+      "required": ["id", "region_id", "floor_no", "width", "height", "tile_size_m", "coordinate_system", "cells", "entities"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "region_id": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "floor_no": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "width": { "type": "integer", "minimum": 5, "maximum": 50 },
+        "height": { "type": "integer", "minimum": 5, "maximum": 50 },
+        "tile_size_m": { "type": "number", "exclusiveMinimum": 0 },
+        "coordinate_system": { "const": "origin_bottom_left_x_right_z_up" },
+        "cells": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[#.]+$" }
+        },
+        "entities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "type", "position"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "$ref": "#/$defs/id" },
+              "type": { "enum": ["start", "stairs", "door", "monster", "item", "chest", "spring", "altar", "event", "marker"] },
+              "position": {
+                "type": "object",
+                "required": ["x", "z"],
+                "additionalProperties": false,
+                "properties": { "x": { "type": "integer" }, "z": { "type": "integer" } }
+              },
+              "monster_id": { "$ref": "#/$defs/nullable_id" },
+              "chest_id": { "$ref": "#/$defs/nullable_id" },
+              "altar_id": { "$ref": "#/$defs/nullable_id" },
+              "item_id": { "$ref": "#/$defs/nullable_id" },
+              "target_floor_id": { "$ref": "#/$defs/nullable_id" },
+              "locked": { "type": "boolean" },
+              "note": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -99,24 +99,42 @@ function summarizeRecord(
   }
   switch (collection) {
     case 'monsters': {
-      if (typeof rec.category === 'string' && rec.category) parts.push(rec.category);
-      parts.push(
-        `HP ${typeof rec.hp === 'number' ? rec.hp : '待定'} / ATK ${
-          typeof rec.atk === 'number' ? rec.atk : '待定'
-        }`
-      );
-      if (typeof rec.region === 'string' && rec.region.trim()) parts.push(rec.region.trim());
+      if (rec.tier === 'boss') parts.push('boss');
+      else if (rec.tier === 'elite') parts.push('elite');
+      else if (typeof rec.category === 'string' && rec.category) parts.push(rec.category);
+      if (typeof rec.difficulty_band === 'number') {
+        parts.push(`难度 ${rec.difficulty_band} 分`);
+      }
+      if (typeof rec.hp_grade === 'number' || typeof rec.patk_grade === 'number') {
+        parts.push(
+          `档位 HP${rec.hp_grade ?? '-'}/攻${rec.patk_grade ?? '-'}/物防${rec.pdef_grade ?? '-'}/魔防${rec.mdef_grade ?? '-'}`
+        );
+      } else {
+        parts.push(
+          `HP ${typeof rec.hp === 'number' ? rec.hp : '待定'} / ATK ${
+            typeof rec.atk === 'number' ? rec.atk : '待定'
+          }`
+        );
+      }
+      if (typeof rec.region === 'number') parts.push(`第${rec.region}区`);
+      else if (typeof rec.region === 'string' && rec.region.trim()) parts.push(rec.region.trim());
       break;
     }
     case 'characters': {
       if (typeof rec.class_id === 'string' && rec.class_id) parts.push(`职业 ${rec.class_id}`);
-      const skills = Array.isArray(rec.skill_ids) ? rec.skill_ids.length : 0;
-      if (skills > 0) parts.push(`${skills} 技能`);
+      if (typeof rec.role === 'string' && rec.role) parts.push(rec.role);
+      if (typeof rec.weapon_type === 'string' && rec.weapon_type) parts.push(rec.weapon_type);
+      const art = typeof rec.artifact_id === 'string' ? rec.artifact_id : rec.exclusive_artifact_id;
+      if (typeof art === 'string' && art) parts.push(`神器 ${art}`);
       break;
     }
     case 'classes': {
-      if (typeof rec.role_positioning === 'string' && rec.role_positioning.trim()) {
+      if (typeof rec.role === 'string' && rec.role) parts.push(rec.role);
+      else if (typeof rec.role_positioning === 'string' && rec.role_positioning.trim()) {
         parts.push(rec.role_positioning.trim());
+      }
+      if (Array.isArray(rec.weapon_types) && rec.weapon_types.length > 0) {
+        parts.push(rec.weapon_types.join('/'));
       }
       break;
     }
@@ -124,26 +142,39 @@ function summarizeRecord(
       if (typeof rec.equipment_kind === 'string' && rec.equipment_kind) {
         parts.push(rec.equipment_kind);
       }
-      if (typeof rec.rarity === 'string' && rec.rarity.trim()) parts.push(rec.rarity.trim());
+      if (typeof rec.slot === 'string' && rec.slot) parts.push(rec.slot);
+      if (typeof rec.quality === 'string' && rec.quality) parts.push(rec.quality);
+      else if (typeof rec.rarity === 'string' && rec.rarity.trim()) parts.push(rec.rarity.trim());
       if (typeof rec.craft_cost === 'number') parts.push(`造价 ${rec.craft_cost}`);
       break;
     }
     case 'skills': {
-      parts.push(`PP ${rec.pp_cost ?? '待定'}`);
-      if (typeof rec.target_type === 'string' && rec.target_type.trim()) {
+      if (typeof rec.owner_character_id === 'string' && rec.owner_character_id) {
+        parts.push(rec.owner_character_id);
+      }
+      if (typeof rec.learn_level === 'number') {
+        parts.push(`Lv.${rec.learn_level}`);
+      } else {
+        parts.push(`PP ${rec.pp_cost ?? '待定'}`);
+      }
+      if (typeof rec.target === 'string' && rec.target.trim()) parts.push(rec.target.trim());
+      else if (typeof rec.target_type === 'string' && rec.target_type.trim()) {
         parts.push(rec.target_type.trim());
       }
       break;
     }
     case 'buffs': {
-      if (typeof rec.polarity === 'string' && rec.polarity) parts.push(rec.polarity);
+      if (typeof rec.category === 'string' && rec.category) parts.push(rec.category);
+      else if (typeof rec.polarity === 'string' && rec.polarity) parts.push(rec.polarity);
       if (typeof rec.duration === 'string' && rec.duration.trim()) parts.push(rec.duration.trim());
       break;
     }
     case 'items':
     case 'materials': {
       if (typeof rec.category === 'string' && rec.category) parts.push(rec.category);
-      if (typeof rec.rarity === 'string' && rec.rarity.trim()) parts.push(rec.rarity.trim());
+      if (typeof rec.quality === 'string' && rec.quality) parts.push(rec.quality);
+      else if (typeof rec.rarity === 'string' && rec.rarity.trim()) parts.push(rec.rarity.trim());
+      if (typeof rec.material_line === 'string' && rec.material_line) parts.push(rec.material_line);
       if (rec.unsellable) parts.push('不可售');
       if (rec.undroppable) parts.push('不可弃');
       break;
@@ -151,27 +182,33 @@ function summarizeRecord(
     case 'chests_and_nodes': {
       if (typeof rec.node_kind === 'string') parts.push(rec.node_kind);
       if (typeof rec.chest_tier === 'string') parts.push(rec.chest_tier);
+      if (typeof rec.fixed === 'boolean') parts.push(rec.fixed ? '固定内容' : '非固定');
       break;
     }
     case 'altars': {
+      if (typeof rec.altar_archetype === 'string' && rec.altar_archetype) parts.push(rec.altar_archetype);
       if (typeof rec.altar_kind === 'string') parts.push(rec.altar_kind);
+      parts.push(typeof rec.region === 'number' ? `区域 ${rec.region}` : '区域未定');
       break;
     }
     case 'encounters': {
       if (typeof rec.encounter_kind === 'string') parts.push(rec.encounter_kind);
+      if (rec.forced) parts.push('强制');
       const allies = Array.isArray(rec.ally_slots) ? rec.ally_slots.length : 0;
       const enemies = Array.isArray(rec.enemy_slots) ? rec.enemy_slots.length : 0;
       parts.push(`${allies}友/${enemies}敌组`);
       break;
     }
     case 'shops': {
-      if (typeof rec.shop_kind === 'string') parts.push(rec.shop_kind);
+      if (typeof rec.npc_id === 'string' && rec.npc_id) parts.push(rec.npc_id);
+      else if (typeof rec.shop_kind === 'string') parts.push(rec.shop_kind);
       const goods = Array.isArray(rec.goods) ? rec.goods.length : 0;
       parts.push(`${goods} 件商品`);
       break;
     }
     case 'quests': {
-      if (typeof rec.quest_kind === 'string') parts.push(rec.quest_kind);
+      if (typeof rec.giver_npc_id === 'string' && rec.giver_npc_id) parts.push(rec.giver_npc_id);
+      else if (typeof rec.quest_kind === 'string') parts.push(rec.quest_kind);
       break;
     }
   }
@@ -304,9 +341,12 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
           rec.name,
           typeof rec.name_en === 'string' ? rec.name_en : '',
           typeof rec.description === 'string' ? rec.description : '',
-          typeof rec.region === 'string' ? rec.region : '',
+          typeof rec.region === 'number' || typeof rec.region === 'string' ? String(rec.region) : '',
+          typeof rec.quality === 'string' ? rec.quality : '',
           typeof rec.rarity === 'string' ? rec.rarity : '',
           typeof rec.category === 'string' ? rec.category : '',
+          typeof rec.role === 'string' ? rec.role : '',
+          typeof rec.notes === 'string' ? rec.notes : '',
           Array.isArray(rec.tags) ? rec.tags.join(' ') : '',
         ]
           .join(' ')
@@ -447,7 +487,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
     if (batchDraftStatus) patch.draft_status = batchDraftStatus;
     if (batchCategory.trim()) patch.category = batchCategory.trim();
     if (batchRarity.trim()) patch.rarity = batchRarity.trim();
-    if (batchRegion.trim()) patch.region = batchRegion.trim();
+    if (batchRegion.trim()) {
+      const regNum = Number(batchRegion.trim());
+      patch.region =
+        project.ca_contract && Number.isInteger(regNum) && regNum >= 1 && regNum <= 5
+          ? regNum
+          : batchRegion.trim();
+    }
     if (batchUnsellable === 'true') patch.unsellable = true;
     else if (batchUnsellable === 'false') patch.unsellable = false;
     if (batchUndroppable === 'true') patch.undroppable = true;

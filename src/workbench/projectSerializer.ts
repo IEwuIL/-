@@ -27,6 +27,11 @@ import {
   auditUnknownFields,
   isPlainObject,
 } from './unknownFields';
+import {
+  CaContractValidationResult,
+  importCaContractToWorkbench,
+  isCaContractDocument,
+} from './caContractCodec';
 
 export function createEmptyDatabases(): WorkbenchDatabases {
   return {
@@ -207,9 +212,11 @@ function mergeMissingBuiltinBrushesForLegacyMigration(brushes: unknown[]): Custo
 export interface ImportWorkbenchResult {
   ok: boolean;
   project?: CthulhuAbyssProject;
+  importedFormat?: 'workbench' | 'legacy_map' | 'ca_contract';
   migratedFromLegacy?: string;
   unknownFields: UnknownFieldEntry[];
   validation?: WorkbenchValidationReport;
+  contractValidation?: CaContractValidationResult;
   issues: WorkbenchValidationIssue[];
 }
 
@@ -428,6 +435,20 @@ export function importWorkbenchProject(rawJson: string): ImportWorkbenchResult {
     };
   }
 
+  // 检查是否属于 CA 数据契约 JSON (v0.1.x, 含 meta + 16 collections)
+  if (isCaContractDocument(parsed)) {
+    const caRes = importCaContractToWorkbench(parsed);
+    return {
+      ok: caRes.ok,
+      project: caRes.project,
+      importedFormat: 'ca_contract',
+      unknownFields: caRes.unknownFields,
+      validation: caRes.validation,
+      contractValidation: caRes.contractValidation,
+      issues: caRes.issues,
+    };
+  }
+
   // 检查是否属于旧版地图项目源文件 (*.mtproj.json v1.0.0 / v1.1.0)
   if (!('schema_version' in parsed) && typeof parsed.project_format_version === 'string') {
     const legacyCheck = checkSchemaVersion(parsed.project_format_version, {
@@ -463,6 +484,7 @@ export function importWorkbenchProject(rawJson: string): ImportWorkbenchResult {
     return {
       ok: validation.valid,
       project: migratedRes.project,
+      importedFormat: 'legacy_map',
       migratedFromLegacy: legacyCheck.version,
       unknownFields: auditUnknownFields(migratedRes.project),
       validation,
@@ -578,6 +600,7 @@ export function importWorkbenchProject(rawJson: string): ImportWorkbenchResult {
   return {
     ok: validation.valid,
     project: projectCandidate,
+    importedFormat: 'workbench',
     unknownFields,
     validation,
     issues: validation.issues,

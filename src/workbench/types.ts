@@ -73,6 +73,113 @@ export interface FixedRewardEntry {
   notes?: string;
 }
 
+export type CaRoleType =
+  | 'melee_dps'
+  | 'ranged_dps'
+  | 'magic_melee'
+  | 'magic_ranged'
+  | 'tank'
+  | 'healer'
+  | 'control';
+
+export type CaWeaponType = 'blade' | 'bow' | 'holy_weapon' | 'holy_tome' | 'heavy';
+
+export type CaQualityType =
+  | 'common'
+  | 'fine'
+  | 'excellent'
+  | 'epic'
+  | 'legendary'
+  | 'artifact';
+
+export type CaSlotType =
+  | 'weapon'
+  | 'head'
+  | 'top'
+  | 'bottom'
+  | 'shoes'
+  | 'ring'
+  | 'amulet'
+  | 'collar';
+
+export type CaElementType = 'fire' | 'ice' | 'thunder' | 'wind' | 'earth' | 'light' | 'dark';
+
+export type CaBandType = 'small' | 'medium' | 'large' | 'extreme' | null;
+
+export type CaMonsterTier = 'normal' | 'elite' | 'boss' | null;
+
+export type CaBuffCategory =
+  | 'abnormal_buff'
+  | 'abnormal_state'
+  | 'buff'
+  | 'trait'
+  | 'artifact_state';
+
+export type CaDurationUnit = 'turn' | 'minute' | 'battle' | 'until_leave';
+
+export interface CaDurationSpec {
+  unit: CaDurationUnit;
+  value: number | null;
+  note?: string;
+}
+
+export type CaItemCategory =
+  | 'consumable'
+  | 'material'
+  | 'quest'
+  | 'collectible'
+  | 'book'
+  | 'antiquity';
+
+export type CaMaterialLine = 'weapon' | 'weapon_special' | 'armor' | 'artifact';
+
+export type CaChestTier = 'normal' | 'silver' | 'gold' | 'rainbow' | 'red';
+
+export type CaFloorEntityType =
+  | 'start'
+  | 'stairs'
+  | 'door'
+  | 'monster'
+  | 'item'
+  | 'chest'
+  | 'spring'
+  | 'altar'
+  | 'event'
+  | 'marker';
+
+export interface CaDerivedStats {
+  physical_attack?: number | null;
+  physical_defense?: number | null;
+  magic_attack?: number | null;
+  magic_defense?: number | null;
+  element_affinity?: number | null;
+  element_resistance?: number | null;
+  accuracy?: number | null;
+  evasion?: number | null;
+  speed?: number | null;
+}
+
+export interface CaStartEquipmentEntry {
+  slot: CaSlotType;
+  item_id: string | null;
+}
+
+export interface CaContractEnvelopeMeta {
+  schema_version: string;
+  project_id: string;
+  official_version: string | null;
+  source: string;
+  source_snapshot_hash: string;
+  exported_at: string;
+  generator?: string;
+  /** True if the imported contract explicitly contained real floor definitions; false when contract had floors: [] */
+  has_contract_floors?: boolean;
+  /** Canonical design digest captured on import to keep unmodified roundtrips identical */
+  imported_design_digest?: string;
+  /** Preserved explicit presence flags for optional empty arrays/objects when imported */
+  optional_presence?: Record<string, Record<string, boolean>>;
+}
+
 export interface CharacterSixStats {
   str?: number | null;
   dex?: number | null;
@@ -85,7 +192,14 @@ export interface CharacterSixStats {
 
 export interface CharacterRecord extends WorkbenchRecordBase {
   class_id?: string;
+  role?: CaRoleType;
+  weapon_type?: CaWeaponType;
+  artifact_id?: string | null;
   six_stats?: CharacterSixStats;
+  traits?: string[];
+  bio?: string;
+  base_stats?: CaDerivedStats;
+  start_equipment?: CaStartEquipmentEntry[];
   growth_data?: Record<string, number | string | null>;
   allowed_weapon_types?: string[];
   exclusive_artifact_id?: string;
@@ -96,6 +210,8 @@ export interface CharacterRecord extends WorkbenchRecordBase {
 }
 
 export interface ClassRecord extends WorkbenchRecordBase {
+  role?: CaRoleType;
+  weapon_types?: CaWeaponType[];
   role_positioning?: string;
   skill_ids?: string[];
   allowed_equipment_tags?: string[];
@@ -113,6 +229,20 @@ export interface MonsterDropConfig {
 export interface MonsterRecord extends WorkbenchRecordBase {
   category?: 'minion' | 'elite' | 'boss' | string;
   level?: number | null;
+  /** CA Contract difficulty_band: raw difficulty score (4-95), NOT tier and NOT 1-10 grade */
+  difficulty_band?: number | null;
+  tier?: CaMonsterTier;
+  hp_grade?: number | null;
+  patk_grade?: number | null;
+  pdef_grade?: number | null;
+  mdef_grade?: number | null;
+  affinity?: Record<string, number | null>;
+  resistance?: Record<string, number | null>;
+  accuracy?: number | null;
+  evasion?: number | null;
+  traits?: string[];
+  ai?: string;
+  phases?: string[];
   model_id?: string;
   tint_color?: string;
   hp?: number | null;
@@ -128,7 +258,7 @@ export interface MonsterRecord extends WorkbenchRecordBase {
   behavior_rules?: string;
   codex_info?: string;
   power_perception?: string;
-  region?: string;
+  region?: number | string | null;
   floor_ids?: string[];
 }
 
@@ -146,8 +276,23 @@ export interface CraftMaterialRequirement {
 
 export interface EquipmentRecord extends WorkbenchRecordBase {
   equipment_kind?: 'weapon' | 'armor' | 'accessory' | string;
-  slot?: 'weapon' | 'armor' | 'accessory' | string;
-  weapon_type?: string;
+  quality?: CaQualityType;
+  slot?: CaSlotType | string;
+  weapon_type?: CaWeaponType | string;
+  effects?: string[];
+  patk_band?: CaBandType;
+  pdef_band?: CaBandType;
+  matk_band?: CaBandType;
+  mdef_band?: CaBandType;
+  hp?: number | null;
+  pp?: number | null;
+  accuracy?: number | null;
+  evasion?: number | null;
+  speed?: number | null;
+  affinity?: Record<string, number | null>;
+  resistance?: Record<string, number | null>;
+  source?: string;
+  upgrade_path?: string[];
   rarity?: string;
   base_stats?: Record<string, number | string | null>;
   special_effects?: ExtensibleEffectEntry[];
@@ -162,6 +307,15 @@ export interface EquipmentRecord extends WorkbenchRecordBase {
 }
 
 export interface SkillRecord extends WorkbenchRecordBase {
+  owner_character_id?: string;
+  learn_level?: 1 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | number;
+  max_level?: number;
+  scarab_compatible?: boolean;
+  element?: CaElementType;
+  cost?: Record<string, number | null>;
+  target?: string;
+  aoe?: boolean;
+  effects?: string[];
   pp_cost?: number | string | null;
   target_type?: string;
   area_of_effect?: string;
@@ -174,6 +328,12 @@ export interface SkillRecord extends WorkbenchRecordBase {
 }
 
 export interface BuffRecord extends WorkbenchRecordBase {
+  category?: CaBuffCategory;
+  stacks?: number | null;
+  duration_spec?: CaDurationSpec | null;
+  dispellable?: boolean;
+  effects?: string[];
+  trigger?: string;
   polarity?: 'buff' | 'debuff' | 'neutral';
   effect_summary?: string;
   duration?: string;
@@ -185,6 +345,13 @@ export interface BuffRecord extends WorkbenchRecordBase {
 
 export interface ItemRecord extends WorkbenchRecordBase {
   category?: string;
+  quality?: CaQualityType;
+  stack_limit?: number | null;
+  effects?: string[];
+  gold_value?: number | null;
+  source?: string;
+  usable_in_battle?: boolean;
+  once_per_run?: boolean;
   item_subtype?: string;
   rarity?: string;
   usage?: string;
@@ -210,6 +377,12 @@ export interface ItemRecord extends WorkbenchRecordBase {
 
 export interface MaterialRecord extends WorkbenchRecordBase {
   category?: string;
+  quality?: CaQualityType;
+  stack_limit?: number | null;
+  material_line?: CaMaterialLine;
+  effects?: string[];
+  gold_value?: number | null;
+  source?: string;
   tier?: number | null;
   rarity?: string;
   usage?: string;
@@ -239,6 +412,7 @@ export interface SpringExtraDrinkRule {
 export interface ResourceNodeRecord extends WorkbenchRecordBase {
   node_kind?: 'chest' | 'spring' | 'resource' | 'corpse' | 'other';
   chest_tier?: 'normal' | 'silver' | 'gold' | 'rainbow' | 'boss_red';
+  fixed?: boolean;
   spring_kind?: 'isis' | 'nut';
   tint_color?: string;
   value?: number | null;
@@ -283,6 +457,8 @@ export interface AltarTierConfig {
   tier: 1 | 2 | 3 | 4;
   label?: string;
   effect_summary: string;
+  effects?: string[];
+  cost?: string[];
   effect_params?: Record<string, number | string | boolean | null>;
   cost_summary?: string;
   cost_params?: Record<string, number | string | boolean | null>;
@@ -320,6 +496,8 @@ export interface AltarLeaveSettlement {
 export interface AltarRecord extends WorkbenchRecordBase {
   altar_kind?: 'curse' | 'blessing' | 'demon' | 'goddess' | 'other';
   altar_archetype?: AltarArchetype;
+  region?: number | null;
+  rules?: string[];
   tint_color?: string;
   model_id?: string;
   cost_hp?: number | null;
@@ -340,7 +518,12 @@ export interface AltarRecord extends WorkbenchRecordBase {
 
 export interface QuestRecord extends WorkbenchRecordBase {
   quest_kind?: 'quest' | 'story';
+  giver_npc_id?: string;
   prerequisite_quest_ids?: string[];
+  objectives?: string[];
+  rewards?: string[];
+  region?: number | null;
+  failure_conditions?: string[];
   target_monster_ids?: string[];
   reward_item_ids?: string[];
   floor_ids?: string[];
@@ -400,6 +583,7 @@ export interface EncounterRewards {
 
 export interface EncounterRecord extends WorkbenchRecordBase {
   encounter_kind?: 'normal' | 'elite' | 'boss' | 'ambush' | 'event' | 'other';
+  forced?: boolean;
   floor_ids?: string[];
   map_location?: EncounterMapLocation;
   ally_slots?: EncounterAllySlot[];
@@ -407,6 +591,7 @@ export interface EncounterRecord extends WorkbenchRecordBase {
   enemy_slots?: EncounterEnemySlot[];
   battle_rules?: EncounterBattleRules;
   rewards?: EncounterRewards;
+  contract_rewards?: string[];
 }
 
 export interface ShopGoodsEntry {
@@ -419,6 +604,7 @@ export interface ShopGoodsEntry {
 
 export interface ShopRecord extends WorkbenchRecordBase {
   shop_kind?: 'merchant' | 'blacksmith' | 'apothecary' | 'pyramid_trader' | 'other';
+  npc_id?: string;
   currency_kind?: 'gold' | 'item' | 'tbd';
   currency_item_id?: string;
   floor_ids?: string[];
@@ -472,6 +658,7 @@ export interface CthulhuAbyssProject {
   meta: WorkbenchMeta;
   map: WorkbenchMapSection;
   databases: WorkbenchDatabases;
+  ca_contract?: CaContractEnvelopeMeta;
   /** 顶层未知字段（如 DSH 扩展、Godot 配置或历史保留字段）原样保留 */
   [extra: string]: unknown;
 }

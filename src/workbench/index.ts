@@ -11,4 +11,5 @@ export * from './projectStorage';
 export * from './dshCollaboration';
 export * from './godotExporter';
 export * from './combatAndEconomyAnalyzer';
+export * from './caContractCodec';
 

@@ -54,13 +54,11 @@ export function createBlankRecordTemplate(
   collection: WorkbenchDatabaseCollectionKey
 ): WorkbenchRecordBase {
   const id = allocateNextEntityId(project, collection);
+  const isCaProject = Boolean(project.ca_contract);
   const base: WorkbenchRecordBase = {
     id,
     name: '',
-    name_en: '',
-    description: '',
-    tags: [],
-    notes: '',
+    ...(isCaProject ? {} : { name_en: '', description: '', tags: [], notes: '' }),
     draft_status: 'draft',
   };
 
@@ -69,23 +67,31 @@ export function createBlankRecordTemplate(
       return {
         ...base,
         class_id: '',
+        ...(isCaProject
+          ? { role: 'melee_dps', weapon_type: 'blade', artifact_id: null, traits: [] }
+          : {
+              growth_data: {},
+              allowed_weapon_types: [],
+              exclusive_artifact_id: '',
+              background: '',
+              starting_equipment_ids: [],
+              skill_ids: [],
+              starting_buff_ids: [],
+            }),
         six_stats: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
-        growth_data: {},
-        allowed_weapon_types: [],
-        exclusive_artifact_id: '',
-        background: '',
-        starting_equipment_ids: [],
-        skill_ids: [],
-        starting_buff_ids: [],
       } as CharacterRecord;
     case 'classes':
       return {
         ...base,
-        role_positioning: '',
-        allowed_equipment_tags: [],
-        weapon_restrictions: [],
-        skill_ids: [],
-        class_attributes: {},
+        ...(isCaProject
+          ? { role: 'melee_dps', weapon_types: ['blade'] }
+          : {
+              role_positioning: '',
+              allowed_equipment_tags: [],
+              weapon_restrictions: [],
+              skill_ids: [],
+              class_attributes: {},
+            }),
       } as ClassRecord;
     case 'monsters':
       return {
@@ -94,106 +100,172 @@ export function createBlankRecordTemplate(
         level: null,
         model_id: 'slime',
         tint_color: '#22c55e',
-        hp: null,
-        atk: null,
-        def: null,
-        speed: null,
-        gold: null,
-        is_boss: false,
-        skill_ids: [],
-        buff_ids: [],
-        drop_item_ids: [],
-        drop_configs: [],
-        behavior_rules: '',
-        codex_info: '',
-        power_perception: '',
-        region: '',
-        floor_ids: [],
+        ...(isCaProject
+          ? {
+              region: 1,
+              difficulty_band: null,
+              tier: null,
+              hp_grade: 1,
+              patk_grade: 1,
+              pdef_grade: 1,
+              mdef_grade: 1,
+              speed: 100,
+              accuracy: 100,
+              evasion: 0,
+              traits: [],
+              drop_item_ids: [],
+            }
+          : {
+              hp: null,
+              atk: null,
+              def: null,
+              speed: null,
+              gold: null,
+              is_boss: false,
+              skill_ids: [],
+              buff_ids: [],
+              drop_item_ids: [],
+              drop_configs: [],
+              behavior_rules: '',
+              codex_info: '',
+              power_perception: '',
+              region: '',
+              floor_ids: [],
+            }),
       } as MonsterRecord;
     case 'equipments':
-      return {
-        ...base,
-        equipment_kind: 'weapon',
-        slot: 'weapon',
-        weapon_type: '',
-        rarity: '',
-        base_stats: {},
-        special_effects: [],
-        required_class_ids: [],
-        allowed_weapon_tags: [],
-        skill_ids: [],
-        buff_ids: [],
-        craft_material_ids: [],
-        craft_materials: [],
-        craft_cost: null,
-        sources: [],
-      } as EquipmentRecord;
+      return isCaProject
+        ? ({
+            ...base,
+            equipment_kind: 'weapon',
+            quality: 'common',
+            slot: 'weapon',
+            weapon_type: 'blade',
+            effects: [],
+          } as EquipmentRecord)
+        : ({
+            ...base,
+            equipment_kind: 'weapon',
+            slot: 'weapon',
+            weapon_type: '',
+            rarity: '',
+            base_stats: {},
+            special_effects: [],
+            required_class_ids: [],
+            allowed_weapon_tags: [],
+            skill_ids: [],
+            buff_ids: [],
+            craft_material_ids: [],
+            craft_materials: [],
+            craft_cost: null,
+            sources: [],
+          } as EquipmentRecord);
     case 'skills':
-      return {
-        ...base,
-        pp_cost: null,
-        target_type: '',
-        area_of_effect: '',
-        damage_or_heal: '',
-        duration: '',
-        trigger_condition: '',
-        effect_params: {},
-        buff_ids: [],
-        required_class_ids: [],
-      } as SkillRecord;
+      return isCaProject
+        ? ({
+            ...base,
+            owner_character_id: project.databases.characters[0]?.id ?? '',
+            learn_level: 1,
+            max_level: 1,
+            scarab_compatible: true,
+            effects: [],
+          } as SkillRecord)
+        : ({
+            ...base,
+            pp_cost: null,
+            target_type: '',
+            area_of_effect: '',
+            damage_or_heal: '',
+            duration: '',
+            trigger_condition: '',
+            effect_params: {},
+            buff_ids: [],
+            required_class_ids: [],
+          } as SkillRecord);
     case 'buffs':
-      return {
-        ...base,
-        polarity: 'buff',
-        effect_summary: '',
-        duration: '',
-        stack_rule: '',
-        trigger_condition: '',
-        dispel_method: '',
-        effect_params: {},
-      } as BuffRecord;
+      return isCaProject
+        ? ({
+            ...base,
+            category: 'buff',
+            polarity: 'buff',
+            stacks: null,
+            duration_spec: { unit: 'turn', value: null },
+            duration: '永久/未定',
+            dispellable: true,
+            effects: [],
+          } as BuffRecord)
+        : ({
+            ...base,
+            polarity: 'buff',
+            effect_summary: '',
+            duration: '',
+            stack_rule: '',
+            trigger_condition: '',
+            dispel_method: '',
+            effect_params: {},
+          } as BuffRecord);
     case 'items':
-      return {
-        ...base,
-        category: 'recovery',
-        item_subtype: 'potion',
-        rarity: '',
-        usage: '',
-        effect_description: '',
-        use_restrictions: '',
-        unsellable: false,
-        undroppable: false,
-        sources: [],
-        sell_price: null,
-        key_color: 'none',
-        value: null,
-        tint_color: '#fb7185',
-        model_id: 'potion_red',
-        buff_ids: [],
-        related_material_ids: [],
-        custom_attributes: {},
-      } as ItemRecord;
+      return isCaProject
+        ? ({
+            ...base,
+            category: 'consumable',
+            quality: 'common',
+            stack_limit: 1,
+            effects: [],
+            model_id: 'potion_red',
+            tint_color: '#fb7185',
+          } as ItemRecord)
+        : ({
+            ...base,
+            category: 'recovery',
+            item_subtype: 'potion',
+            rarity: '',
+            usage: '',
+            effect_description: '',
+            use_restrictions: '',
+            unsellable: false,
+            undroppable: false,
+            sources: [],
+            sell_price: null,
+            key_color: 'none',
+            value: null,
+            tint_color: '#fb7185',
+            model_id: 'potion_red',
+            buff_ids: [],
+            related_material_ids: [],
+            custom_attributes: {},
+          } as ItemRecord);
     case 'materials':
-      return {
-        ...base,
-        category: 'weapon_material',
-        tier: null,
-        rarity: '',
-        usage: '',
-        effect_description: '',
-        use_restrictions: '',
-        unsellable: false,
-        undroppable: false,
-        sources: [],
-        sell_price: null,
-        related_material_ids: [],
-        custom_attributes: {},
-      } as MaterialRecord;
+      return isCaProject
+        ? ({
+            ...base,
+            category: 'material',
+            quality: 'common',
+            stack_limit: 1,
+            material_line: 'weapon',
+            effects: [],
+          } as MaterialRecord)
+        : ({
+            ...base,
+            category: 'weapon_material',
+            tier: null,
+            rarity: '',
+            usage: '',
+            effect_description: '',
+            use_restrictions: '',
+            unsellable: false,
+            undroppable: false,
+            sources: [],
+            sell_price: null,
+            related_material_ids: [],
+            custom_attributes: {},
+          } as MaterialRecord);
     case 'chests_and_nodes':
       return {
         ...base,
         node_kind: 'chest',
         chest_tier: 'normal',
+        fixed: false,
         model_id: 'chest',
         tint_color: '#d97706',
         value: null,
@@ -210,7 +282,8 @@ export function createBlankRecordTemplate(
       return {
         ...base,
         altar_kind: 'blessing',
-        altar_archetype: 'custom',
+        altar_archetype: isCaProject ? 'ren' : 'custom',
+        region: null,
         model_id: 'altar_blessing',
         tint_color: '#fcd34d',
         cost_hp: null,
@@ -221,11 +294,12 @@ export function createBlankRecordTemplate(
         floor_ids: [],
         map_positions: [],
         tiers: [
-          { tier: 1, effect_summary: '', effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
-          { tier: 2, effect_summary: '', effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
-          { tier: 3, effect_summary: '', effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
-          { tier: 4, effect_summary: '', effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
+          { tier: 1, effect_summary: '', effects: [], effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
+          { tier: 2, effect_summary: '', effects: [], effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
+          { tier: 3, effect_summary: '', effects: [], effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
+          { tier: 4, effect_summary: '', effects: [], effect_params: {}, cost_summary: '', cost_params: {}, grant_buff_ids: [], effect_item_ids: [], duration_turns: null, status: 'tbd' },
         ],
+        rules: [],
         touch_rules: {
           globally_unique: true,
           independent_counter: true,
@@ -249,9 +323,10 @@ export function createBlankRecordTemplate(
       return {
         ...base,
         encounter_kind: 'normal',
+        forced: false,
         floor_ids: [],
         map_location: {
-          floor_id: '',
+          floor_id: project.map.floors[0]?.floor_id ?? '',
           cell_coord: null,
           trigger_type: 'step_on',
           region: '',
@@ -283,6 +358,7 @@ export function createBlankRecordTemplate(
       return {
         ...base,
         shop_kind: 'merchant',
+        npc_id: isCaProject ? 'npc_merchant' : '',
         currency_kind: 'gold',
         currency_item_id: '',
         floor_ids: [],
@@ -294,6 +370,7 @@ export function createBlankRecordTemplate(
       return {
         ...base,
         quest_kind: 'quest',
+        ...(isCaProject ? { giver_npc_id: 'npc_001', objectives: [] } : {}),
         prerequisite_quest_ids: [],
         target_monster_ids: [],
         reward_item_ids: [],
@@ -442,7 +519,7 @@ export function batchCloneDatabaseRecords(
 export interface BatchPatchPayload {
   category?: string;
   rarity?: string;
-  region?: string;
+  region?: number | string | null;
   draft_status?: RecordDraftStatus;
   equipment_kind?: string;
   slot?: string;

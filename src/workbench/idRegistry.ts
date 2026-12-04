@@ -59,10 +59,16 @@ export const DATABASE_COLLECTIONS: CollectionDescriptor[] = [
   },
 ];
 
-export const STABLE_ID_REGEX = /^[A-Z][A-Z0-9_]*-[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export const CA_CONTRACT_ID_REGEX = /^[a-z0-9_]+$/;
+export const UPPERCASE_STABLE_ID_REGEX = /^[A-Z][A-Z0-9_]*-[A-Za-z0-9][A-Za-z0-9_-]*$/;
+export const STABLE_ID_REGEX = /^([A-Z][A-Z0-9_]*-[A-Za-z0-9][A-Za-z0-9_-]*|[a-z0-9_]+)$/;
 
 export function isValidStableId(id: unknown): id is string {
   return typeof id === 'string' && STABLE_ID_REGEX.test(id.trim());
+}
+
+export function isValidCaContractId(id: unknown): id is string {
+  return typeof id === 'string' && CA_CONTRACT_ID_REGEX.test(id.trim());
 }
 
 export interface IdLocation {
@@ -156,7 +162,9 @@ export function buildProjectIdIndex(project: CthulhuAbyssProject): ProjectIdInde
 }
 
 /**
- * 基于当前项目中已占用的 ID，按 PREFIX-001 规则生成下一个稳定、不依赖显示名称的唯一 ID。
+ * 基于当前项目中已占用的 ID，生成下一个稳定、不依赖显示名称的唯一 ID：
+ * - 若项目已关联 CA 数据契约（ca_contract），生成符合 `^[a-z0-9_]+$` 规范的小写 ID（如 mob_001）
+ * - 否则按标准 `PREFIX-001` 规则生成
  */
 export function allocateNextEntityId(
   project: CthulhuAbyssProject,
@@ -165,9 +173,44 @@ export function allocateNextEntityId(
   minDigits = 3
 ): string {
   const desc = DATABASE_COLLECTIONS.find((c) => c.key === collection);
-  const prefix = (prefixOverride || desc?.defaultPrefix || 'ENT').toUpperCase();
   const { byId } = buildProjectIdIndex(project);
+  const preferCa = Boolean(project.ca_contract);
 
+  if (preferCa && !prefixOverride) {
+    const caPrefixMap: Record<WorkbenchDatabaseCollectionKey, string> = {
+      characters: 'char',
+      classes: 'class',
+      monsters: 'mob',
+      equipments: 'equip',
+      skills: 'skill',
+      buffs: 'buff',
+      items: 'item',
+      materials: 'mat',
+      chests_and_nodes: 'chest',
+      altars: 'altar',
+      quests: 'quest',
+      encounters: 'enc',
+      shops: 'shop',
+    };
+    const caPrefix = caPrefixMap[collection] ?? 'ent';
+    const seqPattern = new RegExp(`^${caPrefix}_(\\d+)$`);
+    let maxNum = 0;
+    for (const existingId of byId.keys()) {
+      const m = seqPattern.exec(existingId);
+      if (m) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+    let candidateNum = maxNum + 1;
+    while (true) {
+      const candidate = `${caPrefix}_${String(candidateNum).padStart(minDigits, '0')}`;
+      if (!byId.has(candidate)) return candidate;
+      candidateNum++;
+    }
+  }
+
+  const prefix = (prefixOverride || desc?.defaultPrefix || 'ENT').toUpperCase();
   const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const seqPattern = new RegExp(`^${escaped}-(\\d+)$`);
   let maxNum = 0;

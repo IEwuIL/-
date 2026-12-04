@@ -1,17 +1,18 @@
 import { cellKey, MAX_FLOOR_LEVEL, MAX_GRID_DIM, MIN_FLOOR_LEVEL, MIN_GRID_DIM, MODEL_CATALOG, ObjectType } from '../schema/magicTowerSchema';
 import { validateMagicTowerProject } from '../schema/validationEngine';
-import { buildProjectIdIndex, DATABASE_COLLECTIONS, isValidStableId } from './idRegistry';
+import { buildProjectIdIndex, CA_CONTRACT_ID_REGEX, DATABASE_COLLECTIONS, isValidStableId } from './idRegistry';
 import { checkSchemaVersion } from './schemaVersion';
 import {
   AltarRecord,
+  CharacterRecord,
   CthulhuAbyssProject,
   EncounterRecord,
   EquipmentRecord,
-  ItemRecord,
-  MapCellPlacement,
   MonsterRecord,
   ResourceNodeRecord,
   ShopRecord,
+  SkillRecord,
+  MapCellPlacement,
   WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
   WorkbenchValidationIssue,
@@ -49,6 +50,13 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     isArray: false,
     targetType: 'database',
     allowedTargetCollections: ['items', 'equipments'],
+  },
+  {
+    sourceCollection: 'characters',
+    field: 'artifact_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['equipments'],
   },
   {
     sourceCollection: 'characters',
@@ -132,6 +140,13 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
     isArray: true,
     targetType: 'database',
     allowedTargetCollections: ['materials', 'items'],
+  },
+  {
+    sourceCollection: 'skills',
+    field: 'owner_character_id',
+    isArray: false,
+    targetType: 'database',
+    allowedTargetCollections: ['characters'],
   },
   {
     sourceCollection: 'skills',
@@ -662,10 +677,13 @@ export function validateWorkbenchProject(
 
         // 未完成设计草稿提示（severity='info'，绝不阻止保存）
         const isMarkedDraft = typedRec.draft_status === 'draft';
+        const monRec = typedRec as MonsterRecord;
+        const hasMonsterGrades =
+          typeof monRec.hp_grade === 'number' && typeof monRec.patk_grade === 'number';
         const isMonsterMissingStats =
           desc.key === 'monsters' &&
-          (typeof (typedRec as MonsterRecord).hp !== 'number' ||
-            typeof (typedRec as MonsterRecord).atk !== 'number');
+          !hasMonsterGrades &&
+          (typeof monRec.hp !== 'number' || typeof monRec.atk !== 'number');
         const isEquipTbd =
           desc.key === 'equipments' &&
           Array.isArray((typedRec as EquipmentRecord).special_effects) &&
@@ -1435,6 +1453,144 @@ export function validateWorkbenchProject(
         sh.map_positions?.forEach((pos, pIdx) => {
           validateMapPlacement(pos, `databases.shops[${idx}].map_positions[${pIdx}]`, sh.id, shLabel);
         });
+        if (project.ca_contract && typeof sh.npc_id === 'string' && sh.npc_id.trim()) {
+          if (!CA_CONTRACT_ID_REGEX.test(sh.npc_id.trim())) {
+            issues.push({
+              id: `shop_npc_id_fmt_${idx}`,
+              severity: 'warning',
+              category: 'data_types',
+              path: `databases.shops[${idx}].npc_id`,
+              title: `商店「${shLabel}」npc_id 不符合契约格式`,
+              detail: `CA 契约要求 npc_id 匹配 ^[a-z0-9_]+$（当前为 ${sh.npc_id}）。`,
+              entity_id: sh.id,
+            });
+          }
+        }
+      });
+    }
+
+    // CA 契约扩展语义校验（monsters 难度分/档位、characters 神器、skills 35级位、quests npc_id 格式）
+    const VALID_CA_ELEMENTS = new Set(['fire', 'ice', 'thunder', 'wind', 'earth', 'light', 'dark']);
+    if (Array.isArray(project.databases.characters)) {
+      project.databases.characters.forEach((ch: CharacterRecord, idx) => {
+        if (!isPlainObject(ch)) return;
+        if (typeof ch.artifact_id === 'string' && ch.artifact_id.trim()) {
+          const hit = idIndex.databaseRecordsById.get(ch.artifact_id.trim());
+          if (hit && hit.collection === 'equipments') {
+            const eq = hit.record as EquipmentRecord;
+            if (eq.quality && eq.quality !== 'artifact') {
+              issues.push({
+                id: `char_artifact_quality_${idx}`,
+                severity: 'error',
+                category: 'reference_integrity',
+                path: `databases.characters[${idx}].artifact_id`,
+                title: `角色「${ch.name || ch.id}」专属神器品质非 artifact`,
+                detail: `契约要求 artifact_id 引用的装备 quality 必须为 artifact（当前为 ${eq.quality}）。`,
+                entity_id: ch.id,
+              });
+            }
+          }
+        }
+      });
+    }
+
+    if (Array.isArray(project.databases.monsters)) {
+      project.databases.monsters.forEach((mon: MonsterRecord, idx) => {
+        if (!isPlainObject(mon)) return;
+        if (mon.difficulty_band !== undefined && mon.difficulty_band !== null) {
+          if (
+            typeof mon.difficulty_band !== 'number' ||
+            !Number.isInteger(mon.difficulty_band) ||
+            mon.difficulty_band < 1 ||
+            mon.difficulty_band > 100
+          ) {
+            issues.push({
+              id: `mon_diff_band_${idx}`,
+              severity: 'error',
+              category: 'data_types',
+              path: `databases.monsters[${idx}].difficulty_band`,
+              title: `怪物「${mon.name || mon.id}」难度分越界`,
+              detail: `difficulty_band 应为 1~100 整数（来源“难度 X 分”），实际为 ${String(mon.difficulty_band)}。`,
+              entity_id: mon.id,
+            });
+          }
+        }
+        for (const gk of ['hp_grade', 'patk_grade', 'pdef_grade', 'mdef_grade'] as const) {
+          const gv = mon[gk];
+          if (gv !== undefined && gv !== null && (typeof gv !== 'number' || !Number.isInteger(gv) || gv < 1 || gv > 10)) {
+            issues.push({
+              id: `mon_grade_${gk}_${idx}`,
+              severity: 'error',
+              category: 'data_types',
+              path: `databases.monsters[${idx}].${gk}`,
+              title: `怪物「${mon.name || mon.id}」${gk} 档位无效`,
+              detail: `${gk} 应为 1~10 整数，实际为 ${String(gv)}。`,
+              entity_id: mon.id,
+            });
+          }
+        }
+        if (typeof mon.evasion === 'number' && (mon.evasion < 0 || mon.evasion > 50)) {
+          issues.push({
+            id: `mon_evasion_${idx}`,
+            severity: 'error',
+            category: 'data_types',
+            path: `databases.monsters[${idx}].evasion`,
+            title: `怪物「${mon.name || mon.id}」闪避超出 0~50 上限`,
+            detail: `CA 契约要求闪避 ≤ 50，实际为 ${mon.evasion}。`,
+            entity_id: mon.id,
+          });
+        }
+        for (const ef of ['affinity', 'resistance'] as const) {
+          const obj = mon[ef];
+          if (isPlainObject(obj)) {
+            const bad = Object.keys(obj).filter((k) => !VALID_CA_ELEMENTS.has(k));
+            if (bad.length > 0) {
+              issues.push({
+                id: `mon_elem_key_${ef}_${idx}`,
+                severity: 'error',
+                category: 'data_types',
+                path: `databases.monsters[${idx}].${ef}`,
+                title: `怪物「${mon.name || mon.id}」${ef} 存在非法元素键`,
+                detail: `仅允许 7 元素键，发现：${bad.join(', ')}。`,
+                entity_id: mon.id,
+              });
+            }
+          }
+        }
+      });
+    }
+
+    if (Array.isArray(project.databases.skills)) {
+      project.databases.skills.forEach((sk: SkillRecord, idx) => {
+        if (!isPlainObject(sk)) return;
+        if (sk.learn_level === 35 && (sk.max_level !== 1 || sk.scarab_compatible !== false)) {
+          issues.push({
+            id: `skill_lv35_rule_${idx}`,
+            severity: 'error',
+            category: 'data_types',
+            path: `databases.skills[${idx}]`,
+            title: `技能「${sk.name || sk.id}」35 级位规则不符`,
+            detail: 'CA 契约要求 learn_level=35 时必须 max_level=1 且 scarab_compatible=false。',
+            entity_id: sk.id,
+          });
+        }
+      });
+    }
+
+    if (project.ca_contract && Array.isArray(project.databases.quests)) {
+      project.databases.quests.forEach((q, idx) => {
+        if (!isPlainObject(q)) return;
+        if (typeof q.giver_npc_id === 'string' && q.giver_npc_id.trim() && !CA_CONTRACT_ID_REGEX.test(q.giver_npc_id.trim())) {
+          issues.push({
+            id: `quest_npc_id_fmt_${idx}`,
+            severity: 'warning',
+            category: 'data_types',
+            path: `databases.quests[${idx}].giver_npc_id`,
+            title: `任务「${q.name || q.id}」giver_npc_id 不符合契约格式`,
+            detail: `CA 契约要求 giver_npc_id 匹配 ^[a-z0-9_]+$（当前为 ${q.giver_npc_id}）。`,
+            entity_id: q.id,
+          });
+        }
       });
     }
   }

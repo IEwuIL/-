@@ -1,0 +1,390 @@
+{
+  "generated_at": "2026-12-04T14:16:07+08:00",
+  "converter": "convert_xlsx.py v0.1",
+  "schema_version": "0.1.1",
+  "inputs": {
+    "xlsx": {
+      "path": "C:\\Users\\93716\\Desktop\\CA设定集.xlsx",
+      "sha256": "b5729d9f3fe8ead6440d256588ab79abc532e9f3a0031a7fc3e4a347219a190e"
+    },
+    "monster_txt": {
+      "path": "C:\\Users\\93716\\Desktop\\CA怪物.txt",
+      "sha256": "341160d9a97212d533d9eaf5f0995245613a89c234b90ee42b6af8cdf6e8fc0a"
+    },
+    "altar_txt": {
+      "path": "C:\\Users\\93716\\Desktop\\CA祭坛和宝箱.txt",
+      "sha256": "7001c2e445ae30d9cd6faadb52ae6399dd8cbd3ee0cfc4076dc85fbac822d5ca"
+    }
+  },
+  "outputs": {
+    "contract": "converted\\contract_from_source.json",
+    "report": "converted\\转换报告.json"
+  },
+  "counts": {
+    "characters": 9,
+    "classes": 9,
+    "monsters": 19,
+    "weapons": 3,
+    "chests": 5,
+    "altars": 9
+  },
+  "skipped": [
+    {
+      "collection": "characters",
+      "name": "(第15行，名号'-')",
+      "reason": "同一角色的第二职业形态（贤者），契约 character 不支持多形态，未转换",
+      "source": "CA设定集.xlsx / 主面板!B15"
+    },
+    {
+      "collection": "characters",
+      "name": "**所有角色都带着独一无二的缺陷，痛苦…",
+      "reason": "角色总述文字，非角色行",
+      "source": "CA设定集.xlsx / 主面板!B24"
+    },
+    {
+      "collection": "monsters",
+      "name": "折翼天使骸",
+      "reason": "区域无法确定（范围：第三区域/第四区域交界）；region 必填 1–5，未猜测",
+      "source": "CA怪物.txt!L171"
+    },
+    {
+      "collection": "monsters",
+      "name": "千面疫医",
+      "reason": "区域无法确定（范围：第三区域/第四区域）；region 必填 1–5，未猜测",
+      "source": "CA怪物.txt!L197"
+    }
+  ],
+  "unmapped_fields": [
+    {
+      "collection": "characters",
+      "record_id": "char_leiyu",
+      "field": "role",
+      "source": "CA设定集.xlsx / 主面板!G17",
+      "note": "源定位 '物理 / 近战 / 控场' 的物理/魔法控场细分未入枚举，统一为 control"
+    },
+    {
+      "collection": "characters",
+      "record_id": "char_muse",
+      "field": "role",
+      "source": "CA设定集.xlsx / 主面板!G18",
+      "note": "源定位 '物理 / 远程 / 控场' 的物理/魔法控场细分未入枚举，统一为 control"
+    },
+    {
+      "collection": "characters",
+      "record_id": "char_zuiquan",
+      "field": "role",
+      "source": "CA设定集.xlsx / 主面板!G19",
+      "note": "源定位 '魔法 / 近战 / 控场' 的物理/魔法控场细分未入枚举，统一为 control"
+    },
+    {
+      "collection": "characters",
+      "record_id": "char_wuxin",
+      "field": "role",
+      "source": "CA设定集.xlsx / 主面板!G20",
+      "note": "源定位 '魔法 / 远程 / 控场' 的物理/魔法控场细分未入枚举，统一为 control"
+    },
+    {
+      "collection": "characters",
+      "record_id": "char_gufang",
+      "field": "artifact_id",
+      "source": "CA设定集.xlsx / 主面板!I23",
+      "note": "神器 '沦陷' 在『武器大全』神器行中不存在，artifact_id 置 null"
+    }
+  ],
+  "pending_fields": [
+    {
+      "collection": "characters",
+      "record_id": "char_zuiquan",
+      "field": "traits",
+      "note": "神意特质只有一个标签（'赐予力：'），源未给效果描述"
+    },
+    {
+      "collection": "characters",
+      "record_id": "char_gufang",
+      "field": "role",
+      "note": "源定位 '魔法 / 远程 / 增益'（增益）无枚举，暂映射 healer，待确认"
+    },
+    {
+      "collection": "weapons",
+      "record_id": "weapon_xinyue",
+      "field": "effects",
+      "note": "源行有名称但效果为空（第13行）"
+    },
+    {
+      "collection": "weapons",
+      "record_id": "weapon_poxiao",
+      "field": "effects",
+      "note": "源行有名称但效果为空（第14行）"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_sand_worm",
+      "field": "traits",
+      "note": "源写『无』"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_ash_walker",
+      "field": "traits",
+      "note": "源写『无』"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_whisperer",
+      "field": "traits",
+      "note": "源写『无』"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_salt_colossus",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_thousand_eye_moss_beast",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_faceless_night_watch",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_skull_split_priest",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_slag_dwarf",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_molten_heart_golem",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_abyss_rune_smith",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_black_blood_driller",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_rusted_temple_knight",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_void_griffin_skeleton",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_starfall_mutant",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_stitched_relic",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_nameless_inscriber",
+      "field": "tier",
+      "note": "源标注「高危精英」不是明确的『精英』，按规则保留 null"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_nameless_inscriber",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_abyss_surveyor",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_unnamable_scale",
+      "field": "tier",
+      "note": "源标注「区域顶级守卫」不是明确的『精英』，按规则保留 null"
+    },
+    {
+      "collection": "monsters",
+      "record_id": "mob_unnamable_scale",
+      "field": "traits",
+      "note": "源未给特性行"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_normal",
+      "field": "fixed",
+      "note": "源只描述摆放位置/生成条件，未说明内容是否固定；暂 false"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_normal",
+      "field": "contents",
+      "note": "源为奖品池描述，未给出具体 item id；contents=[]"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_silver",
+      "field": "fixed",
+      "note": "源只描述摆放位置/生成条件，未说明内容是否固定；暂 false"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_silver",
+      "field": "contents",
+      "note": "源为奖品池描述，未给出具体 item id；contents=[]"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_gold",
+      "field": "fixed",
+      "note": "源只描述摆放位置/生成条件，未说明内容是否固定；暂 false"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_gold",
+      "field": "contents",
+      "note": "源为奖品池描述，未给出具体 item id；contents=[]"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_rainbow",
+      "field": "fixed",
+      "note": "源只描述摆放位置/生成条件，未说明内容是否固定；暂 false"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_rainbow",
+      "field": "contents",
+      "note": "源为奖品池描述，未给出具体 item id；contents=[]"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_red",
+      "field": "fixed",
+      "note": "源只描述摆放位置/生成条件，未说明内容是否固定；暂 false"
+    },
+    {
+      "collection": "chests",
+      "record_id": "chest_red",
+      "field": "contents",
+      "note": "源为奖品池描述，未给出具体 item id；contents=[]"
+    },
+    {
+      "collection": "altars",
+      "record_id": "altar_khepri",
+      "field": "effects_by_tier",
+      "note": "源未给分档数值，四档文本相同"
+    }
+  ],
+  "source_map": {
+    "$.collections.characters[0]": "CA设定集.xlsx / 主面板!B12",
+    "$.collections.characters[1]": "CA设定集.xlsx / 主面板!B13",
+    "$.collections.characters[2]": "CA设定集.xlsx / 主面板!B14",
+    "$.collections.characters[3]": "CA设定集.xlsx / 主面板!B17",
+    "$.collections.characters[4]": "CA设定集.xlsx / 主面板!B18",
+    "$.collections.characters[5]": "CA设定集.xlsx / 主面板!B19",
+    "$.collections.characters[6]": "CA设定集.xlsx / 主面板!B20",
+    "$.collections.characters[7]": "CA设定集.xlsx / 主面板!B22",
+    "$.collections.characters[8]": "CA设定集.xlsx / 主面板!B23",
+    "$.collections.monsters[0]": "CA怪物.txt!L4",
+    "$.collections.monsters[1]": "CA怪物.txt!L19",
+    "$.collections.monsters[2]": "CA怪物.txt!L34",
+    "$.collections.monsters[3]": "CA怪物.txt!L49",
+    "$.collections.monsters[4]": "CA怪物.txt!L65",
+    "$.collections.monsters[5]": "CA怪物.txt!L78",
+    "$.collections.monsters[6]": "CA怪物.txt!L91",
+    "$.collections.monsters[7]": "CA怪物.txt!L104",
+    "$.collections.monsters[8]": "CA怪物.txt!L118",
+    "$.collections.monsters[9]": "CA怪物.txt!L131",
+    "$.collections.monsters[10]": "CA怪物.txt!L144",
+    "$.collections.monsters[11]": "CA怪物.txt!L157",
+    "$.collections.monsters[12]": "CA怪物.txt!L184",
+    "$.collections.monsters[13]": "CA怪物.txt!L210",
+    "$.collections.monsters[14]": "CA怪物.txt!L224",
+    "$.collections.monsters[15]": "CA怪物.txt!L237",
+    "$.collections.monsters[16]": "CA怪物.txt!L250",
+    "$.collections.monsters[17]": "CA怪物.txt!L263",
+    "$.collections.monsters[18]": "CA怪物.txt!L276",
+    "$.collections.weapons[0]": "CA设定集.xlsx / 武器大全（神器行）",
+    "$.collections.weapons[1]": "CA设定集.xlsx / 武器大全（神器行）",
+    "$.collections.weapons[2]": "CA设定集.xlsx / 武器大全（神器行）",
+    "$.collections.chests[0]": "CA祭坛和宝箱.txt!L4",
+    "$.collections.chests[1]": "CA祭坛和宝箱.txt!L5",
+    "$.collections.chests[2]": "CA祭坛和宝箱.txt!L6",
+    "$.collections.chests[3]": "CA祭坛和宝箱.txt!L7",
+    "$.collections.chests[4]": "CA祭坛和宝箱.txt!L8",
+    "$.collections.altars[0]": "CA祭坛和宝箱.txt!L16",
+    "$.collections.altars[1]": "CA祭坛和宝箱.txt!L17",
+    "$.collections.altars[2]": "CA祭坛和宝箱.txt!L18",
+    "$.collections.altars[3]": "CA祭坛和宝箱.txt!L19",
+    "$.collections.altars[4]": "CA祭坛和宝箱.txt!L20",
+    "$.collections.altars[5]": "CA祭坛和宝箱.txt!L21",
+    "$.collections.altars[6]": "CA祭坛和宝箱.txt!L22",
+    "$.collections.altars[7]": "CA祭坛和宝箱.txt!L23",
+    "$.collections.altars[8]": "CA祭坛和宝箱.txt!L24"
+  },
+  "validation": {
+    "error_count": 0,
+    "warning_count": 5,
+    "errors": [],
+    "warnings": [
+      {
+        "level": "warning",
+        "code": "W-CHEST-EMPTY",
+        "path": "$.collections.chests[0]",
+        "message": "contents 为空：表示“内容未定”，导出前应由设计确认"
+      },
+      {
+        "level": "warning",
+        "code": "W-CHEST-EMPTY",
+        "path": "$.collections.chests[1]",
+        "message": "contents 为空：表示“内容未定”，导出前应由设计确认"
+      },
+      {
+        "level": "warning",
+        "code": "W-CHEST-EMPTY",
+        "path": "$.collections.chests[2]",
+        "message": "contents 为空：表示“内容未定”，导出前应由设计确认"
+      },
+      {
+        "level": "warning",
+        "code": "W-CHEST-EMPTY",
+        "path": "$.collections.chests[3]",
+        "message": "contents 为空：表示“内容未定”，导出前应由设计确认"
+      },
+      {
+        "level": "warning",
+        "code": "W-CHEST-EMPTY",
+        "path": "$.collections.chests[4]",
+        "message": "contents 为空：表示“内容未定”，导出前应由设计确认"
+      }
+    ]
+  }
+}

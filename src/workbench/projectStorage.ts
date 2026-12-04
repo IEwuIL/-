@@ -1,4 +1,9 @@
 import { sanitizeIdentifier } from '../schema/magicTowerSchema';
+import {
+  CA_CONTRACT_SCHEMA_VERSION,
+  CaContractValidationResult,
+  exportWorkbenchToCaContract,
+} from './caContractCodec';
 import type { ApprovalAuditRecord, DshCandidateBatch } from './dshCollaboration';
 import type { GodotAuthorizedIntegrationRecord, GodotStagedExportRecord } from './godotExporter';
 import { exportWorkbenchProject, importWorkbenchProject } from './projectSerializer';
@@ -568,24 +573,12 @@ interface BrowserSavePickerWindow extends Window {
   }) => Promise<FileSystemFileHandle>;
 }
 
-export async function saveProjectToDiskFile(
-  project: CthulhuAbyssProject,
-  suggestedFileName?: string
+async function writeJsonTextToDiskFile(
+  jsonText: string,
+  fileName: string,
+  pickerDescription: string,
+  acceptExtensions: string[]
 ): Promise<DiskSaveOutcome> {
-  const fileName =
-    suggestedFileName || `${sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss')}.abyss.json`;
-
-  let jsonText: string;
-  try {
-    jsonText = exportWorkbenchProject(project).jsonText;
-    JSON.parse(jsonText);
-  } catch (err) {
-    return {
-      ok: false,
-      error: formatStorageError(err, '生成导出文件失败'),
-    };
-  }
-
   const pickerWin = typeof window !== 'undefined' ? (window as BrowserSavePickerWindow) : undefined;
   if (pickerWin && typeof pickerWin.showSaveFilePicker === 'function') {
     try {
@@ -593,8 +586,8 @@ export async function saveProjectToDiskFile(
         suggestedName: fileName,
         types: [
           {
-            description: 'Cthulhu Abyss Workbench Project (.abyss.json)',
-            accept: { 'application/json': ['.abyss.json', '.json'] },
+            description: pickerDescription,
+            accept: { 'application/json': acceptExtensions },
           },
         ],
       });
@@ -637,6 +630,66 @@ export async function saveProjectToDiskFile(
       error: formatStorageError(err, '触发文件下载失败'),
     };
   }
+}
+
+export async function saveProjectToDiskFile(
+  project: CthulhuAbyssProject,
+  suggestedFileName?: string
+): Promise<DiskSaveOutcome> {
+  const fileName =
+    suggestedFileName || `${sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss')}.abyss.json`;
+
+  let jsonText: string;
+  try {
+    jsonText = exportWorkbenchProject(project).jsonText;
+    JSON.parse(jsonText);
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatStorageError(err, '生成导出文件失败'),
+    };
+  }
+
+  return writeJsonTextToDiskFile(
+    jsonText,
+    fileName,
+    'Cthulhu Abyss Workbench Project (.abyss.json)',
+    ['.abyss.json', '.json']
+  );
+}
+
+export type CaContractDiskSaveOutcome = DiskSaveOutcome & {
+  validation?: CaContractValidationResult;
+};
+
+export async function saveCaContractToDiskFile(
+  project: CthulhuAbyssProject,
+  suggestedFileName?: string
+): Promise<CaContractDiskSaveOutcome> {
+  const fileName =
+    suggestedFileName || `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`;
+
+  let jsonText: string;
+  let validation: CaContractValidationResult;
+  try {
+    const exported = exportWorkbenchToCaContract(project);
+    jsonText = exported.jsonText;
+    validation = exported.validation;
+    JSON.parse(jsonText);
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatStorageError(err, '生成 CA 数据契约 JSON 失败'),
+    };
+  }
+
+  const res = await writeJsonTextToDiskFile(
+    jsonText,
+    fileName,
+    `Cthulhu Abyss CA Data Contract v${CA_CONTRACT_SCHEMA_VERSION} (.json)`,
+    ['.json']
+  );
+  return { ...res, validation };
 }
 
 // --- Batch 7: DSH Collaboration Queue, Audit Logs & Godot Integration Records ---

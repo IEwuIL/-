@@ -8,9 +8,11 @@ import {
 } from '../schema/magicTowerSchema';
 import { buildRuntimeExport, formatFloorTag } from '../schema/defaultProject';
 import {
+  CA_CONTRACT_SCHEMA_VERSION,
   CthulhuAbyssProject,
   DATABASE_COLLECTIONS,
   exportWorkbenchProject,
+  exportWorkbenchToCaContract,
   UnknownFieldEntry,
   WORKBENCH_SCHEMA_VERSION,
   WorkbenchValidationReport,
@@ -29,7 +31,7 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
   workbenchValidation,
   unknownFields,
 }) => {
-  const [sampleMode, setSampleMode] = useState<'workbench' | 'runtime' | 'schema' | 'project'>(
+  const [sampleMode, setSampleMode] = useState<'workbench' | 'ca_contract' | 'runtime' | 'schema' | 'project'>(
     'workbench'
   );
   const [copied, setCopied] = useState(false);
@@ -43,12 +45,19 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
     () => exportWorkbenchProject(workbenchProject),
     [workbenchProject]
   );
+  const {
+    jsonText: caContractText,
+    fingerprint: caContractFingerprint,
+    validation: caContractValidation,
+  } = useMemo(() => exportWorkbenchToCaContract(workbenchProject), [workbenchProject]);
   const schemaText = useMemo(() => JSON.stringify(RUNTIME_JSON_SCHEMA_DOC, null, 2), []);
   const projectText = useMemo(() => JSON.stringify(project, null, 2), [project]);
 
   const activeCode =
     sampleMode === 'workbench'
       ? workbenchText
+      : sampleMode === 'ca_contract'
+      ? caContractText
       : sampleMode === 'runtime'
       ? jsonText
       : sampleMode === 'schema'
@@ -89,6 +98,18 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const handleDownloadCaContract = () => {
+    const blob = new Blob([caContractText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div className="w-full h-full overflow-y-auto bg-[#0b0e14] px-6 py-8">
       <div className="max-w-[1260px] mx-auto space-y-8">
@@ -98,12 +119,16 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
               统一数据底座、Schema 版本管理与契约样例
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
-              工作台统一使用 CthulhuAbyssProject（Schema v{WORKBENCH_SCHEMA_VERSION}）承载元信息、多楼层地图与 11 类可扩展数据库集合；Godot 4 仍作为唯一正式运行时环境，按楼层导出确定性 .glb 与 .runtime.json。
+              工作台统一使用 CthulhuAbyssProject（Schema v{WORKBENCH_SCHEMA_VERSION}）承载元信息、多楼层地图与 13 类可扩展数据库集合，并支持与 CA 数据契约 v{CA_CONTRACT_SCHEMA_VERSION}（16 集合）双向无损互通。
             </p>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 font-mono-tabular pt-1">
               <span>工作台 Schema: v{workbenchProject.schema_version}</span>
               <span aria-hidden="true">·</span>
               <span>工作台哈希: {workbenchFingerprint}</span>
+              <span aria-hidden="true">·</span>
+              <span className={caContractValidation.valid ? 'text-emerald-400' : 'text-rose-400'}>
+                CA契约校验: {caContractValidation.errorCount}错 / {caContractValidation.warningCount}警 ({caContractFingerprint})
+              </span>
               <span aria-hidden="true">·</span>
               <span>当前楼层: {formatFloorTag(activeFloor.floor_level)} ({activeFloor.floor_id})</span>
               <span aria-hidden="true">·</span>
@@ -112,6 +137,14 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadCaContract}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg border border-emerald-400/40 bg-emerald-500/15 hover:bg-emerald-500/25 text-xs font-semibold text-emerald-200 cursor-pointer whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              <span>导出 CA 数据契约 (.json)</span>
+            </button>
             <button
               type="button"
               onClick={handleDownloadWorkbench}
@@ -267,6 +300,7 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
                 {(
                   [
                     ['workbench', '统一项目容器 (.abyss v2)'],
+                    ['ca_contract', `CA 数据契约 (v${CA_CONTRACT_SCHEMA_VERSION})`],
                     ['runtime', '运行时导出 (.runtime v1)'],
                     ['schema', '运行时 JSON Schema'],
                     ['project', '地图兼容视图 (.mtproj)'],

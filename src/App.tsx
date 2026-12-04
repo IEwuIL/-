@@ -56,6 +56,7 @@ import {
   redoHistory,
   replacePresentWithoutHistory,
   resetHistoryState,
+  saveCaContractToDiskFile,
   saveProjectCollaborationState,
   saveProjectRecord,
   saveProjectToDiskFile,
@@ -506,7 +507,43 @@ export default function App() {
       historyMeta?: HistoryChangeMeta
     ) => {
       commitWorkbenchChange(
-        (prevWb) => applyMapProjectUpdate(prevWb, updater),
+        (prevWb) => {
+          const updated = applyMapProjectUpdate(prevWb, updater);
+          const prevFloorMap = new Map(prevWb.map.floors.map((f) => [f.floor_id, f]));
+          const hasModifiedPlaceholder = updated.map.floors.some((fl) => {
+            if (!fl._contract_placeholder) return false;
+            const prevFl = prevFloorMap.get(fl.floor_id);
+            return (
+              !prevFl ||
+              prevFl.cells !== fl.cells ||
+              prevFl.cell_overrides !== fl.cell_overrides ||
+              prevFl.grid !== fl.grid ||
+              prevFl.floor_name !== fl.floor_name ||
+              prevFl.floor_level !== fl.floor_level
+            );
+          });
+          if (!hasModifiedPlaceholder) return updated;
+          return {
+            ...updated,
+            map: {
+              ...updated.map,
+              floors: updated.map.floors.map((fl) => {
+                if (!fl._contract_placeholder) return fl;
+                const prevFl = prevFloorMap.get(fl.floor_id);
+                const modified =
+                  !prevFl ||
+                  prevFl.cells !== fl.cells ||
+                  prevFl.cell_overrides !== fl.cell_overrides ||
+                  prevFl.grid !== fl.grid ||
+                  prevFl.floor_name !== fl.floor_name ||
+                  prevFl.floor_level !== fl.floor_level;
+                if (!modified) return fl;
+                const { _contract_placeholder: _ignored, ...rest } = fl;
+                return rest;
+              }),
+            },
+          };
+        },
         historyMeta ?? { label: '编辑地图数据', scope: 'map' }
       );
     },
@@ -869,9 +906,33 @@ export default function App() {
         return false;
       }
       await handleImportWorkbenchProject(res.project, fileName);
-      showNotice(
-        `已打开文件「${fileName}」${res.migratedFromLegacy ? `（已从 v${res.migratedFromLegacy} 迁移）` : ''}`
-      );
+      if (res.importedFormat === 'ca_contract') {
+        const db = res.project.databases;
+        const warnCount = res.contractValidation?.warningCount ?? 0;
+        const entityTotal =
+          (db.characters?.length ?? 0) +
+          (db.classes?.length ?? 0) +
+          (db.monsters?.length ?? 0) +
+          (db.equipments?.length ?? 0) +
+          (db.skills?.length ?? 0) +
+          (db.buffs?.length ?? 0) +
+          (db.items?.length ?? 0) +
+          (db.materials?.length ?? 0) +
+          (db.chests_and_nodes?.length ?? 0) +
+          (db.altars?.length ?? 0) +
+          (db.quests?.length ?? 0) +
+          (db.encounters?.length ?? 0) +
+          (db.shops?.length ?? 0);
+        showNotice(
+          `已导入 CA 数据契约「${fileName}」：共 ${entityTotal} 条设计数据${
+            warnCount > 0 ? `（含 ${warnCount} 条待确认警告，如空宝箱）` : ''
+          }`
+        );
+      } else {
+        showNotice(
+          `已打开文件「${fileName}」${res.migratedFromLegacy ? `（已从 v${res.migratedFromLegacy} 迁移）` : ''}`
+        );
+      }
       return true;
     },
     [handleImportWorkbenchProject, showNotice]
@@ -946,6 +1007,26 @@ export default function App() {
       showNotice(res.note);
     },
     [workbenchProject, storageId, refreshRecentList, showNotice]
+  );
+
+  const handleExportCaContractDiskFile = useCallback(
+    async (suggestedName: string) => {
+      const res = await saveCaContractToDiskFile(workbenchProject, suggestedName);
+      if (!res.ok) {
+        if (res.cancelled) {
+          showNotice('已取消 CA 数据契约导出');
+          return;
+        }
+        showNotice(`CA 数据契约导出失败：${res.error}`);
+        return;
+      }
+      const warnSuffix =
+        res.validation && (res.validation.errorCount > 0 || res.validation.warningCount > 0)
+          ? `（校验：${res.validation.errorCount} 错误，${res.validation.warningCount} 警告）`
+          : '（契约校验通过）';
+      showNotice(`${res.note}${warnSuffix}`);
+    },
+    [workbenchProject, showNotice]
   );
 
   const handleUpdateProjectMeta = useCallback(
@@ -1536,6 +1617,7 @@ export default function App() {
         onSaveCurrentBeforeSwitch={handleSaveProject}
         onSaveAsNewLocal={handleSaveAsNewLocal}
         onSaveAsDiskFile={handleSaveAsDiskFile}
+        onExportCaContractDiskFile={handleExportCaContractDiskFile}
         onUpdateProjectMeta={handleUpdateProjectMeta}
       />
     </div>
