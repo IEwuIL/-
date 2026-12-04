@@ -732,6 +732,37 @@ export function duplicateActiveFloor(project: MagicTowerProjectSource): MagicTow
   const newFloorId = makeFloorId(nextLevel, existingIds);
 
   const deepCloned = JSON.parse(JSON.stringify(active)) as TowerFloor;
+  const existingGimmickIds = new Set<string>();
+  for (const fl of project.floors) {
+    for (const g of fl.gimmicks ?? []) existingGimmickIds.add(g.id);
+  }
+  const gimmickIdRemap = new Map<string, string>();
+  const clonedGimmicks = Array.isArray(deepCloned.gimmicks)
+    ? deepCloned.gimmicks.map((g, idx) => {
+        let nextGid = `GMK-${newFloorId}-${String(idx + 1).padStart(3, '0')}`;
+        while (existingGimmickIds.has(nextGid)) {
+          nextGid = `GMK-${newFloorId}-${String(idx + 1).padStart(3, '0')}_${Math.random().toString(36).slice(2, 5)}`;
+        }
+        existingGimmickIds.add(nextGid);
+        gimmickIdRemap.set(g.id, nextGid);
+        return { ...g, id: nextGid };
+      })
+    : undefined;
+
+  if (clonedGimmicks) {
+    for (const g of clonedGimmicks) {
+      g.linked_gimmick_refs = (g.linked_gimmick_refs ?? []).map((ref) =>
+        ref.floor_id === active.floor_id
+          ? {
+              ...ref,
+              floor_id: newFloorId,
+              gimmick_id: gimmickIdRemap.get(ref.gimmick_id) ?? ref.gimmick_id,
+            }
+          : ref
+      );
+    }
+  }
+
   const cloned: TowerFloor = {
     ...deepCloned,
     floor_id: newFloorId,
@@ -740,6 +771,7 @@ export function duplicateActiveFloor(project: MagicTowerProjectSource): MagicTow
     grid: { ...deepCloned.grid },
     cells: deepCloned.cells.map((r) => [...r]),
     cell_overrides: deepCloned.cell_overrides ?? {},
+    ...(clonedGimmicks ? { gimmicks: clonedGimmicks } : {}),
   };
 
   const brushMap = buildBrushLookup(project.brushes);
@@ -929,6 +961,17 @@ export function resizeFloorGrid(
       ? Object.fromEntries(Object.entries(floor.extra_placements).filter(([k]) => inBounds(k)))
       : undefined;
 
+    const nextGimmicks = floor.gimmicks
+      ? floor.gimmicks
+          .filter((g) => g.row >= 0 && g.row < rows && g.col >= 0 && g.col < cols)
+          .map((g) => ({
+            ...g,
+            affected_cells: (g.affected_cells ?? []).filter(
+              (pt) => pt.row >= 0 && pt.row < rows && pt.col >= 0 && pt.col < cols
+            ),
+          }))
+      : undefined;
+
     return {
       ...floor,
       grid: { ...floor.grid, rows, cols },
@@ -937,6 +980,7 @@ export function resizeFloorGrid(
       ...(nextZones ? { zone_cells: nextZones } : {}),
       ...(nextIntentional ? { intentional_unreachable_cells: nextIntentional } : {}),
       ...(nextExtras ? { extra_placements: nextExtras } : {}),
+      ...(nextGimmicks ? { gimmicks: nextGimmicks } : {}),
     };
   });
 }

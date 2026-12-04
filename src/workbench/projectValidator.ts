@@ -1662,7 +1662,111 @@ export function validateWorkbenchProject(
           });
         }
       }
+      if (Array.isArray(fl.gimmicks)) {
+        const gIds = new Set<string>();
+        fl.gimmicks.forEach((gm, gIdx) => {
+          if (!gm || typeof gm.id !== 'string') return;
+          if (gIds.has(gm.id)) {
+            issues.push({
+              id: `gimmick_dup_id_${fIdx}_${gIdx}`,
+              severity: 'error',
+              category: 'duplicate_ids',
+              path: `map.floors[${fIdx}].gimmicks[${gIdx}].id`,
+              title: `楼层 ${fl.floor_id} 存在重复机关 ID：${gm.id}`,
+              detail: `请保证机关 ID 唯一，避免联动与阶段引用冲突。`,
+            });
+          }
+          gIds.add(gm.id);
+        });
+      }
     });
+  }
+
+  if (isPlainObject(project.puzzle_design)) {
+    const pd = project.puzzle_design;
+    const roomIds = new Set<string>();
+    const floorIds = new Set<string>((project.map?.floors ?? []).map((fl) => fl.floor_id));
+    const allGimmickIdsByFloor = new Map<string, Set<string>>();
+    const allGimmickIds = new Set<string>();
+    (project.map?.floors ?? []).forEach((fl) => {
+      const s = new Set<string>();
+      (fl.gimmicks ?? []).forEach((g) => {
+        if (g?.id) {
+          s.add(g.id);
+          allGimmickIds.add(g.id);
+        }
+      });
+      allGimmickIdsByFloor.set(fl.floor_id, s);
+    });
+
+    if (Array.isArray(pd.rooms)) {
+      pd.rooms.forEach((rm, rIdx) => {
+        if (!rm || typeof rm.id !== 'string') return;
+        if (roomIds.has(rm.id)) {
+          issues.push({
+            id: `room_dup_id_${rIdx}`,
+            severity: 'error',
+            category: 'duplicate_ids',
+            path: `puzzle_design.rooms[${rIdx}].id`,
+            title: `特殊房间 ID 重复：${rm.id}`,
+            detail: `存在多个相同 ID 的房间定义，请确保房间 ID 唯一。`,
+          });
+        }
+        roomIds.add(rm.id);
+        if (rm.floor_id && !floorIds.has(rm.floor_id)) {
+          issues.push({
+            id: `room_missing_floor_${rIdx}`,
+            severity: 'warning',
+            category: 'reference_integrity',
+            path: `puzzle_design.rooms[${rIdx}].floor_id`,
+            title: `房间「${rm.name || rm.id}」所属楼层已不存在：${rm.floor_id}`,
+            detail: `请在「迷宫谜题」中重新绑定目标楼层。`,
+          });
+        }
+      });
+    }
+
+    if (Array.isArray(pd.room_connections)) {
+      pd.room_connections.forEach((conn, cIdx) => {
+        if (!conn) return;
+        if ((conn.from_room_id && !roomIds.has(conn.from_room_id)) || (conn.to_room_id && !roomIds.has(conn.to_room_id))) {
+          issues.push({
+            id: `room_conn_dangling_${cIdx}`,
+            severity: 'warning',
+            category: 'reference_integrity',
+            path: `puzzle_design.room_connections[${cIdx}]`,
+            title: `房间连线存在已删除房间引用`,
+            detail: `通路连线 (${conn.from_room_id} -> ${conn.to_room_id}) 引用了不存在的房间 ID。`,
+          });
+        }
+      });
+    }
+
+    if (Array.isArray(pd.gimmick_links)) {
+      pd.gimmick_links.forEach((lnk, lIdx) => {
+        if (!lnk) return;
+        if (lnk.source_kind === 'gimmick' && lnk.source_id && !allGimmickIds.has(lnk.source_id)) {
+          issues.push({
+            id: `glink_src_missing_${lIdx}`,
+            severity: 'warning',
+            category: 'reference_integrity',
+            path: `puzzle_design.gimmick_links[${lIdx}].source_id`,
+            title: `机关联动起点已移除：${lnk.source_id}`,
+            detail: `联动关系「${lnk.label || lnk.id}」的源机关 ID 未在任何楼层找到。`,
+          });
+        }
+        if (lnk.target_kind === 'gimmick' && lnk.target_id && !allGimmickIds.has(lnk.target_id)) {
+          issues.push({
+            id: `glink_dst_missing_${lIdx}`,
+            severity: 'warning',
+            category: 'reference_integrity',
+            path: `puzzle_design.gimmick_links[${lIdx}].target_id`,
+            title: `机关联动目标已移除：${lnk.target_id}`,
+            detail: `联动关系「${lnk.label || lnk.id}」的目标机关 ID 未在任何楼层找到。`,
+          });
+        }
+      });
+    }
   }
 
   // 5. 可选整合地图拓扑校验摘要

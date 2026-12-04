@@ -1,4 +1,4 @@
-import { CustomBrush, TowerFloor } from '../schema/magicTowerSchema';
+import { CustomBrush, GridDirection, MonsterAggroShape, TowerFloor } from '../schema/magicTowerSchema';
 
 export type WorkbenchDatabaseCollectionKey =
   | 'characters'
@@ -642,6 +642,347 @@ export interface WorkbenchMeta {
   [extra: string]: unknown;
 }
 
+export type DesignDocStatus = 'confirmed' | 'to_discuss' | 'to_complete' | 'deprecated';
+
+export type RoomCategory =
+  | 'normal'
+  | 'puzzle'
+  | 'trap'
+  | 'combat_puzzle'
+  | 'sanctuary'
+  | 'quest_space'
+  | 'key_locked'
+  | 'circular_space'
+  | 'boss_chamber'
+  | 'secret'
+  | 'custom';
+
+export type RoomCameraView = 'top_down' | 'side_view' | 'isometric' | 'first_person' | 'hybrid' | 'tbd';
+
+export interface RoomEntranceExitSpec {
+  id: string;
+  label: string;
+  kind: 'entrance' | 'exit' | 'door';
+  row?: number | null;
+  col?: number | null;
+  door_brush_id?: string;
+  target_room_id?: string;
+  target_floor_id?: string;
+  target_row?: number | null;
+  target_col?: number | null;
+  passage_rule: 'open' | 'key_locked' | 'gimmick_unlock' | 'one_way' | 'state_dependent' | 'quest_locked';
+  one_way_direction?: GridDirection;
+  required_key_item_id?: string;
+  unlock_gimmick_ids?: string[];
+  unlock_state_id?: string;
+  notes?: string;
+}
+
+export interface MazeRoomRegion {
+  id: string;
+  name: string;
+  floor_id: string;
+  area_group_id?: string;
+  region_name?: string;
+  room_type: RoomCategory;
+  custom_room_type?: string;
+  camera_view: RoomCameraView;
+  color?: string;
+  bounds?: { min_row: number; min_col: number; max_row: number; max_col: number };
+  cells: Array<{ row: number; col: number }>;
+  entrances_exits: RoomEntranceExitSpec[];
+  extra_entity_refs?: string[];
+  completion_condition: string;
+  reset_rule: string;
+  reward_rule: string;
+  first_enter_hint: string;
+  quest_ids: string[];
+  required_key_item_ids: string[];
+  is_one_way?: boolean;
+  is_circular_loop?: boolean;
+  special_wall_notes?: string;
+  design_status: DesignDocStatus;
+  notes: string;
+  node_pos?: { x: number; y: number };
+  [extra: string]: unknown;
+}
+
+export interface SpecialAreaGroup {
+  id: string;
+  name: string;
+  room_ids: string[];
+  quest_ids: string[];
+  required_key_item_ids: string[];
+  is_circular: boolean;
+  traversal_rules: string;
+  reachability_notes: string;
+  design_status: DesignDocStatus;
+  notes: string;
+}
+
+export interface RoomAreaConnection {
+  id: string;
+  from_room_id: string;
+  to_room_id: string;
+  bidirectional: boolean;
+  connection_kind:
+    | 'corridor'
+    | 'door'
+    | 'stairs'
+    | 'one_way'
+    | 'circular_loop'
+    | 'rotational_align'
+    | 'gimmick_gate'
+    | 'quest_portal'
+    | 'custom';
+  custom_kind?: string;
+  required_key_item_id?: string;
+  required_gimmick_ids: string[];
+  required_state_ids: string[];
+  quest_ids: string[];
+  reachability_condition: string;
+  notes: string;
+}
+
+export type GimmickLinkEndpointKind =
+  | 'gimmick'
+  | 'monster_cell'
+  | 'room'
+  | 'map_state'
+  | 'env_state'
+  | 'hazard';
+
+export type GimmickLinkRelationType =
+  | 'triggers'
+  | 'multi_and_gate'
+  | 'multi_or_gate'
+  | 'toggles_state'
+  | 'converge_attack'
+  | 'sequence_next'
+  | 'env_alters_aggro'
+  | 'unlocks_passage'
+  | 'resets'
+  | 'custom';
+
+export interface GimmickLinkEdge {
+  id: string;
+  label: string;
+  source_kind: GimmickLinkEndpointKind;
+  source_floor_id: string;
+  source_id: string;
+  target_kind: GimmickLinkEndpointKind;
+  target_floor_id: string;
+  target_id: string;
+  relation_type: GimmickLinkRelationType;
+  custom_relation?: string;
+  sequence_order?: number | null;
+  and_group_id?: string;
+  condition_text: string;
+  notes: string;
+}
+
+export interface GimmickFlowNodePosition {
+  key: string;
+  x: number;
+  y: number;
+}
+
+export type MapStateDeltaAction =
+  | 'move_from'
+  | 'appear'
+  | 'disappear'
+  | 'rotate_tile'
+  | 'block'
+  | 'unblock'
+  | 'open_passage'
+  | 'close_passage'
+  | 'replace_brush'
+  | 'water_flood'
+  | 'water_drain';
+
+export interface MapStateTileDelta {
+  id: string;
+  row: number;
+  col: number;
+  action: MapStateDeltaAction;
+  brush_id?: string;
+  source_row?: number;
+  source_col?: number;
+  rotation_deg?: 0 | 90 | 180 | 270;
+  blocked?: boolean | null;
+  note?: string;
+}
+
+export interface RoomRotationTransform {
+  room_id: string;
+  rotation_deg: 0 | 90 | 180 | 270;
+  passage_changes: string;
+  notes?: string;
+}
+
+export interface EnvMonsterAggroOverride {
+  id: string;
+  row: number;
+  col: number;
+  aggro_shape?: MonsterAggroShape;
+  aggro_range?: number;
+  custom_cells?: Array<{ row: number; col: number }>;
+  notes?: string;
+}
+
+export interface FloorMapStatePreset {
+  id: string;
+  name: string;
+  floor_id: string;
+  order_index: number;
+  trigger_summary: string;
+  linked_gimmick_ids: string[];
+  tile_deltas: MapStateTileDelta[];
+  room_transforms: RoomRotationTransform[];
+  monster_aggro_overrides: EnvMonsterAggroOverride[];
+  notes: string;
+}
+
+export interface PuzzlePhaseOperableObject {
+  id: string;
+  floor_id: string;
+  kind: 'gimmick' | 'cell' | 'room';
+  target_id: string;
+  label: string;
+}
+
+export interface PuzzlePhaseBranch {
+  id: string;
+  label: string;
+  condition: string;
+  target_phase_id?: string;
+  ending_kind: 'continue' | 'success_ending' | 'fail_reset' | 'alternate_ending' | 'branch';
+  outcome_notes?: string;
+}
+
+export interface PuzzlePhaseNode {
+  id: string;
+  name: string;
+  stage_order: number;
+  scene_state_id?: string;
+  scene_state_summary: string;
+  operable_objects: PuzzlePhaseOperableObject[];
+  triggerable_gimmick_ids: string[];
+  trigger_condition: string;
+  state_changes: string;
+  success_condition: string;
+  failure_condition: string;
+  branches: PuzzlePhaseBranch[];
+  notes?: string;
+}
+
+export interface PuzzleDesignSpec {
+  id: string;
+  name: string;
+  floor_ids: string[];
+  room_ids: string[];
+  design_status: DesignDocStatus;
+  description: string;
+  design_purpose: string;
+  reference_works: string;
+  teaching_goal: string;
+  trigger_rules: string;
+  completion_conditions: string;
+  failure_handling: string;
+  reset_rules: string;
+  reward_rules: string;
+  notes: string;
+  initial_phase_id?: string;
+  phases: PuzzlePhaseNode[];
+}
+
+export interface HazardWaveEntry {
+  id: string;
+  wave_index: number;
+  name: string;
+  warning_time: string;
+  duration: string;
+  danger_cells: Array<{ row: number; col: number }>;
+  event_content: string;
+  spawn_monster_ids: string[];
+  spawn_cells: Array<{ row: number; col: number }>;
+  trigger_gimmick_ids: string[];
+  notes?: string;
+}
+
+export interface HazardZoneWaveSpec {
+  id: string;
+  name: string;
+  floor_id: string;
+  room_id?: string;
+  puzzle_id?: string;
+  puzzle_phase_id?: string;
+  countdown_or_warning: string;
+  repeatable: boolean;
+  repeat_rule: string;
+  design_status: DesignDocStatus;
+  notes: string;
+  waves: HazardWaveEntry[];
+}
+
+export interface DesignNoteEntry {
+  id: string;
+  title: string;
+  category: 'puzzle' | 'level' | 'mechanism' | 'narrative' | 'general';
+  design_status: DesignDocStatus;
+  linked_floor_ids: string[];
+  linked_room_ids: string[];
+  linked_puzzle_ids: string[];
+  linked_gimmick_ids: string[];
+  description: string;
+  design_purpose: string;
+  reference_works: string;
+  teaching_goal: string;
+  trigger_rules: string;
+  completion_conditions: string;
+  failure_handling: string;
+  reset_rules: string;
+  reward_rules: string;
+  notes: string;
+  updated_at: string;
+}
+
+export interface CombatAndSkillDesignDoc {
+  id: string;
+  title: string;
+  doc_kind: 'combat_type' | 'skill_spec' | 'presentation_req';
+  battle_category: 'normal' | 'puzzle' | 'elite' | 'boss' | 'other';
+  linked_skill_id?: string;
+  linked_encounter_id?: string;
+  design_status: DesignDocStatus;
+  design_goal: string;
+  retreat_rule: string;
+  reset_rule: string;
+  supply_rule: string;
+  skill_description: string;
+  skill_effect_text: string;
+  hp_recovery_rule: string;
+  pp_recovery_rule: string;
+  combat_ui_requirements: string;
+  character_speech_anim_requirements: string;
+  notes: string;
+  updated_at: string;
+}
+
+export interface ProjectPuzzleDesignData {
+  rooms: MazeRoomRegion[];
+  area_groups: SpecialAreaGroup[];
+  room_connections: RoomAreaConnection[];
+  gimmick_links: GimmickLinkEdge[];
+  flow_node_positions?: Record<string, { x: number; y: number }>;
+  map_states: FloorMapStatePreset[];
+  puzzles: PuzzleDesignSpec[];
+  hazards: HazardZoneWaveSpec[];
+  design_notes: DesignNoteEntry[];
+  combat_docs: CombatAndSkillDesignDoc[];
+  [extra: string]: unknown;
+}
+
 export interface WorkbenchMapSection {
   map_version: string;
   active_floor_id: string;
@@ -658,6 +999,7 @@ export interface CthulhuAbyssProject {
   meta: WorkbenchMeta;
   map: WorkbenchMapSection;
   databases: WorkbenchDatabases;
+  puzzle_design?: ProjectPuzzleDesignData;
   ca_contract?: CaContractEnvelopeMeta;
   /** 顶层未知字段（如 DSH 扩展、Godot 配置或历史保留字段）原样保留 */
   [extra: string]: unknown;

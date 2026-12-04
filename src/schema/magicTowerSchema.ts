@@ -112,6 +112,126 @@ export interface CustomBrush {
   [extra: string]: unknown;
 }
 
+export type GridDirection = 'north' | 'east' | 'south' | 'west' | 'none';
+
+export type MonsterAggroShape = 'none' | 'radius' | 'front_cone' | 'cross' | 'line' | 'custom_cells';
+
+export type MonsterTacticalRelationKind =
+  | 'protects'
+  | 'protected_by'
+  | 'aggro_transfer'
+  | 'enrage_on_death'
+  | 'phase_trigger'
+  | 'custom';
+
+export interface MonsterTacticalRelation {
+  id: string;
+  target_floor_id: string;
+  target_row: number;
+  target_col: number;
+  relation_kind: MonsterTacticalRelationKind;
+  custom_label?: string;
+  notes?: string;
+}
+
+export interface CellMonsterTactical {
+  facing?: GridDirection;
+  aggro_shape?: MonsterAggroShape;
+  aggro_range?: number;
+  aggro_custom_cells?: Array<{ row: number; col: number }>;
+  kill_order?: number | null;
+  backstab_directions?: GridDirection[];
+  relations?: MonsterTacticalRelation[];
+  on_defeat_notes?: string;
+  on_defeat_target_ids?: string[];
+  tactical_notes?: string;
+}
+
+export type SpecialWallKind =
+  | 'none'
+  | 'illusory'
+  | 'destructible'
+  | 'mechanism_gate'
+  | 'rotating_wall'
+  | 'quest_barrier'
+  | 'water_channel';
+
+export interface CellPassageRules {
+  one_way_direction?: GridDirection;
+  special_wall_kind?: SpecialWallKind;
+  required_key_item_id?: string;
+  unlocked_by_gimmick_ids?: string[];
+  state_visibility_notes?: string;
+}
+
+export type GimmickKind =
+  | 'spikes'
+  | 'hidden_arrow'
+  | 'boulder'
+  | 'switch'
+  | 'crossbow'
+  | 'movable_block'
+  | 'rotatable_room_ctrl'
+  | 'water_flow'
+  | 'pressure_plate'
+  | 'barrier_gate'
+  | 'hazard_emitter'
+  | 'custom';
+
+export interface GimmickKindMeta {
+  kind: GimmickKind;
+  label: string;
+  glyph: string;
+  default_color: string;
+  supports_directional_ray?: boolean;
+}
+
+export const GIMMICK_KIND_CATALOG: GimmickKindMeta[] = [
+  { kind: 'spikes', label: '地刺', glyph: '刺', default_color: '#f43f5e' },
+  { kind: 'hidden_arrow', label: '暗箭', glyph: '箭', default_color: '#fb923c', supports_directional_ray: true },
+  { kind: 'boulder', label: '巨石', glyph: '石', default_color: '#94a3b8', supports_directional_ray: true },
+  { kind: 'switch', label: '开关', glyph: '关', default_color: '#38bdf8' },
+  { kind: 'crossbow', label: '弩箭机关', glyph: '弩', default_color: '#f59e0b', supports_directional_ray: true },
+  { kind: 'movable_block', label: '可移动地块', glyph: '移', default_color: '#a855f7' },
+  { kind: 'rotatable_room_ctrl', label: '旋转控制枢', glyph: '旋', default_color: '#2dd4bf' },
+  { kind: 'water_flow', label: '流水/环境', glyph: '水', default_color: '#0ea5e9', supports_directional_ray: true },
+  { kind: 'pressure_plate', label: '压板', glyph: '压', default_color: '#eab308' },
+  { kind: 'barrier_gate', label: '机关门障', glyph: '闸', default_color: '#cbd5e1' },
+  { kind: 'hazard_emitter', label: '危险源', glyph: '危', default_color: '#ef4444' },
+  { kind: 'custom', label: '自定义机关', glyph: '机', default_color: '#e879f9' },
+];
+
+export interface FloorGimmickLinkedRef {
+  floor_id: string;
+  gimmick_id: string;
+  relation_label?: string;
+}
+
+export interface FloorGimmick {
+  id: string;
+  name: string;
+  kind: GimmickKind;
+  custom_kind_label?: string;
+  row: number;
+  col: number;
+  width?: number;
+  height?: number;
+  facing: GridDirection;
+  room_id?: string;
+  tint_color?: string;
+  trigger_condition: string;
+  target_scope: string;
+  affected_cells: Array<{ row: number; col: number }>;
+  attack_line_length?: number;
+  post_trigger_state: string;
+  initial_active: boolean;
+  repeatable: boolean;
+  linked_gimmick_refs: FloorGimmickLinkedRef[];
+  linked_state_ids?: string[];
+  notes?: string;
+  [extra: string]: unknown;
+}
+
 export interface CellOverride {
   custom_name?: string;
   /** Optional per-cell stable Workbench DB ID reference override */
@@ -127,6 +247,10 @@ export interface CellOverride {
   stairs_props?: StairsProperties;
   monster_props?: MonsterProperties;
   item_props?: ItemProperties;
+  /** 怪物站位、朝向、索敌范围、背刺、击杀顺序与保护/仇恨转移战术信息 */
+  monster_tactical?: CellMonsterTactical;
+  /** 单格通行规则（单向通路、特殊墙面、钥匙/机关解锁） */
+  passage_rules?: CellPassageRules;
   [extra: string]: unknown;
 }
 
@@ -158,6 +282,8 @@ export interface TowerFloor {
   intentional_unreachable_cells?: string[];
   /** 同格叠放资源点记录（用于检测与清理资源点重叠） */
   extra_placements?: Record<string, FloorOverlapPlacement[]>;
+  /** 楼层上摆放的可配置机关、陷阱与环境对象 */
+  gimmicks?: FloorGimmick[];
   [extra: string]: unknown;
 }
 

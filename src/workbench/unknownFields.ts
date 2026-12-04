@@ -5,7 +5,14 @@ export function isPlainObject(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);
 }
 
-const ROOT_KNOWN_KEYS = new Set(['schema_version', 'meta', 'map', 'databases', 'ca_contract']);
+const ROOT_KNOWN_KEYS = new Set([
+  'schema_version',
+  'meta',
+  'map',
+  'databases',
+  'puzzle_design',
+  'ca_contract',
+]);
 
 const META_KNOWN_KEYS = new Set([
   'project_id',
@@ -30,6 +37,7 @@ const FLOOR_KNOWN_KEYS = new Set([
   'zone_cells',
   'intentional_unreachable_cells',
   'extra_placements',
+  'gimmicks',
   'ca_region_id',
   '_contract_placeholder',
 ]);
@@ -61,6 +69,8 @@ const CELL_OVERRIDE_KNOWN_KEYS = new Set([
   'stairs_props',
   'monster_props',
   'item_props',
+  'monster_tactical',
+  'passage_rules',
   'ca_entity_id',
   'ca_entity_type',
   'ca_note',

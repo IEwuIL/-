@@ -71,12 +71,17 @@ import {
 } from './workbench';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
 import { ReferenceBlueprintView } from './components/ReferenceBlueprintView';
-import { GridEditorView } from './components/GridEditorView';
+import { ExternalMapFocusRequest, GridEditorView } from './components/GridEditorView';
 import { GodotExportView } from './components/GodotExportView';
 import { SchemaContractView } from './components/SchemaContractView';
 import { DatabaseWorkspaceView } from './components/DatabaseWorkspaceView';
 import { DshCollaborationView } from './components/DshCollaborationView';
 import { SystemsWorkspaceView } from './components/SystemsWorkspaceView';
+import {
+  ExternalPuzzleWorkspaceJump,
+  MazePuzzleWorkspaceView,
+  PuzzleWorkspaceSubTab,
+} from './components/MazePuzzleWorkspaceView';
 import {
   AutoSaveStatus,
   ProjectModalTab,
@@ -86,7 +91,7 @@ import { ProjectManagerModal } from './components/ProjectManagerModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
-type WorkspaceTab = 'editor' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot' | 'reference';
+type WorkspaceTab = 'editor' | 'puzzle' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot' | 'reference';
 
 const LEGACY_V2_LS_KEY = 'cthulhu_abyss_workbench_v2';
 const LEGACY_V1_LS_KEY = 'magic_tower_editor_project_v1';
@@ -174,6 +179,8 @@ export default function App() {
     id: string;
     nonce: number;
   } | null>(null);
+  const [mapFocusTarget, setMapFocusTarget] = useState<ExternalMapFocusRequest | null>(null);
+  const [puzzleWorkspaceJump, setPuzzleWorkspaceJump] = useState<ExternalPuzzleWorkspaceJump | null>(null);
   const [collabState, setCollabState] = useState<ProjectCollaborationState>(() =>
     createEmptyCollaborationState(DEFAULT_STORAGE_ID)
   );
@@ -1346,6 +1353,7 @@ export default function App() {
           {(
             [
               ['editor', '地图编辑'],
+              ['puzzle', '迷宫谜题'],
               ['database', '数据库'],
               ['systems', '遭遇与资源'],
               [
@@ -1491,6 +1499,7 @@ export default function App() {
             workbenchProject={workbenchProject}
             unknownFieldsCount={unknownFields.length}
             validation={validation}
+            externalMapFocus={mapFocusTarget}
             onUpdateProject={handleUpdateMapProject}
             onCommitWorkbenchChange={commitWorkbenchChange}
             onImportWorkbenchProject={(proj, fName) => void handleImportWorkbenchProject(proj, fName)}
@@ -1503,6 +1512,25 @@ export default function App() {
             onDeleteFloor={handleDeleteFloor}
             onResizeGrid={handleResizeGrid}
             onResetProject={() => void handleResetProject()}
+            onJumpToPuzzleWorkspace={(subTab: PuzzleWorkspaceSubTab, targetId?: string) => {
+              setPuzzleWorkspaceJump({ subTab, targetId, nonce: Date.now() });
+              setActiveTab('puzzle');
+            }}
+            onNotice={showNotice}
+          />
+        )}
+        {activeTab === 'puzzle' && (
+          <MazePuzzleWorkspaceView
+            project={workbenchProject}
+            externalJumpTarget={puzzleWorkspaceJump}
+            onCommitWorkbenchChange={commitWorkbenchChange}
+            onJumpToMapFocus={(focus) => {
+              if (focus.floorId) {
+                handleSelectFloor(focus.floorId);
+              }
+              setMapFocusTarget({ ...focus, nonce: Date.now() });
+              setActiveTab('editor');
+            }}
             onNotice={showNotice}
           />
         )}

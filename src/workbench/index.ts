@@ -12,4 +12,5 @@ export * from './dshCollaboration';
 export * from './godotExporter';
 export * from './combatAndEconomyAnalyzer';
 export * from './caContractCodec';
+export * from './puzzleDesignOps';
 

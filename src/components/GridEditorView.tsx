@@ -6,11 +6,15 @@ import {
   CheckCircle2,
   ClipboardCopy,
   ClipboardPaste,
+  Compass,
   Copy,
+  Crosshair,
   Eraser,
   FolderOpen,
   Hand,
   Info,
+  Layers,
+  Link2,
   MousePointer,
   PaintBucket,
   Paintbrush,
@@ -24,16 +28,20 @@ import {
   SquareDashed,
   Trash2,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import {
   cellKey,
   CellOverride,
   CellZoneTag,
   CustomBrush,
+  FloorGimmick,
   FloorOverlapPlacement,
   getActiveFloor,
   getContrastTextColor,
   getSwatchBackgroundStyle,
+  GIMMICK_KIND_CATALOG,
+  GimmickKind,
   isRainbowTint,
   KeyColor,
   LockType,
@@ -44,6 +52,7 @@ import {
   MIN_GRID_DIM,
   MODEL_CATALOG,
   ModelId,
+  MonsterTacticalRelation,
   ObjectType,
   RAINBOW_TINT,
   sanitizeIdentifier,
@@ -57,16 +66,30 @@ import { ValidationReport } from '../schema/validationEngine';
 import {
   AltarRecord,
   CthulhuAbyssProject,
+  GimmickLinkEndpointKind,
+  GimmickLinkRelationType,
   HistoryChangeMeta,
   importWorkbenchProject,
   ItemRecord,
+  MapStateTileDelta,
   MonsterRecord,
   ResourceNodeRecord,
   upsertDatabaseRecord,
-  WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
   WorkbenchValidationIssue,
 } from '../workbench';
+import {
+  allocatePuzzleId,
+  computeEffectiveFloorView,
+  cycleGridDirection,
+  directionArrowGlyph,
+  getGimmickKindMeta,
+  getPuzzleDesignData,
+  GRID_DIRECTION_LABELS,
+  isCellInRoom,
+  MAP_STATE_ACTION_LABELS,
+  updatePuzzleDesignData,
+} from '../workbench/puzzleDesignOps';
 import {
   ensureBrushForDatabaseRecord,
   resolveCellEffectiveData,
@@ -77,6 +100,15 @@ import {
   EditableEntityCollection,
   seedStandardAbyssTemplateToProject,
 } from './DatabaseEntityModal';
+import { MapGimmickOverlaySvg } from './MapGimmickOverlaySvg';
+import {
+  AreaPaintTarget,
+  CellTacticalSubPanel,
+  GimmickInspectorTab,
+  PendingMapLinkSource,
+  RoomInspectorTab,
+  StatesAndHazardsTab,
+} from './MapPuzzleRightInspector';
 
 function calcAutoCellPx(rows: number, cols: number): number {
   return Math.max(14, Math.min(44, Math.floor(620 / Math.max(rows, cols))));
@@ -89,7 +121,21 @@ type EditorToolMode =
   | 'room_rect'
   | 'select'
   | 'inspect'
+  | 'gimmick'
+  | 'area_paint'
+  | 'link'
   | 'pan';
+
+export interface ExternalMapFocusRequest {
+  floorId: string;
+  row?: number;
+  col?: number;
+  roomId?: string;
+  gimmickId?: string;
+  areaPaintTarget?: AreaPaintTarget;
+  rightTab?: 'cell' | 'gimmick' | 'room' | 'state';
+  nonce: number;
+}
 
 type PaletteCategory = 'all' | 'terrain' | 'doors_stairs' | 'monsters' | 'chests_springs' | 'altars_items';
 
@@ -114,10 +160,17 @@ interface CopiedCellItem {
   intentional?: boolean;
 }
 
+interface CopiedGimmickItem {
+  dr: number;
+  dc: number;
+  gimmick: FloorGimmick;
+}
+
 interface CellClipboard {
   rows: number;
   cols: number;
   items: CopiedCellItem[];
+  gimmicks: CopiedGimmickItem[];
 }
 
 interface CopiedEncounterConfig {
@@ -197,6 +250,8 @@ interface GridEditorViewProps {
   workbenchProject: CthulhuAbyssProject;
   unknownFieldsCount: number;
   validation: ValidationReport;
+  externalMapFocus?: ExternalMapFocusRequest | null;
+  onJumpToPuzzleWorkspace?: (subTab: 'rooms' | 'links' | 'puzzles' | 'hazards' | 'docs', targetId?: string) => void;
   onUpdateProject: (
     updater: (prev: MagicTowerProjectSource) => MagicTowerProjectSource,
     historyMeta?: HistoryChangeMeta
@@ -223,6 +278,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   workbenchProject,
   unknownFieldsCount,
   validation,
+  externalMapFocus,
+  onJumpToPuzzleWorkspace,
   onUpdateProject,
   onCommitWorkbenchChange,
   onImportWorkbenchProject,
@@ -295,6 +352,27 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     bindToSelectedCell?: boolean;
   }>({ open: false, collection: 'monsters', editingRecord: null });
 
+  // Puzzle / Mechanism / Room / Dynamic Map State interactive controls
+  const [rightInspectorTab, setRightInspectorTab] = useState<'cell' | 'gimmick' | 'room' | 'state'>('cell');
+  const [selectedGimmickId, setSelectedGimmickId] = useState<string | null>(null);
+  const [activeGimmickKind, setActiveGimmickKind] = useState<GimmickKind>('switch');
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [activeMapStateId, setActiveMapStateId] = useState<string | null>(null);
+  const [movingGimmickId, setMovingGimmickId] = useState<string | null>(null);
+  const [areaPaintTarget, setAreaPaintTarget] = useState<AreaPaintTarget | null>(null);
+  const [pendingLinkSource, setPendingLinkSource] = useState<PendingMapLinkSource | null>(null);
+  const [pendingStateMoveFrom, setPendingStateMoveFrom] = useState<CellCoord | null>(null);
+  const [activeHazardWaveKey, setActiveHazardWaveKey] = useState<{ hazardId: string; waveId: string } | null>(null);
+  const [draggingAreaPaint, setDraggingAreaPaint] = useState(false);
+
+  // Map visual overlay layers
+  const [showRoomsLayer, setShowRoomsLayer] = useState(true);
+  const [showTacticalLayer, setShowTacticalLayer] = useState(true);
+  const [showLinksAndRangesLayer, setShowLinksAndRangesLayer] = useState(true);
+  const [showHazardsLayer, setShowHazardsLayer] = useState(true);
+
+  const lastHandledFocusNonceRef = useRef<number>(0);
+
   useEffect(() => {
     setDraftRows(activeFloor.grid.rows);
     setDraftCols(activeFloor.grid.cols);
@@ -303,15 +381,109 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     setSelectedCell(null);
     setSelectionRect(null);
     setHighlightedSet(new Set());
+    setSelectedGimmickId(null);
+    setSelectedRoomId(null);
+    setActiveMapStateId(null);
+    setMovingGimmickId(null);
+    setPendingStateMoveFrom(null);
+    setActiveHazardWaveKey(null);
   }, [activeFloor.floor_id, activeFloor.grid.rows, activeFloor.grid.cols]);
 
-  // Spacebar temporary pan modifier
+  // Apply external jump/focus requests (from MazePuzzleWorkspaceView)
+  useEffect(() => {
+    if (!externalMapFocus || externalMapFocus.nonce === lastHandledFocusNonceRef.current) return;
+    if (externalMapFocus.floorId && externalMapFocus.floorId !== activeFloor.floor_id) {
+      onSelectFloor(externalMapFocus.floorId);
+      return;
+    }
+    lastHandledFocusNonceRef.current = externalMapFocus.nonce;
+    if (typeof externalMapFocus.row === 'number' && typeof externalMapFocus.col === 'number') {
+      setSelectedCell({ row: externalMapFocus.row, col: externalMapFocus.col });
+      setHighlightedSet(new Set([`${externalMapFocus.row}_${externalMapFocus.col}`]));
+    }
+    if (externalMapFocus.gimmickId) {
+      setSelectedGimmickId(externalMapFocus.gimmickId);
+    }
+    if (externalMapFocus.roomId) {
+      setSelectedRoomId(externalMapFocus.roomId);
+    }
+    if (externalMapFocus.areaPaintTarget) {
+      setAreaPaintTarget(externalMapFocus.areaPaintTarget);
+      setToolMode('area_paint');
+      if (externalMapFocus.areaPaintTarget.kind === 'hazard_wave') {
+        setActiveHazardWaveKey({
+          hazardId: externalMapFocus.areaPaintTarget.hazardId,
+          waveId: externalMapFocus.areaPaintTarget.waveId,
+        });
+      }
+    }
+    if (externalMapFocus.rightTab) {
+      setRightInspectorTab(externalMapFocus.rightTab);
+    }
+  }, [externalMapFocus, activeFloor.floor_id, onSelectFloor]);
+
+  // Spacebar pan + R key rotation shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
       if (e.code === 'Space') {
-        const tag = (e.target as HTMLElement | null)?.tagName;
-        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
-          setSpacePressed(true);
+        setSpacePressed(true);
+      } else if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (selectedGimmickId) {
+          const gm = (activeFloor.gimmicks ?? []).find((g) => g.id === selectedGimmickId);
+          if (gm) {
+            e.preventDefault();
+            const nextDir = cycleGridDirection(gm.facing);
+            onCommitWorkbenchChange(
+              (prev) => ({
+                ...prev,
+                map: {
+                  ...prev.map,
+                  floors: prev.map.floors.map((fl) =>
+                    fl.floor_id === activeFloor.floor_id
+                      ? {
+                          ...fl,
+                          gimmicks: (fl.gimmicks ?? []).map((item) =>
+                            item.id === gm.id ? { ...item, facing: nextDir } : item
+                          ),
+                        }
+                      : fl
+                  ),
+                },
+              }),
+              { label: `旋转机关「${gm.name}」朝向`, scope: 'map', coalesceKey: `gmk_rot_${gm.id}` }
+            );
+            onNotice(`已旋转「${gm.name}」朝向为 ${GRID_DIRECTION_LABELS[nextDir]}`);
+          }
+        } else if (selectedCell) {
+          const bId = activeFloor.cells[selectedCell.row]?.[selectedCell.col] ?? '';
+          const b = project.brushes.find((item) => item.id === bId);
+          if (b?.object_type === 'monster') {
+            e.preventDefault();
+            const ck = cellKey(selectedCell.row, selectedCell.col);
+            const curDir = activeFloor.cell_overrides[ck]?.monster_tactical?.facing ?? 'south';
+            const nextDir = cycleGridDirection(curDir);
+            onUpdateProject(
+              (prev) =>
+                updateFloorInProject(prev, activeFloor.floor_id, (fl) => ({
+                  ...fl,
+                  cell_overrides: {
+                    ...fl.cell_overrides,
+                    [ck]: {
+                      ...(fl.cell_overrides[ck] ?? {}),
+                      monster_tactical: {
+                        ...(fl.cell_overrides[ck]?.monster_tactical ?? {}),
+                        facing: nextDir,
+                      },
+                    },
+                  },
+                })),
+              { label: '旋转怪物朝向', scope: 'map', coalesceKey: `mon_rot_${ck}` }
+            );
+            onNotice(`已旋转怪物朝向为 ${GRID_DIRECTION_LABELS[nextDir]}`);
+          }
         }
       }
     };
@@ -327,7 +499,18 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, []);
+  }, [
+    selectedGimmickId,
+    selectedCell,
+    activeFloor.floor_id,
+    activeFloor.gimmicks,
+    activeFloor.cells,
+    activeFloor.cell_overrides,
+    project.brushes,
+    onCommitWorkbenchChange,
+    onUpdateProject,
+    onNotice,
+  ]);
 
   // Custom brush creator state
   const [showNewBrush, setShowNewBrush] = useState(false);
@@ -364,6 +547,37 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     return project.brushes.filter((b) => getBrushCategory(b) === paletteCategory);
   }, [project.brushes, paletteCategory]);
 
+  const puzzleData = useMemo(() => getPuzzleDesignData(workbenchProject), [workbenchProject]);
+  const floorGimmicks = activeFloor.gimmicks ?? [];
+  const gimmickAtCellMap = useMemo(() => {
+    const map = new Map<string, FloorGimmick>();
+    floorGimmicks.forEach((g) => map.set(cellKey(g.row, g.col), g));
+    return map;
+  }, [floorGimmicks]);
+  const roomsOnFloor = useMemo(
+    () => puzzleData.rooms.filter((r) => r.floor_id === activeFloor.floor_id),
+    [puzzleData.rooms, activeFloor.floor_id]
+  );
+  const statesOnFloor = useMemo(
+    () =>
+      puzzleData.map_states
+        .filter((s) => s.floor_id === activeFloor.floor_id)
+        .sort((a, b) => a.order_index - b.order_index),
+    [puzzleData.map_states, activeFloor.floor_id]
+  );
+  const activeMapState = useMemo(
+    () => statesOnFloor.find((s) => s.id === activeMapStateId),
+    [statesOnFloor, activeMapStateId]
+  );
+  const hazardsOnFloor = useMemo(
+    () => puzzleData.hazards.filter((h) => h.floor_id === activeFloor.floor_id),
+    [puzzleData.hazards, activeFloor.floor_id]
+  );
+  const effectiveView = useMemo(
+    () => computeEffectiveFloorView(activeFloor, activeMapState),
+    [activeFloor, activeMapState]
+  );
+
   const dbEntities = useMemo(() => {
     const dbs = workbenchProject.databases;
     const list: Array<{
@@ -383,6 +597,320 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     dbs.items.forEach((it) => list.push({ collection: 'items', categoryLabel: '道具', record: it }));
     return list;
   }, [workbenchProject.databases]);
+
+  const setAreaPaintWithTool = (target: AreaPaintTarget | null) => {
+    setAreaPaintTarget(target);
+    setPendingStateMoveFrom(null);
+    if (target) {
+      setToolMode('area_paint');
+    } else if (toolMode === 'area_paint') {
+      setToolMode('inspect');
+    }
+  };
+
+  const applyAreaPaintCell = (row: number, col: number, forceAdd = false) => {
+    if (!areaPaintTarget) return;
+
+    if (areaPaintTarget.kind === 'gimmick_affected') {
+      onCommitWorkbenchChange(
+        (prev) => ({
+          ...prev,
+          map: {
+            ...prev.map,
+            floors: prev.map.floors.map((fl) => {
+              if (fl.floor_id !== activeFloor.floor_id) return fl;
+              return {
+                ...fl,
+                gimmicks: (fl.gimmicks ?? []).map((gm) => {
+                  if (gm.id !== areaPaintTarget.gimmickId) return gm;
+                  const exists = gm.affected_cells.some((p) => p.row === row && p.col === col);
+                  const nextCells = exists
+                    ? forceAdd
+                      ? gm.affected_cells
+                      : gm.affected_cells.filter((p) => !(p.row === row && p.col === col))
+                    : [...gm.affected_cells, { row, col }];
+                  return { ...gm, affected_cells: nextCells };
+                }),
+              };
+            }),
+          },
+        }),
+        { label: '涂抹机关影响格', scope: 'map', coalesceKey: `area_gmk_${areaPaintTarget.gimmickId}` }
+      );
+      return;
+    }
+
+    if (areaPaintTarget.kind === 'monster_aggro') {
+      const targetCk = cellKey(areaPaintTarget.row, areaPaintTarget.col);
+      onUpdateProject(
+        (prev) =>
+          updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
+            const ov = fl.cell_overrides[targetCk] ?? {};
+            const tac = ov.monster_tactical ?? {};
+            const cur = tac.aggro_custom_cells ?? [];
+            const exists = cur.some((p) => p.row === row && p.col === col);
+            const next = exists
+              ? forceAdd
+                ? cur
+                : cur.filter((p) => !(p.row === row && p.col === col))
+              : [...cur, { row, col }];
+            return {
+              ...fl,
+              cell_overrides: {
+                ...fl.cell_overrides,
+                [targetCk]: {
+                  ...ov,
+                  monster_tactical: {
+                    ...tac,
+                    aggro_shape: 'custom_cells',
+                    aggro_custom_cells: next,
+                  },
+                },
+              },
+            };
+          }),
+        { label: '涂抹怪物索敌范围', scope: 'map', coalesceKey: `area_aggro_${targetCk}` }
+      );
+      return;
+    }
+
+    if (areaPaintTarget.kind === 'room_cells') {
+      onCommitWorkbenchChange(
+        (prev) =>
+          updatePuzzleDesignData(prev, (cur) => ({
+            ...cur,
+            rooms: cur.rooms.map((rm) => {
+              if (rm.id !== areaPaintTarget.roomId) return rm;
+              const exists = rm.cells.some((p) => p.row === row && p.col === col);
+              const nextCells = exists
+                ? forceAdd
+                  ? rm.cells
+                  : rm.cells.filter((p) => !(p.row === row && p.col === col))
+                : [...rm.cells, { row, col }];
+              return { ...rm, cells: nextCells };
+            }),
+          })),
+        { label: '涂抹房间格子区域', scope: 'project', coalesceKey: `area_room_${areaPaintTarget.roomId}` }
+      );
+      return;
+    }
+
+    if (areaPaintTarget.kind === 'hazard_wave') {
+      onCommitWorkbenchChange(
+        (prev) =>
+          updatePuzzleDesignData(prev, (cur) => ({
+            ...cur,
+            hazards: cur.hazards.map((hz) => {
+              if (hz.id !== areaPaintTarget.hazardId) return hz;
+              return {
+                ...hz,
+                waves: hz.waves.map((w) => {
+                  if (w.id !== areaPaintTarget.waveId) return w;
+                  const exists = w.danger_cells.some((p) => p.row === row && p.col === col);
+                  const nextCells = exists
+                    ? forceAdd
+                      ? w.danger_cells
+                      : w.danger_cells.filter((p) => !(p.row === row && p.col === col))
+                    : [...w.danger_cells, { row, col }];
+                  return { ...w, danger_cells: nextCells };
+                }),
+              };
+            }),
+          })),
+        { label: '涂抹危险区域波次格', scope: 'project', coalesceKey: `area_haz_${areaPaintTarget.waveId}` }
+      );
+      return;
+    }
+
+    if (areaPaintTarget.kind === 'state_delta') {
+      if (areaPaintTarget.action === 'move_from') {
+        if (!pendingStateMoveFrom) {
+          setPendingStateMoveFrom({ row, col });
+          onNotice(`已选定地块移动起点 [${row},${col}]，请点击目标移动落点格`);
+          return;
+        }
+        const fromPt = pendingStateMoveFrom;
+        setPendingStateMoveFrom(null);
+        const delta: MapStateTileDelta = {
+          id: `d_${Date.now().toString(36)}_${row}_${col}`,
+          row,
+          col,
+          action: 'move_from',
+          source_row: fromPt.row,
+          source_col: fromPt.col,
+          brush_id: activeFloor.cells[fromPt.row]?.[fromPt.col],
+        };
+        onCommitWorkbenchChange(
+          (prev) =>
+            updatePuzzleDesignData(prev, (cur) => ({
+              ...cur,
+              map_states: cur.map_states.map((st) =>
+                st.id === areaPaintTarget.stateId
+                  ? { ...st, tile_deltas: [...st.tile_deltas, delta] }
+                  : st
+              ),
+            })),
+          { label: '录制动态状态地块移动', scope: 'project' }
+        );
+        onNotice(`已录制地块移动：[${fromPt.row},${fromPt.col}] -> [${row},${col}]`);
+        return;
+      }
+
+      onCommitWorkbenchChange(
+        (prev) =>
+          updatePuzzleDesignData(prev, (cur) => ({
+            ...cur,
+            map_states: cur.map_states.map((st) => {
+              if (st.id !== areaPaintTarget.stateId) return st;
+              const existingIdx = st.tile_deltas.findIndex(
+                (d) => d.row === row && d.col === col && d.action === areaPaintTarget.action
+              );
+              if (existingIdx >= 0 && !forceAdd) {
+                return {
+                  ...st,
+                  tile_deltas: st.tile_deltas.filter((_, i) => i !== existingIdx),
+                };
+              }
+              if (existingIdx >= 0 && forceAdd) return st;
+              const delta: MapStateTileDelta = {
+                id: `d_${Date.now().toString(36)}_${row}_${col}`,
+                row,
+                col,
+                action: areaPaintTarget.action,
+                brush_id:
+                  areaPaintTarget.action === 'appear' || areaPaintTarget.action === 'replace_brush'
+                    ? activeBrushId
+                    : undefined,
+                rotation_deg: areaPaintTarget.action === 'rotate_tile' ? 90 : undefined,
+              };
+              return { ...st, tile_deltas: [...st.tile_deltas, delta] };
+            }),
+          })),
+        {
+          label: `录制动态状态 (${MAP_STATE_ACTION_LABELS[areaPaintTarget.action]})`,
+          scope: 'project',
+          coalesceKey: `st_delta_${areaPaintTarget.stateId}`,
+        }
+      );
+    }
+  };
+
+  const handleCompletePendingLinkAtCell = (row: number, col: number) => {
+    if (!pendingLinkSource) return;
+    const ck = cellKey(row, col);
+    const targetBrush = brushMap.get(activeFloor.cells[row]?.[col] ?? '');
+    const targetGimmick = gimmickAtCellMap.get(ck);
+    const targetRoom = roomsOnFloor.find((rm) => isCellInRoom(rm, row, col));
+
+    if (pendingLinkSource.mode === 'monster_relation') {
+      if (targetBrush?.object_type !== 'monster') {
+        onNotice('请点击一个放置了怪物的格子，以建立怪物保护/仇恨转移关系');
+        return;
+      }
+      if (
+        pendingLinkSource.sourceFloorId === activeFloor.floor_id &&
+        pendingLinkSource.sourceId === ck
+      ) {
+        onNotice('不能将怪物自身设为关系目标，请点击另一只怪物');
+        return;
+      }
+      const newRel: MonsterTacticalRelation = {
+        id: `mrel_${Date.now().toString(36)}`,
+        target_floor_id: activeFloor.floor_id,
+        target_row: row,
+        target_col: col,
+        relation_kind: pendingLinkSource.monsterRelationKind ?? 'protects',
+        notes: '',
+      };
+      onUpdateProject(
+        (prev) =>
+          updateFloorInProject(prev, pendingLinkSource.sourceFloorId, (fl) => {
+            const ov = fl.cell_overrides[pendingLinkSource.sourceId] ?? {};
+            const tac = ov.monster_tactical ?? {};
+            return {
+              ...fl,
+              cell_overrides: {
+                ...fl.cell_overrides,
+                [pendingLinkSource.sourceId]: {
+                  ...ov,
+                  monster_tactical: {
+                    ...tac,
+                    relations: [...(tac.relations ?? []), newRel],
+                  },
+                },
+              },
+            };
+          }),
+        { label: `建立怪物战术关系 -> [${row},${col}]`, scope: 'map' }
+      );
+      setPendingLinkSource(null);
+      onNotice(`已建立怪物关系：${pendingLinkSource.sourceLabel} -> [${row},${col}]`);
+      return;
+    }
+
+    let targetKind: GimmickLinkEndpointKind | null = null;
+    let targetId = '';
+    let targetLabel = '';
+
+    if (targetGimmick) {
+      targetKind = 'gimmick';
+      targetId = targetGimmick.id;
+      targetLabel = targetGimmick.name;
+    } else if (targetBrush?.object_type === 'monster') {
+      targetKind = 'monster_cell';
+      targetId = ck;
+      targetLabel = `怪物 [${row},${col}]`;
+    } else if (targetRoom) {
+      targetKind = 'room';
+      targetId = targetRoom.id;
+      targetLabel = targetRoom.name;
+    }
+
+    if (!targetKind || !targetId) {
+      onNotice('当前格没有机关、怪物或特殊房间，请点击有效目标格建立联动');
+      return;
+    }
+    if (
+      targetKind === pendingLinkSource.sourceKind &&
+      targetId === pendingLinkSource.sourceId &&
+      activeFloor.floor_id === pendingLinkSource.sourceFloorId
+    ) {
+      onNotice('不能连接对象自身，请点击目标对象');
+      return;
+    }
+
+    onCommitWorkbenchChange(
+      (prev) =>
+        updatePuzzleDesignData(prev, (cur) => {
+          const nextId = allocatePuzzleId(
+            cur.gimmick_links.map((l) => l.id),
+            'LNK'
+          );
+          return {
+            ...cur,
+            gimmick_links: [
+              ...cur.gimmick_links,
+              {
+                id: nextId,
+                label: `${pendingLinkSource.sourceLabel} -> ${targetLabel}`,
+                source_kind: pendingLinkSource.sourceKind,
+                source_floor_id: pendingLinkSource.sourceFloorId,
+                source_id: pendingLinkSource.sourceId,
+                target_kind: targetKind!,
+                target_floor_id: activeFloor.floor_id,
+                target_id: targetId,
+                relation_type: 'triggers' as GimmickLinkRelationType,
+                condition_text: '',
+                notes: '',
+              },
+            ],
+          };
+        }),
+      { label: `建立联动 ${pendingLinkSource.sourceLabel} -> ${targetLabel}`, scope: 'project' }
+    );
+    setPendingLinkSource(null);
+    onNotice(`已建立联动：${pendingLinkSource.sourceLabel} -> ${targetLabel}`);
+  };
 
   const applyCellBrush = (row: number, col: number, strokeId: number, brushOverrideId?: string) => {
     const targetBrushId = brushOverrideId ?? activeBrushId;
@@ -600,9 +1128,176 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
   const handleCellPointerDown = (row: number, col: number, e: React.MouseEvent) => {
     if (e.button === 1 || spacePressed || toolMode === 'pan') return;
+    const ck = cellKey(row, col);
+
+    if (movingGimmickId) {
+      const gm = floorGimmicks.find((g) => g.id === movingGimmickId);
+      if (gm) {
+        onCommitWorkbenchChange(
+          (prev) => ({
+            ...prev,
+            map: {
+              ...prev.map,
+              floors: prev.map.floors.map((fl) =>
+                fl.floor_id === activeFloor.floor_id
+                  ? {
+                      ...fl,
+                      gimmicks: (fl.gimmicks ?? []).map((item) =>
+                        item.id === movingGimmickId ? { ...item, row, col } : item
+                      ),
+                    }
+                  : fl
+              ),
+            },
+          }),
+          { label: `移动机关「${gm.name}」至 [${row},${col}]`, scope: 'map' }
+        );
+        setSelectedGimmickId(movingGimmickId);
+        setSelectedCell({ row, col });
+        onNotice(`已将机关「${gm.name}」移动到 [${row},${col}]`);
+      }
+      setMovingGimmickId(null);
+      return;
+    }
+
+    if (pendingLinkSource) {
+      handleCompletePendingLinkAtCell(row, col);
+      return;
+    }
+
+    if (toolMode === 'area_paint' && areaPaintTarget) {
+      setDraggingAreaPaint(areaPaintTarget.kind !== 'state_delta' || areaPaintTarget.action !== 'move_from');
+      applyAreaPaintCell(row, col, false);
+      return;
+    }
+
+    if (toolMode === 'link') {
+      const existingGimmick = gimmickAtCellMap.get(ck);
+      const cellBrush = brushMap.get(activeFloor.cells[row]?.[col] ?? '');
+      const containingRoom = roomsOnFloor.find((rm) => isCellInRoom(rm, row, col));
+      if (existingGimmick) {
+        setPendingLinkSource({
+          sourceKind: 'gimmick',
+          sourceFloorId: activeFloor.floor_id,
+          sourceId: existingGimmick.id,
+          sourceLabel: existingGimmick.name,
+          mode: 'gimmick_link',
+        });
+        onNotice(`已选中联动起点「${existingGimmick.name}」，请继续点击目标机关/怪物/房间（支持切换楼层）`);
+      } else if (cellBrush?.object_type === 'monster') {
+        setPendingLinkSource({
+          sourceKind: 'monster_cell',
+          sourceFloorId: activeFloor.floor_id,
+          sourceId: ck,
+          sourceLabel: `怪物 [${row},${col}]`,
+          mode: 'gimmick_link',
+        });
+        onNotice(`已选中怪物 [${row},${col}] 作为触发起点，请点击目标机关/房间`);
+      } else if (containingRoom) {
+        setPendingLinkSource({
+          sourceKind: 'room',
+          sourceFloorId: activeFloor.floor_id,
+          sourceId: containingRoom.id,
+          sourceLabel: containingRoom.name,
+          mode: 'gimmick_link',
+        });
+        onNotice(`已选中房间「${containingRoom.name}」作为起点，请点击目标对象`);
+      } else {
+        onNotice('请先在画板放置机关、怪物或定义房间，再点选作为联动起点');
+      }
+      return;
+    }
+
+    if (toolMode === 'gimmick') {
+      const existing = gimmickAtCellMap.get(ck);
+      if (existing) {
+        setSelectedGimmickId(existing.id);
+        setSelectedCell({ row, col });
+        setRightInspectorTab('gimmick');
+        if (e.shiftKey) {
+          const nextDir = cycleGridDirection(existing.facing);
+          onCommitWorkbenchChange(
+            (prev) => ({
+              ...prev,
+              map: {
+                ...prev.map,
+                floors: prev.map.floors.map((fl) =>
+                  fl.floor_id === activeFloor.floor_id
+                    ? {
+                        ...fl,
+                        gimmicks: (fl.gimmicks ?? []).map((g) =>
+                          g.id === existing.id ? { ...g, facing: nextDir } : g
+                        ),
+                      }
+                    : fl
+                ),
+              },
+            }),
+            { label: `旋转机关朝向 ${existing.name}`, scope: 'map' }
+          );
+          onNotice(`已旋转「${existing.name}」朝向为 ${GRID_DIRECTION_LABELS[nextDir]}`);
+        }
+        return;
+      }
+
+      const kindMeta = getGimmickKindMeta(activeGimmickKind);
+      const allIds = workbenchProject.map.floors.flatMap((fl) => (fl.gimmicks ?? []).map((g) => g.id));
+      const newId = allocatePuzzleId(allIds, 'GMK');
+      const containingRoom = roomsOnFloor.find((rm) => isCellInRoom(rm, row, col));
+      const newGimmick: FloorGimmick = {
+        id: newId,
+        name: `${kindMeta.label} ${newId}`,
+        kind: activeGimmickKind,
+        row,
+        col,
+        width: 1,
+        height: 1,
+        facing: 'south',
+        attack_line_length:
+          activeGimmickKind === 'crossbow' || activeGimmickKind === 'hidden_arrow' ? 4 : 0,
+        trigger_condition: '',
+        target_scope: '',
+        affected_cells: [],
+        post_trigger_state: '',
+        linked_gimmick_refs: [],
+        initial_active: true,
+        repeatable: true,
+        room_id: containingRoom?.id,
+        tint_color: kindMeta.default_color,
+        notes: '',
+      };
+      onCommitWorkbenchChange(
+        (prev) => ({
+          ...prev,
+          map: {
+            ...prev.map,
+            floors: prev.map.floors.map((fl) =>
+              fl.floor_id === activeFloor.floor_id
+                ? { ...fl, gimmicks: [...(fl.gimmicks ?? []), newGimmick] }
+                : fl
+            ),
+          },
+        }),
+        { label: `放置机关「${newGimmick.name}」`, scope: 'map' }
+      );
+      setSelectedGimmickId(newId);
+      setSelectedCell({ row, col });
+      setRightInspectorTab('gimmick');
+      onNotice(`已在 [${row},${col}] 放置机关「${newGimmick.name}」（按 R 键可快速旋转朝向）`);
+      return;
+    }
 
     if (toolMode === 'inspect') {
       setSelectedCell({ row, col });
+      const gm = gimmickAtCellMap.get(ck);
+      const rm = roomsOnFloor.find((r) => isCellInRoom(r, row, col));
+      if (gm) {
+        setSelectedGimmickId(gm.id);
+        setRightInspectorTab('gimmick');
+      } else {
+        setRightInspectorTab('cell');
+      }
+      if (rm) setSelectedRoomId(rm.id);
       return;
     }
     if (toolMode === 'fill') {
@@ -612,6 +1307,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     if (toolMode === 'select') {
       setSelectionRect({ r1: row, c1: col, r2: row, c2: col });
       setSelectedCell({ row, col });
+      const gm = gimmickAtCellMap.get(ck);
+      if (gm) setSelectedGimmickId(gm.id);
       setDraggingSelection(true);
       return;
     }
@@ -634,6 +1331,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const handleCellEnter = (row: number, col: number) => {
     setHoveredCell({ row, col });
     if (panningState.active) return;
+    if (draggingAreaPaint && toolMode === 'area_paint' && areaPaintTarget) {
+      applyAreaPaintCell(row, col, true);
+      return;
+    }
     if (draggingSelection && selectionRect) {
       setSelectionRect((prev) => (prev ? { ...prev, r2: row, c2: col } : null));
       return;
@@ -657,6 +1358,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       setSelectionRect(null);
     }
     setPainting(false);
+    setDraggingAreaPaint(false);
     setDraggingSelection(false);
     setDraggingRoomRect(false);
     setPanningState((p) => (p.active ? { ...p, active: false } : p));
@@ -681,7 +1383,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         });
       }
     }
-    setClipboard({ rows: maxR - minR + 1, cols: maxC - minC + 1, items });
+    const gimmicksInRect: CopiedGimmickItem[] = (activeFloor.gimmicks ?? [])
+      .filter((gm) => gm.row >= minR && gm.row <= maxR && gm.col >= minC && gm.col <= maxC)
+      .map((gm) => ({
+        dr: gm.row - minR,
+        dc: gm.col - minC,
+        gimmick: JSON.parse(JSON.stringify(gm)) as FloorGimmick,
+      }));
+    setClipboard({ rows: maxR - minR + 1, cols: maxC - minC + 1, items, gimmicks: gimmicksInRect });
 
     if (cutAfter) {
       onUpdateProject(
@@ -698,18 +1407,22 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 if (nextZones) delete nextZones[ck];
               }
             }
+            const nextGimmicks = (floor.gimmicks ?? []).filter(
+              (gm) => !(gm.row >= minR && gm.row <= maxR && gm.col >= minC && gm.col <= maxC)
+            );
             return {
               ...floor,
               cells: nextCells,
               cell_overrides: nextOverrides,
               ...(nextZones ? { zone_cells: nextZones } : {}),
+              gimmicks: nextGimmicks,
             };
           }),
         { label: `剪切选区 (${items.length} 格)`, scope: 'map' }
       );
-      onNotice(`已剪切 ${items.length} 格，点击目标起点格后点击「粘贴」完成移动`);
+      onNotice(`已剪切 ${items.length} 格${gimmicksInRect.length > 0 ? `及 ${gimmicksInRect.length} 个机关` : ''}，点击目标起点格后点「粘贴」完成移动`);
     } else {
-      onNotice(`已复制 ${maxR - minR + 1}×${maxC - minC + 1} 选区（${items.length} 格）`);
+      onNotice(`已复制 ${maxR - minR + 1}×${maxC - minC + 1} 选区（${items.length} 格${gimmicksInRect.length > 0 ? ` + ${gimmicksInRect.length} 机关` : ''}）`);
     }
   };
 
@@ -720,6 +1433,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       : selectedCell ?? { row: 1, col: 1 };
 
     let pastedCount = 0;
+    const allExistingGmkIds = new Set<string>(
+      workbenchProject.map.floors.flatMap((fl) => (fl.gimmicks ?? []).map((g) => g.id))
+    );
     onUpdateProject(
       (prev) =>
         updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
@@ -742,12 +1458,34 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             pastedCount++;
           }
 
+          const pastedGimmicks: FloorGimmick[] = [...(floor.gimmicks ?? [])];
+          for (const cg of clipboard.gimmicks ?? []) {
+            const tr = anchor.row + cg.dr;
+            const tc = anchor.col + cg.dc;
+            if (tr < 0 || tr >= floor.grid.rows || tc < 0 || tc >= floor.grid.cols) continue;
+            const newId = allocatePuzzleId(allExistingGmkIds, 'GMK');
+            allExistingGmkIds.add(newId);
+            const drShift = tr - cg.gimmick.row;
+            const dcShift = tc - cg.gimmick.col;
+            pastedGimmicks.push({
+              ...JSON.parse(JSON.stringify(cg.gimmick)),
+              id: newId,
+              row: tr,
+              col: tc,
+              affected_cells: (cg.gimmick.affected_cells ?? []).map((pt) => ({
+                row: pt.row + drShift,
+                col: pt.col + dcShift,
+              })),
+            });
+          }
+
           return {
             ...floor,
             cells: nextCells,
             cell_overrides: nextOverrides,
             zone_cells: nextZones,
             intentional_unreachable_cells: Array.from(intentionalList),
+            gimmicks: pastedGimmicks,
           };
         }),
       { label: `粘贴选区到 [${anchor.row}, ${anchor.col}]`, scope: 'map' }
@@ -1987,6 +2725,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     ['fill', '填充', PaintBucket],
                     ['room_rect', '房间/通道', SquareDashed],
                     ['select', '框选/移动', MousePointer],
+                    ['gimmick', '放置机关', Zap],
+                    ['area_paint', '区域涂抹', Crosshair],
+                    ['link', '联动拉线', Link2],
                     ['inspect', '属性', SlidersHorizontal],
                     ['pan', '平移', Hand],
                   ] as Array<[EditorToolMode, string, React.ComponentType<{ className?: string }>]>
@@ -1994,8 +2735,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setToolMode(mode)}
-                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
+                    onClick={() => {
+                      setToolMode(mode);
+                      if (mode === 'gimmick') setRightInspectorTab('gimmick');
+                      if (mode === 'inspect') setRightInspectorTab('cell');
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
                       toolMode === mode
                         ? 'bg-amber-500 text-slate-950 font-semibold'
                         : 'text-slate-300 hover:text-white'
@@ -2024,7 +2769,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   value={cellSizePx}
                   onChange={(e) => setCellSizePx(Number(e.target.value))}
                   aria-label="网格缩放滑动条"
-                  className="w-20 sm:w-28 accent-amber-500 cursor-pointer"
+                  className="w-20 sm:w-24 accent-amber-500 cursor-pointer"
                 />
                 <button
                   type="button"
@@ -2058,6 +2803,163 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* Dynamic Map States + Overlay Layers Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/8 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-slate-400 flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-sky-400" />
+                  <span>地图状态：</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveMapStateId(null)}
+                  className={`px-2 py-0.5 rounded cursor-pointer ${
+                    !activeMapStateId
+                      ? 'bg-sky-500 text-slate-950 font-semibold'
+                      : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                  }`}
+                >
+                  默认 (Base)
+                </button>
+                {statesOnFloor.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setActiveMapStateId(st.id)}
+                    className={`px-2 py-0.5 rounded cursor-pointer ${
+                      activeMapStateId === st.id
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                    }`}
+                  >
+                    #{st.order_index} {st.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setRightInspectorTab('state')}
+                  className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/12 text-sky-300 cursor-pointer"
+                >
+                  管理状态
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-slate-500">叠加图层：</span>
+                {(
+                  [
+                    ['房间', showRoomsLayer, setShowRoomsLayer],
+                    ['战术/索敌', showTacticalLayer, setShowTacticalLayer],
+                    ['机关/联动', showLinksAndRangesLayer, setShowLinksAndRangesLayer],
+                    ['危险波次', showHazardsLayer, setShowHazardsLayer],
+                  ] as const
+                ).map(([label, checked, setter]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => setter((v) => !v)}
+                    className={`px-2 py-0.5 rounded border cursor-pointer ${
+                      checked
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                        : 'bg-white/5 border-white/10 text-slate-500'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Active Interactive Action Banner (Move Gimmick / Link Source / Area Paint / Gimmick Kind Picker) */}
+            {(movingGimmickId || pendingLinkSource || areaPaintTarget || toolMode === 'gimmick') && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  {movingGimmickId && (
+                    <span className="text-sky-200 font-medium">
+                      正在移动机关 {movingGimmickId}：请直接点击画板上的目标新位置格
+                    </span>
+                  )}
+                  {pendingLinkSource && (
+                    <span className="text-sky-200 font-medium">
+                      已选起点「{pendingLinkSource.sourceLabel}」（可切换任意楼层），请点击画板目标建立关联
+                    </span>
+                  )}
+                  {toolMode === 'area_paint' && areaPaintTarget && (
+                    <span className="text-amber-200 font-medium">
+                      正在涂抹：
+                      {areaPaintTarget.kind === 'gimmick_affected'
+                        ? `机关 ${areaPaintTarget.gimmickId} 影响格`
+                        : areaPaintTarget.kind === 'monster_aggro'
+                        ? `怪物 [${areaPaintTarget.row},${areaPaintTarget.col}] 自定义索敌格`
+                        : areaPaintTarget.kind === 'room_cells'
+                        ? `房间 ${areaPaintTarget.roomId} 格子边界`
+                        : areaPaintTarget.kind === 'hazard_wave'
+                        ? `危险区域 ${areaPaintTarget.hazardId} 波次格子`
+                        : pendingStateMoveFrom
+                        ? `状态地块移动：已选起点 [${pendingStateMoveFrom.row},${pendingStateMoveFrom.col}]，请点落点`
+                        : `动态状态 ${areaPaintTarget.stateId} (${MAP_STATE_ACTION_LABELS[areaPaintTarget.action]})`}
+                    </span>
+                  )}
+                  {toolMode === 'gimmick' && !movingGimmickId && !pendingLinkSource && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-amber-300 font-medium mr-1">点击画板放置机关：</span>
+                      {GIMMICK_KIND_CATALOG.slice(0, 7).map((meta) => (
+                        <button
+                          key={meta.kind}
+                          type="button"
+                          onClick={() => setActiveGimmickKind(meta.kind)}
+                          className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
+                            activeGimmickKind === meta.kind
+                              ? 'bg-amber-500 text-slate-950 font-semibold'
+                              : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                          }`}
+                        >
+                          {meta.glyph} {meta.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setRightInspectorTab('gimmick')}
+                        className="px-2 py-0.5 rounded text-[11px] bg-white/5 text-sky-300 hover:underline cursor-pointer"
+                      >
+                        全部类型/按R旋转
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {movingGimmickId && (
+                    <button
+                      type="button"
+                      onClick={() => setMovingGimmickId(null)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-slate-200 cursor-pointer"
+                    >
+                      取消移动
+                    </button>
+                  )}
+                  {pendingLinkSource && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingLinkSource(null)}
+                      className="px-2 py-0.5 rounded bg-white/10 text-slate-200 cursor-pointer"
+                    >
+                      取消拉线
+                    </button>
+                  )}
+                  {areaPaintTarget && (
+                    <button
+                      type="button"
+                      onClick={() => setAreaPaintWithTool(null)}
+                      className="px-2.5 py-0.5 rounded bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+                    >
+                      完成涂抹
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Contextual Sub-Toolbar for Room/Corridor or Selection Copy/Move/Zones */}
             {(toolMode === 'room_rect' || toolMode === 'select' || clipboard) && (
@@ -2173,11 +3075,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     [{String(hoveredCell.row).padStart(2, '0')}, {String(hoveredCell.col).padStart(2, '0')}] ·{' '}
                     <span className="text-slate-100">{hoverResolved.name}</span> ({hoverBrush.object_type})
                     {hoverResolved.refId ? ` · DB:${hoverResolved.refId}` : ''}
+                    {gimmickAtCellMap.get(cellKey(hoveredCell.row, hoveredCell.col))
+                      ? ` · 机关:${gimmickAtCellMap.get(cellKey(hoveredCell.row, hoveredCell.col))?.name}`
+                      : ''}
                   </span>
                 ) : (
                   <span>
                     {formatFloorTag(activeFloor.floor_level)} · {activeFloor.grid.rows} × {activeFloor.grid.cols} ·{' '}
-                    按住空格或中键可拖动画布平移
+                    按住空格或中键可拖动画布平移 · 按 R 可旋转选定机关/怪物朝向
                   </span>
                 )}
               </div>
@@ -2189,10 +3094,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   <span className="w-2.5 h-2.5 rounded-sm border border-dashed border-sky-400 inline-block" /> 有意隔离区
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-purple-800 inline-block" /> 特殊地形
+                  <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block" /> 机关 ({floorGimmicks.length})
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-900 inline-block" /> 通道
+                  <span className="w-2.5 h-2.5 rounded-sm bg-sky-900 inline-block" /> 房间 ({roomsOnFloor.length})
                 </span>
               </div>
             </div>
@@ -2211,107 +3116,193 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   : ''
               }`}
             >
-              <div
-                className="mx-auto grid select-none"
-                style={{
-                  width: 'fit-content',
-                  gridTemplateColumns: `repeat(${activeFloor.grid.cols}, ${cellSizePx}px)`,
-                  gridTemplateRows: `repeat(${activeFloor.grid.rows}, ${cellSizePx}px)`,
-                  gap: cellSizePx >= 24 ? '2px' : '1px',
-                }}
-              >
-                {activeFloor.cells.map((rowArr, rIdx) =>
-                  rowArr.map((brushId, cIdx) => {
-                    const ck = cellKey(rIdx, cIdx);
-                    const b = brushMap.get(brushId);
-                    const ov = activeFloor.cell_overrides[ck];
-                    const resolved = resolveCellEffectiveData(b, ov, workbenchProject.databases);
+              <div className="relative mx-auto" style={{ width: 'fit-content' }}>
+                <div
+                  className="grid select-none"
+                  style={{
+                    width: 'fit-content',
+                    gridTemplateColumns: `repeat(${activeFloor.grid.cols}, ${cellSizePx}px)`,
+                    gridTemplateRows: `repeat(${activeFloor.grid.rows}, ${cellSizePx}px)`,
+                    gap: cellSizePx >= 24 ? '2px' : '1px',
+                  }}
+                >
+                  {effectiveView.cells.map((rowArr, rIdx) =>
+                    rowArr.map((brushId, cIdx) => {
+                      const ck = cellKey(rIdx, cIdx);
+                      const b = brushMap.get(brushId);
+                      const ov = activeFloor.cell_overrides[ck];
+                      const resolved = resolveCellEffectiveData(b, ov, workbenchProject.databases);
 
-                    const isWall = !b || b.object_type === 'wall';
-                    const isFloor = b?.object_type === 'floor';
-                    const zoneTag = ov?.zone_tag ?? activeFloor.zone_cells?.[ck];
-                    const isBossZone = zoneTag === 'boss_zone';
-                    const isIntentional = intentionalSet.has(ck);
-                    const hasOverlap = (activeFloor.extra_placements?.[ck]?.length ?? 0) > 0;
+                      const isWall = !b || b.object_type === 'wall';
+                      const isFloor = b?.object_type === 'floor';
+                      const zoneTag = ov?.zone_tag ?? activeFloor.zone_cells?.[ck];
+                      const isBossZone = zoneTag === 'boss_zone';
+                      const isIntentional = intentionalSet.has(ck);
+                      const hasOverlap = (activeFloor.extra_placements?.[ck]?.length ?? 0) > 0;
 
-                    const isSelected = selectedCell?.row === rIdx && selectedCell?.col === cIdx;
-                    const inSelectionBox = Boolean(
-                      selectionBounds &&
-                        rIdx >= selectionBounds.minR &&
-                        rIdx <= selectionBounds.maxR &&
-                        cIdx >= selectionBounds.minC &&
-                        cIdx <= selectionBounds.maxC
-                    );
-                    const isHighlighted = highlightedSet.has(`${rIdx}_${cIdx}`);
+                      const gimmickAtCell = gimmickAtCellMap.get(ck);
+                      const gimmickMeta = gimmickAtCell ? getGimmickKindMeta(gimmickAtCell.kind) : null;
+                      const killOrder = ov?.monster_tactical?.kill_order;
+                      const oneWayDir = ov?.passage_rules?.one_way_direction;
+                      const specialWallKind = ov?.passage_rules?.special_wall_kind;
 
-                    const fontSizePx = Math.max(7, Math.round(cellSizePx * 0.46));
-                    const rainbowCell = !isWall && !isFloor && isRainbowTint(resolved.tintColor);
+                      const isDisappeared = effectiveView.disappearedCells.has(ck);
+                      const isAppeared = effectiveView.appearedCells.has(ck);
+                      const isWaterFlooded = effectiveView.waterCells.has(ck);
+                      const rotDeg = effectiveView.rotatedCells.get(ck);
 
-                    let bgStyle: { background?: string; backgroundColor?: string };
-                    if (isWall) {
-                      bgStyle = { backgroundColor: '#1e293b' };
-                    } else if (isFloor) {
-                      if (b?.model_id === 'terrain_special' || zoneTag === 'special_terrain') {
-                        bgStyle = { backgroundColor: '#581c87' };
-                      } else if (b?.model_id === 'floor_corridor' || zoneTag === 'corridor') {
-                        bgStyle = { backgroundColor: '#1e3a5f' };
-                      } else if (b?.model_id === 'floor_room' || zoneTag === 'room') {
-                        bgStyle = { backgroundColor: '#3b4252' };
+                      const isSelected = selectedCell?.row === rIdx && selectedCell?.col === cIdx;
+                      const isSelectedGimmick = Boolean(gimmickAtCell && gimmickAtCell.id === selectedGimmickId);
+                      const inSelectionBox = Boolean(
+                        selectionBounds &&
+                          rIdx >= selectionBounds.minR &&
+                          rIdx <= selectionBounds.maxR &&
+                          cIdx >= selectionBounds.minC &&
+                          cIdx <= selectionBounds.maxC
+                      );
+                      const isHighlighted = highlightedSet.has(`${rIdx}_${cIdx}`);
+
+                      const fontSizePx = Math.max(7, Math.round(cellSizePx * 0.46));
+                      const rainbowCell = !isWall && !isFloor && isRainbowTint(resolved.tintColor);
+
+                      let bgStyle: { background?: string; backgroundColor?: string };
+                      if (isWaterFlooded) {
+                        bgStyle = { backgroundColor: '#0c4a6e' };
+                      } else if (isWall) {
+                        bgStyle = { backgroundColor: '#1e293b' };
+                      } else if (isFloor) {
+                        if (b?.model_id === 'terrain_special' || zoneTag === 'special_terrain') {
+                          bgStyle = { backgroundColor: '#581c87' };
+                        } else if (b?.model_id === 'floor_corridor' || zoneTag === 'corridor') {
+                          bgStyle = { backgroundColor: '#1e3a5f' };
+                        } else if (b?.model_id === 'floor_room' || zoneTag === 'room') {
+                          bgStyle = { backgroundColor: '#3b4252' };
+                        } else {
+                          bgStyle = { backgroundColor: '#334155' };
+                        }
                       } else {
-                        bgStyle = { backgroundColor: '#334155' };
+                        bgStyle = getSwatchBackgroundStyle(resolved.tintColor);
                       }
-                    } else {
-                      bgStyle = getSwatchBackgroundStyle(resolved.tintColor);
-                    }
 
-                    const glyph = getCellGlyph(b, resolved);
-                    const showFloorGlyph = isFloor && (b?.model_id === 'terrain_special' || b?.model_id === 'floor_corridor');
+                      const glyph = getCellGlyph(b, resolved);
+                      const showFloorGlyph =
+                        isFloor && (b?.model_id === 'terrain_special' || b?.model_id === 'floor_corridor');
 
-                    let boxShadow = '';
-                    if (isBossZone) boxShadow = 'inset 0 0 0 2px #ef4444';
-                    else if (resolved.isBoss) boxShadow = 'inset 0 0 0 2px #facc15';
-                    else if (isIntentional) boxShadow = 'inset 0 0 0 1px #38bdf8';
+                      let boxShadow = '';
+                      if (isBossZone) boxShadow = 'inset 0 0 0 2px #ef4444';
+                      else if (resolved.isBoss) boxShadow = 'inset 0 0 0 2px #facc15';
+                      else if (isAppeared) boxShadow = 'inset 0 0 0 2px #38bdf8';
+                      else if (isIntentional) boxShadow = 'inset 0 0 0 1px #38bdf8';
 
-                    return (
-                      <button
-                        key={`${rIdx}-${cIdx}`}
-                        type="button"
-                        onMouseDown={(e) => handleCellPointerDown(rIdx, cIdx, e)}
-                        onMouseEnter={() => handleCellEnter(rIdx, cIdx)}
-                        title={`[${rIdx}, ${cIdx}] ${resolved.name}${resolved.refId ? ` (${resolved.refId})` : ''}${zoneTag ? ` [${zoneTag}]` : ''}${hasOverlap ? ' [资源重叠]' : ''}`}
-                        className={`relative w-full h-full flex items-center justify-center rounded-[2px] font-bold leading-none transition-opacity hover:opacity-90 ${
-                          spacePressed || toolMode === 'pan'
-                            ? 'cursor-grab'
-                            : toolMode === 'inspect' || toolMode === 'select'
-                            ? 'cursor-pointer'
-                            : 'cursor-crosshair'
-                        } ${isSelected ? 'ring-2 ring-white z-10' : ''} ${
-                          inSelectionBox ? 'ring-2 ring-sky-400/90 z-10' : ''
-                        } ${isHighlighted || hasOverlap ? 'ring-2 ring-rose-500 z-10' : ''}`}
-                        style={{
-                          ...bgStyle,
-                          boxShadow: boxShadow || undefined,
-                          color: isWall
-                            ? 'transparent'
-                            : isFloor
-                            ? showFloorGlyph
-                              ? 'rgba(226, 232, 240, 0.45)'
-                              : 'transparent'
-                            : getContrastTextColor(resolved.tintColor),
-                          fontSize: `${fontSizePx}px`,
-                          textShadow: rainbowCell ? '0 1px 2px rgba(0, 0, 0, 0.85)' : undefined,
-                        }}
-                      >
-                        {glyph}
-                        {hasOverlap && (
-                          <span className="absolute -top-0.5 -right-0.5 text-[8px] px-0.5 rounded bg-rose-600 text-white leading-tight">
-                            !
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })
-                )}
+                      return (
+                        <button
+                          key={`${rIdx}-${cIdx}`}
+                          type="button"
+                          onMouseDown={(e) => handleCellPointerDown(rIdx, cIdx, e)}
+                          onMouseEnter={() => handleCellEnter(rIdx, cIdx)}
+                          title={`[${rIdx}, ${cIdx}] ${resolved.name}${resolved.refId ? ` (${resolved.refId})` : ''}${
+                            gimmickAtCell ? ` | 机关:${gimmickAtCell.name}` : ''
+                          }${zoneTag ? ` [${zoneTag}]` : ''}${hasOverlap ? ' [资源重叠]' : ''}`}
+                          className={`relative w-full h-full flex items-center justify-center rounded-[2px] font-bold leading-none transition-opacity hover:opacity-90 ${
+                            isDisappeared ? 'opacity-25' : ''
+                          } ${
+                            spacePressed || toolMode === 'pan'
+                              ? 'cursor-grab'
+                              : toolMode === 'inspect' || toolMode === 'select' || toolMode === 'link'
+                              ? 'cursor-pointer'
+                              : 'cursor-crosshair'
+                          } ${isSelected || isSelectedGimmick ? 'ring-2 ring-white z-10' : ''} ${
+                            inSelectionBox ? 'ring-2 ring-sky-400/90 z-10' : ''
+                          } ${isHighlighted || hasOverlap ? 'ring-2 ring-rose-500 z-10' : ''}`}
+                          style={{
+                            ...bgStyle,
+                            boxShadow: boxShadow || undefined,
+                            color: isWall
+                              ? 'transparent'
+                              : isFloor
+                              ? showFloorGlyph
+                                ? 'rgba(226, 232, 240, 0.45)'
+                                : 'transparent'
+                              : getContrastTextColor(resolved.tintColor),
+                            fontSize: `${fontSizePx}px`,
+                            textShadow: rainbowCell ? '0 1px 2px rgba(0, 0, 0, 0.85)' : undefined,
+                          }}
+                        >
+                          {glyph}
+                          {gimmickAtCell && gimmickMeta && (
+                            <span
+                              className="absolute bottom-0 right-0 px-0.5 rounded-[2px] font-bold leading-none shadow-sm"
+                              style={{
+                                backgroundColor: gimmickAtCell.tint_color || gimmickMeta.default_color,
+                                color: '#090d16',
+                                fontSize: `${Math.max(7, Math.round(cellSizePx * 0.34))}px`,
+                              }}
+                            >
+                              {gimmickMeta.glyph}
+                              {directionArrowGlyph(gimmickAtCell.facing)}
+                            </span>
+                          )}
+                          {typeof killOrder === 'number' && b?.object_type === 'monster' && (
+                            <span
+                              className="absolute top-0 left-0 px-0.5 rounded-[2px] bg-rose-600 text-white font-mono-tabular leading-none"
+                              style={{ fontSize: `${Math.max(7, Math.round(cellSizePx * 0.3))}px` }}
+                            >
+                              #{killOrder}
+                            </span>
+                          )}
+                          {oneWayDir && oneWayDir !== 'none' && (
+                            <span
+                              className="absolute top-0 right-0 px-0.5 rounded-[2px] bg-sky-500 text-slate-950 font-bold leading-none"
+                              style={{ fontSize: `${Math.max(7, Math.round(cellSizePx * 0.3))}px` }}
+                            >
+                              {directionArrowGlyph(oneWayDir)}
+                            </span>
+                          )}
+                          {specialWallKind && specialWallKind !== 'none' && (!oneWayDir || oneWayDir === 'none') && (
+                            <span
+                              className="absolute top-0 right-0 px-0.5 rounded-[2px] bg-purple-400 text-slate-950 font-bold leading-none"
+                              style={{ fontSize: `${Math.max(6, Math.round(cellSizePx * 0.28))}px` }}
+                            >
+                              墙
+                            </span>
+                          )}
+                          {typeof rotDeg === 'number' && (
+                            <span
+                              className="absolute bottom-0 left-0 px-0.5 rounded-[2px] bg-amber-400 text-slate-950 font-mono-tabular leading-none"
+                              style={{ fontSize: `${Math.max(6, Math.round(cellSizePx * 0.28))}px` }}
+                            >
+                              ↻
+                            </span>
+                          )}
+                          {hasOverlap && (
+                            <span className="absolute -top-0.5 -right-0.5 text-[8px] px-0.5 rounded bg-rose-600 text-white leading-tight">
+                              !
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <MapGimmickOverlaySvg
+                  floor={activeFloor}
+                  project={workbenchProject}
+                  cellSizePx={cellSizePx}
+                  gapPx={cellSizePx >= 24 ? 2 : 1}
+                  effectiveView={effectiveView}
+                  activeState={activeMapState}
+                  roomsOnFloor={roomsOnFloor}
+                  linksOnProject={puzzleData.gimmick_links}
+                  hazardsOnFloor={hazardsOnFloor}
+                  activeHazardWaveKey={activeHazardWaveKey}
+                  selectedGimmickId={selectedGimmickId}
+                  selectedRoomId={selectedRoomId}
+                  showRooms={showRoomsLayer}
+                  showTactical={showTacticalLayer}
+                  showLinksAndRanges={showLinksAndRangesLayer}
+                  showHazards={showHazardsLayer}
+                />
               </div>
             </div>
           </section>
@@ -2402,429 +3393,530 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               )}
             </div>
 
-            {/* Single Cell Inspector & DB Linker */}
+            {/* Tabbed Right Inspector: Cell/Tactical, Gimmick, Room, Dynamic State & Hazard */}
             <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <h2 className="text-sm font-semibold text-white">单格属性与数据库关联</h2>
-                {selectedCell && selectedBrush && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCopiedEncounter({
-                          brushId: selectedBrush.id,
-                          override: selectedOverride
-                            ? (JSON.parse(JSON.stringify(selectedOverride)) as CellOverride)
-                            : undefined,
-                          zoneTag:
-                            selectedOverride?.zone_tag ?? activeFloor.zone_cells?.[selectedKey],
-                        });
-                        onNotice('已复制当前格遭遇/资源配置');
-                      }}
-                      className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer"
-                    >
-                      复制配置
-                    </button>
-                    {copiedEncounter && (
-                      <button
-                        type="button"
-                        onClick={applyCopiedEncounterToTarget}
-                        className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-[11px] text-sky-200 cursor-pointer"
-                      >
-                        应用
-                      </button>
-                    )}
-                  </div>
-                )}
+              <div className="grid grid-cols-4 gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8 text-[11px]">
+                {(
+                  [
+                    ['cell', '格子/战术'],
+                    ['gimmick', `机关(${floorGimmicks.length})`],
+                    ['room', `房间(${roomsOnFloor.length})`],
+                    ['state', `状态(${statesOnFloor.length})`],
+                  ] as const
+                ).map(([tabKey, tabLabel]) => (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => setRightInspectorTab(tabKey)}
+                    className={`py-1.5 px-1 rounded font-medium cursor-pointer truncate ${
+                      rightInspectorTab === tabKey
+                        ? 'bg-amber-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {tabLabel}
+                  </button>
+                ))}
               </div>
 
-              {!selectedCell || !selectedBrush || !selectedResolved ? (
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  使用「框选/移动」或「属性」模式点击画板任意格子，即可关联数据库怪物/宝箱/圣泉/祭坛、标记 Boss 区域或有意隔离区、配置楼梯目标或清理资源重叠。
-                </p>
-              ) : (
-                <div className="space-y-3 text-xs">
-                  <div className="flex items-center justify-between font-mono-tabular text-slate-300">
-                    <span>
-                      格子 [{selectedCell.row}, {selectedCell.col}]
-                    </span>
-                    <span className="text-amber-300">{selectedBrush.object_type}</span>
-                  </div>
+              {rightInspectorTab === 'gimmick' && (
+                <GimmickInspectorTab
+                  floor={activeFloor}
+                  project={workbenchProject}
+                  selectedGimmickId={selectedGimmickId}
+                  activeGimmickKind={activeGimmickKind}
+                  movingGimmickId={movingGimmickId}
+                  areaPaintTarget={areaPaintTarget}
+                  pendingLinkSource={pendingLinkSource}
+                  onSelectGimmickId={setSelectedGimmickId}
+                  onSelectGimmickKind={setActiveGimmickKind}
+                  onArmGimmickPlaceMode={() => setToolMode('gimmick')}
+                  onSetMovingGimmickId={setMovingGimmickId}
+                  onSetAreaPaintTarget={setAreaPaintWithTool}
+                  onStartMapLink={(src) => {
+                    setPendingLinkSource(src);
+                    setToolMode('link');
+                  }}
+                  onCommitWorkbenchChange={onCommitWorkbenchChange}
+                  onJumpToPuzzleWorkspace={onJumpToPuzzleWorkspace}
+                  onNotice={onNotice}
+                />
+              )}
 
-                  {/* Overlapping resource cleanup warning */}
-                  {selectedOverlaps.length > 0 && (
-                    <div className="bg-rose-500/12 border border-rose-500/35 rounded-lg p-2.5 space-y-2">
-                      <div className="text-rose-200 font-semibold">
-                        检测到 {selectedOverlaps.length} 条重叠放置资源
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => clearCellOverlaps(selectedKey)}
-                        className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
-                      >
-                        清理本格重叠资源
-                      </button>
-                    </div>
-                  )}
+              {rightInspectorTab === 'room' && (
+                <RoomInspectorTab
+                  floor={activeFloor}
+                  project={workbenchProject}
+                  selectedRoomId={selectedRoomId}
+                  selectionBounds={selectionBounds}
+                  areaPaintTarget={areaPaintTarget}
+                  onSelectRoomId={setSelectedRoomId}
+                  onSetAreaPaintTarget={setAreaPaintWithTool}
+                  onCommitWorkbenchChange={onCommitWorkbenchChange}
+                  onJumpToPuzzleWorkspace={onJumpToPuzzleWorkspace}
+                  onNotice={onNotice}
+                />
+              )}
 
-                  {/* Database Object Linker (Zero ID Typing) */}
-                  {(selectedBrush.object_type === 'monster' || selectedBrush.object_type === 'item') && (
-                    <div className="bg-[#0a0d14] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sky-300 font-semibold">关联项目数据库对象</span>
-                        {selectedResolved.refId && (
-                          <span className="font-mono-tabular text-[11px] text-slate-400">
-                            {selectedResolved.refId}
-                          </span>
-                        )}
-                      </div>
+              {rightInspectorTab === 'state' && (
+                <StatesAndHazardsTab
+                  floor={activeFloor}
+                  project={workbenchProject}
+                  activeMapStateId={activeMapStateId}
+                  selectionBounds={selectionBounds}
+                  areaPaintTarget={areaPaintTarget}
+                  activeHazardWaveKey={activeHazardWaveKey}
+                  onSelectMapStateId={setActiveMapStateId}
+                  onSetAreaPaintTarget={setAreaPaintWithTool}
+                  onSelectHazardWaveKey={setActiveHazardWaveKey}
+                  onCommitWorkbenchChange={onCommitWorkbenchChange}
+                  onJumpToPuzzleWorkspace={onJumpToPuzzleWorkspace}
+                  onNotice={onNotice}
+                />
+              )}
 
-                      <select
-                        value={selectedResolved.refId ?? ''}
-                        onChange={(e) => {
-                          const chosenId = e.target.value;
-                          if (!chosenId) {
-                            updateSelectedOverride({ ref_id: undefined, db_collection: undefined });
-                            return;
-                          }
-                          const found = compatibleDbCandidates.find((c) => c.record.id === chosenId);
-                          updateSelectedOverride({
-                            ref_id: chosenId,
-                            db_collection: found?.collection,
-                          });
-                        }}
-                        className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
-                      >
-                        <option value="">（未绑定数据库 · 使用画笔本地属性）</option>
-                        {compatibleDbCandidates.map((c) => (
-                          <option key={c.record.id} value={c.record.id}>
-                            {c.record.name} ({c.record.id})
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="flex items-center gap-1.5">
+              {rightInspectorTab === 'cell' && (
+                <>
+                  <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                    <h2 className="text-sm font-semibold text-white">单格属性、战术与通道规则</h2>
+                    {selectedCell && selectedBrush && (
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() =>
-                            setDbModal({
-                              open: true,
-                              collection:
-                                selectedBrush.object_type === 'monster'
-                                  ? 'monsters'
-                                  : selectedBrush.model_id === 'altar_curse' ||
-                                    selectedBrush.model_id === 'altar_blessing' ||
-                                    selectedBrush.model_id === 'altar_demon' ||
-                                    selectedBrush.model_id === 'altar_goddess'
-                                  ? 'altars'
-                                  : 'chests_and_nodes',
-                              editingRecord: null,
-                              bindToSelectedCell: true,
-                            })
-                          }
-                          className="flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 cursor-pointer"
+                          onClick={() => {
+                            setCopiedEncounter({
+                              brushId: selectedBrush.id,
+                              override: selectedOverride
+                                ? (JSON.parse(JSON.stringify(selectedOverride)) as CellOverride)
+                                : undefined,
+                              zoneTag:
+                                selectedOverride?.zone_tag ?? activeFloor.zone_cells?.[selectedKey],
+                            });
+                            onNotice('已复制当前格遭遇/资源配置');
+                          }}
+                          className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer"
                         >
-                          + 新建并绑定至此格
+                          复制配置
                         </button>
-                        {selectedResolved.refId && !selectedResolved.dbMissing && (
+                        {copiedEncounter && (
                           <button
                             type="button"
-                            onClick={() => {
-                              const found = compatibleDbCandidates.find(
-                                (c) => c.record.id === selectedResolved.refId
-                              );
-                              if (found) {
-                                setDbModal({
-                                  open: true,
-                                  collection: found.collection,
-                                  editingRecord: found.record,
-                                  bindToSelectedCell: false,
-                                });
-                              }
-                            }}
-                            className="px-2.5 py-1 rounded bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
+                            onClick={applyCopiedEncounterToTarget}
+                            className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-[11px] text-sky-200 cursor-pointer"
                           >
-                            编辑对象
+                            应用
                           </button>
                         )}
                       </div>
-                    </div>
-                  )}
-
-                  {/* Zone & Intentional Isolation */}
-                  <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
-                    <label className="block text-slate-400 space-y-1">
-                      <span>区域分类 (zone_tag)</span>
-                      <select
-                        value={
-                          selectedOverride?.zone_tag ??
-                          activeFloor.zone_cells?.[selectedKey] ??
-                          ''
-                        }
-                        onChange={(e) => {
-                          const val = e.target.value as CellZoneTag | '';
-                          onUpdateProject(
-                            (prev) =>
-                              updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
-                                const nextZones = { ...(fl.zone_cells ?? {}) };
-                                if (!val) delete nextZones[selectedKey];
-                                else nextZones[selectedKey] = val;
-                                return {
-                                  ...fl,
-                                  zone_cells: nextZones,
-                                  cell_overrides: {
-                                    ...fl.cell_overrides,
-                                    [selectedKey]: {
-                                      ...(fl.cell_overrides[selectedKey] ?? {}),
-                                      zone_tag: val || undefined,
-                                    },
-                                  },
-                                };
-                              }),
-                            { label: `设置区域标签 [${selectedCell.row},${selectedCell.col}]`, scope: 'map' }
-                          );
-                        }}
-                        className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
-                      >
-                        <option value="">默认</option>
-                        <option value="corridor">通道走廊 (corridor)</option>
-                        <option value="room">房间内部 (room)</option>
-                        <option value="boss_zone">Boss 区域 (boss_zone)</option>
-                        <option value="special_terrain">特殊地形 (special_terrain)</option>
-                      </select>
-                    </label>
-
-                    <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={intentionalSet.has(selectedKey)}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          onUpdateProject(
-                            (prev) =>
-                              updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
-                                const set = new Set(fl.intentional_unreachable_cells ?? []);
-                                if (checked) set.add(selectedKey);
-                                else set.delete(selectedKey);
-                                return {
-                                  ...fl,
-                                  intentional_unreachable_cells: Array.from(set),
-                                  cell_overrides: {
-                                    ...fl.cell_overrides,
-                                    [selectedKey]: {
-                                      ...(fl.cell_overrides[selectedKey] ?? {}),
-                                      intentional_unreachable: checked,
-                                    },
-                                  },
-                                };
-                              }),
-                            { label: '切换有意隔离区标记', scope: 'map' }
-                          );
-                        }}
-                        className="accent-sky-500"
-                      />
-                      <span>标记为有意隔离区域（密室/彩蛋）</span>
-                    </label>
+                    )}
                   </div>
 
-                  <label className="block text-slate-400 space-y-1">
-                    <span>实例显示名称覆盖 (custom_name)</span>
-                    <input
-                      type="text"
-                      value={selectedOverride?.custom_name ?? selectedResolved.name}
-                      onChange={(e) => updateSelectedOverride({ custom_name: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
-                    />
-                  </label>
+                  {!selectedCell || !selectedBrush || !selectedResolved ? (
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      使用「框选/移动」或「属性」模式点击画板任意格子，即可配置单格数据库关联、怪物站位与索敌范围、背刺方向、击杀顺序、单向通道或特殊墙体规则。
+                    </p>
+                  ) : (
+                    <div className="space-y-3 text-xs">
+                      <div className="flex items-center justify-between font-mono-tabular text-slate-300">
+                        <span>
+                          格子 [{selectedCell.row}, {selectedCell.col}]
+                        </span>
+                        <span className="text-amber-300">{selectedBrush.object_type}</span>
+                      </div>
 
-                  {selectedBrush.object_type === 'stairs' && (() => {
-                    const sp = selectedOverride?.stairs_props ??
-                      selectedBrush.stairs_props ?? {
-                        direction: 'up' as const,
-                        target_floor: 'floor_02',
-                        target_cell: { row: 1, col: 1 },
-                      };
-                    return (
-                      <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
-                        <label className="block text-slate-400 space-y-1">
-                          <span>目标楼层 (target_floor)</span>
-                          <select
-                            value={sp.target_floor}
-                            onChange={(e) =>
-                              updateSelectedOverride({
-                                stairs_props: { ...sp, target_floor: e.target.value },
-                              })
-                            }
-                            className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                      {selectedOverlaps.length > 0 && (
+                        <div className="bg-rose-500/12 border border-rose-500/35 rounded-lg p-2.5 space-y-2">
+                          <div className="text-rose-200 font-semibold">
+                            检测到 {selectedOverlaps.length} 条重叠放置资源
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => clearCellOverlaps(selectedKey)}
+                            className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
                           >
-                            {project.floors.map((fl) => (
-                              <option key={fl.floor_id} value={fl.floor_id}>
-                                {formatFloorTag(fl.floor_level)} · {fl.floor_id}
+                            清理本格重叠资源
+                          </button>
+                        </div>
+                      )}
+
+                      {(selectedBrush.object_type === 'monster' || selectedBrush.object_type === 'item') && (
+                        <div className="bg-[#0a0d14] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sky-300 font-semibold">关联项目数据库对象</span>
+                            {selectedResolved.refId && (
+                              <span className="font-mono-tabular text-[11px] text-slate-400">
+                                {selectedResolved.refId}
+                              </span>
+                            )}
+                          </div>
+
+                          <select
+                            value={selectedResolved.refId ?? ''}
+                            onChange={(e) => {
+                              const chosenId = e.target.value;
+                              if (!chosenId) {
+                                updateSelectedOverride({ ref_id: undefined, db_collection: undefined });
+                                return;
+                              }
+                              const found = compatibleDbCandidates.find((c) => c.record.id === chosenId);
+                              updateSelectedOverride({
+                                ref_id: chosenId,
+                                db_collection: found?.collection,
+                              });
+                            }}
+                            className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                          >
+                            <option value="">（未绑定数据库 · 使用画笔本地属性）</option>
+                            {compatibleDbCandidates.map((c) => (
+                              <option key={c.record.id} value={c.record.id}>
+                                {c.record.name} ({c.record.id})
                               </option>
                             ))}
-                            {!project.floors.some((fl) => fl.floor_id === sp.target_floor) && (
-                              <option value={sp.target_floor}>{sp.target_floor} (未创建层)</option>
-                            )}
                           </select>
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <label className="text-slate-400 space-y-1">
-                            <span>落点 Row</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={MAX_GRID_DIM - 1}
-                              value={sp.target_cell.row}
-                              onChange={(e) =>
-                                updateSelectedOverride({
-                                  stairs_props: {
-                                    ...sp,
-                                    target_cell: { ...sp.target_cell, row: Number(e.target.value) },
-                                  },
-                                })
-                              }
-                              className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
-                            />
-                          </label>
-                          <label className="text-slate-400 space-y-1">
-                            <span>落点 Col</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={MAX_GRID_DIM - 1}
-                              value={sp.target_cell.col}
-                              onChange={(e) =>
-                                updateSelectedOverride({
-                                  stairs_props: {
-                                    ...sp,
-                                    target_cell: { ...sp.target_cell, col: Number(e.target.value) },
-                                  },
-                                })
-                              }
-                              className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
-                            />
-                          </label>
-                        </div>
-                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer pt-0.5">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(sp.is_exit)}
-                            onChange={(e) =>
-                              updateSelectedOverride({
-                                stairs_props: { ...sp, is_exit: e.target.checked },
-                              })
-                            }
-                            className="accent-amber-500"
-                          />
-                          <span>标记为塔楼边界出入口 (is_exit)</span>
-                        </label>
-                      </div>
-                    );
-                  })()}
 
-                  {selectedBrush.object_type === 'door' && (() => {
-                    const dp = selectedOverride?.door_props ??
-                      selectedBrush.door_props ?? {
-                        lock_type: 'yellow' as const,
-                        required_key_id: 'key_yellow',
-                        locked: true,
-                      };
-                    return (
-                      <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDbModal({
+                                  open: true,
+                                  collection:
+                                    selectedBrush.object_type === 'monster'
+                                      ? 'monsters'
+                                      : selectedBrush.model_id === 'altar_curse' ||
+                                        selectedBrush.model_id === 'altar_blessing' ||
+                                        selectedBrush.model_id === 'altar_demon' ||
+                                        selectedBrush.model_id === 'altar_goddess'
+                                      ? 'altars'
+                                      : 'chests_and_nodes',
+                                  editingRecord: null,
+                                  bindToSelectedCell: true,
+                                })
+                              }
+                              className="flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 cursor-pointer"
+                            >
+                              + 新建并绑定至此格
+                            </button>
+                            {selectedResolved.refId && !selectedResolved.dbMissing && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const found = compatibleDbCandidates.find(
+                                    (c) => c.record.id === selectedResolved.refId
+                                  );
+                                  if (found) {
+                                    setDbModal({
+                                      open: true,
+                                      collection: found.collection,
+                                      editingRecord: found.record,
+                                      bindToSelectedCell: false,
+                                    });
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
+                              >
+                                编辑对象
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
                         <label className="block text-slate-400 space-y-1">
-                          <span>门锁类型 (lock_type)</span>
+                          <span>区域分类 (zone_tag)</span>
                           <select
-                            value={dp.lock_type}
+                            value={
+                              selectedOverride?.zone_tag ??
+                              activeFloor.zone_cells?.[selectedKey] ??
+                              ''
+                            }
                             onChange={(e) => {
-                              const lt = e.target.value as LockType;
-                              updateSelectedOverride({
-                                door_props: {
-                                  ...dp,
-                                  lock_type: lt,
-                                  required_key_id:
-                                    lt === 'yellow' ||
-                                    lt === 'blue' ||
-                                    lt === 'red' ||
-                                    lt === 'gold' ||
-                                    lt === 'rainbow'
-                                      ? `key_${lt}`
-                                      : '',
-                                },
-                              });
+                              const val = e.target.value as CellZoneTag | '';
+                              onUpdateProject(
+                                (prev) =>
+                                  updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
+                                    const nextZones = { ...(fl.zone_cells ?? {}) };
+                                    if (!val) delete nextZones[selectedKey];
+                                    else nextZones[selectedKey] = val;
+                                    return {
+                                      ...fl,
+                                      zone_cells: nextZones,
+                                      cell_overrides: {
+                                        ...fl.cell_overrides,
+                                        [selectedKey]: {
+                                          ...(fl.cell_overrides[selectedKey] ?? {}),
+                                          zone_tag: val || undefined,
+                                        },
+                                      },
+                                    };
+                                  }),
+                                { label: `设置区域标签 [${selectedCell.row},${selectedCell.col}]`, scope: 'map' }
+                              );
                             }}
                             className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
                           >
-                            <option value="yellow">黄门 (yellow)</option>
-                            <option value="blue">蓝门 (blue)</option>
-                            <option value="red">红门 (red)</option>
-                            <option value="gold">金门 (gold)</option>
-                            <option value="rainbow">彩门 (rainbow)</option>
-                            <option value="iron">铁栅门 (iron)</option>
-                            <option value="none">无锁 (none)</option>
+                            <option value="">默认</option>
+                            <option value="corridor">通道走廊 (corridor)</option>
+                            <option value="room">房间内部 (room)</option>
+                            <option value="boss_zone">Boss 区域 (boss_zone)</option>
+                            <option value="special_terrain">特殊地形 (special_terrain)</option>
                           </select>
                         </label>
-                        <label className="block text-slate-400 space-y-1">
-                          <span>所需钥匙 ID (required_key_id)</span>
+
+                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
                           <input
-                            type="text"
-                            value={dp.required_key_id}
-                            onChange={(e) =>
-                              updateSelectedOverride({
-                                door_props: { ...dp, required_key_id: e.target.value },
-                              })
-                            }
-                            className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                            type="checkbox"
+                            checked={intentionalSet.has(selectedKey)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              onUpdateProject(
+                                (prev) =>
+                                  updateFloorInProject(prev, activeFloor.floor_id, (fl) => {
+                                    const set = new Set(fl.intentional_unreachable_cells ?? []);
+                                    if (checked) set.add(selectedKey);
+                                    else set.delete(selectedKey);
+                                    return {
+                                      ...fl,
+                                      intentional_unreachable_cells: Array.from(set),
+                                      cell_overrides: {
+                                        ...fl.cell_overrides,
+                                        [selectedKey]: {
+                                          ...(fl.cell_overrides[selectedKey] ?? {}),
+                                          intentional_unreachable: checked,
+                                        },
+                                      },
+                                    };
+                                  }),
+                                { label: '切换有意隔离区标记', scope: 'map' }
+                              );
+                            }}
+                            className="accent-sky-500"
                           />
+                          <span>标记为有意隔离区域（密室/彩蛋）</span>
                         </label>
                       </div>
-                    );
-                  })()}
 
-                  {selectedBrush.object_type === 'monster' && (() => {
-                    const mp = selectedResolved.monsterProps ?? { hp: 50, atk: 20, def: 2, gold: 5 };
-                    return (
-                      <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
-                        <div className="grid grid-cols-2 gap-2">
-                          {(
-                            [
-                              ['hp', 'HP'],
-                              ['atk', '攻击'],
-                              ['def', '防御'],
-                              ['gold', '金币'],
-                            ] as const
-                          ).map(([field, label]) => (
-                            <label key={field} className="text-slate-400 space-y-1">
-                              <span>{label}</span>
-                              <input
-                                type="number"
-                                value={mp[field]}
+                      <label className="block text-slate-400 space-y-1">
+                        <span>实例显示名称覆盖 (custom_name)</span>
+                        <input
+                          type="text"
+                          value={selectedOverride?.custom_name ?? selectedResolved.name}
+                          onChange={(e) => updateSelectedOverride({ custom_name: e.target.value })}
+                          className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                        />
+                      </label>
+
+                      {selectedBrush.object_type === 'stairs' && (() => {
+                        const sp = selectedOverride?.stairs_props ??
+                          selectedBrush.stairs_props ?? {
+                            direction: 'up' as const,
+                            target_floor: 'floor_02',
+                            target_cell: { row: 1, col: 1 },
+                          };
+                        return (
+                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                            <label className="block text-slate-400 space-y-1">
+                              <span>目标楼层 (target_floor)</span>
+                              <select
+                                value={sp.target_floor}
                                 onChange={(e) =>
                                   updateSelectedOverride({
-                                    monster_props: { ...mp, [field]: Number(e.target.value) },
+                                    stairs_props: { ...sp, target_floor: e.target.value },
+                                  })
+                                }
+                                className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                              >
+                                {project.floors.map((fl) => (
+                                  <option key={fl.floor_id} value={fl.floor_id}>
+                                    {formatFloorTag(fl.floor_level)} · {fl.floor_id}
+                                  </option>
+                                ))}
+                                {!project.floors.some((fl) => fl.floor_id === sp.target_floor) && (
+                                  <option value={sp.target_floor}>{sp.target_floor} (未创建层)</option>
+                                )}
+                              </select>
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                              <label className="text-slate-400 space-y-1">
+                                <span>落点 Row</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_GRID_DIM - 1}
+                                  value={sp.target_cell.row}
+                                  onChange={(e) =>
+                                    updateSelectedOverride({
+                                      stairs_props: {
+                                        ...sp,
+                                        target_cell: { ...sp.target_cell, row: Number(e.target.value) },
+                                      },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                />
+                              </label>
+                              <label className="text-slate-400 space-y-1">
+                                <span>落点 Col</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={MAX_GRID_DIM - 1}
+                                  value={sp.target_cell.col}
+                                  onChange={(e) =>
+                                    updateSelectedOverride({
+                                      stairs_props: {
+                                        ...sp,
+                                        target_cell: { ...sp.target_cell, col: Number(e.target.value) },
+                                      },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                />
+                              </label>
+                            </div>
+                            <label className="flex items-center gap-2 text-slate-300 cursor-pointer pt-0.5">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(sp.is_exit)}
+                                onChange={(e) =>
+                                  updateSelectedOverride({
+                                    stairs_props: { ...sp, is_exit: e.target.checked },
+                                  })
+                                }
+                                className="accent-amber-500"
+                              />
+                              <span>标记为塔楼边界出入口 (is_exit)</span>
+                            </label>
+                          </div>
+                        );
+                      })()}
+
+                      {selectedBrush.object_type === 'door' && (() => {
+                        const dp = selectedOverride?.door_props ??
+                          selectedBrush.door_props ?? {
+                            lock_type: 'yellow' as const,
+                            required_key_id: 'key_yellow',
+                            locked: true,
+                          };
+                        return (
+                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                            <label className="block text-slate-400 space-y-1">
+                              <span>门锁类型 (lock_type)</span>
+                              <select
+                                value={dp.lock_type}
+                                onChange={(e) => {
+                                  const lt = e.target.value as LockType;
+                                  updateSelectedOverride({
+                                    door_props: {
+                                      ...dp,
+                                      lock_type: lt,
+                                      required_key_id:
+                                        lt === 'yellow' ||
+                                        lt === 'blue' ||
+                                        lt === 'red' ||
+                                        lt === 'gold' ||
+                                        lt === 'rainbow'
+                                          ? `key_${lt}`
+                                          : '',
+                                    },
+                                  });
+                                }}
+                                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
+                              >
+                                <option value="yellow">黄门 (yellow)</option>
+                                <option value="blue">蓝门 (blue)</option>
+                                <option value="red">红门 (red)</option>
+                                <option value="gold">金门 (gold)</option>
+                                <option value="rainbow">彩门 (rainbow)</option>
+                                <option value="iron">铁栅门 (iron)</option>
+                                <option value="none">无锁 (none)</option>
+                              </select>
+                            </label>
+                            <label className="block text-slate-400 space-y-1">
+                              <span>所需钥匙 ID (required_key_id)</span>
+                              <input
+                                type="text"
+                                value={dp.required_key_id}
+                                onChange={(e) =>
+                                  updateSelectedOverride({
+                                    door_props: { ...dp, required_key_id: e.target.value },
                                   })
                                 }
                                 className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
                               />
                             </label>
-                          ))}
-                        </div>
-                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(mp.is_boss)}
-                            onChange={(e) =>
-                              updateSelectedOverride({
-                                monster_props: { ...mp, is_boss: e.target.checked },
-                              })
-                            }
-                            className="accent-amber-500"
-                          />
-                          <span>标记为 Boss 遭遇</span>
-                        </label>
-                      </div>
-                    );
-                  })()}
-                </div>
+                          </div>
+                        );
+                      })()}
+
+                      {selectedBrush.object_type === 'monster' && (() => {
+                        const mp = selectedResolved.monsterProps ?? { hp: 50, atk: 20, def: 2, gold: 5 };
+                        return (
+                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                            <div className="grid grid-cols-2 gap-2">
+                              {(
+                                [
+                                  ['hp', 'HP'],
+                                  ['atk', '攻击'],
+                                  ['def', '防御'],
+                                  ['gold', '金币'],
+                                ] as const
+                              ).map(([field, label]) => (
+                                <label key={field} className="text-slate-400 space-y-1">
+                                  <span>{label}</span>
+                                  <input
+                                    type="number"
+                                    value={mp[field]}
+                                    onChange={(e) =>
+                                      updateSelectedOverride({
+                                        monster_props: { ...mp, [field]: Number(e.target.value) },
+                                      })
+                                    }
+                                    className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                  />
+                                </label>
+                              ))}
+                            </div>
+                            <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(mp.is_boss)}
+                                onChange={(e) =>
+                                  updateSelectedOverride({
+                                    monster_props: { ...mp, is_boss: e.target.checked },
+                                  })
+                                }
+                                className="accent-amber-500"
+                              />
+                              <span>标记为 Boss 遭遇</span>
+                            </label>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Monster Tactical & Passage / Special Wall Sub-Panel */}
+                      <CellTacticalSubPanel
+                        floor={activeFloor}
+                        row={selectedCell.row}
+                        col={selectedCell.col}
+                        isMonster={selectedBrush.object_type === 'monster'}
+                        override={selectedOverride}
+                        project={workbenchProject}
+                        areaPaintTarget={areaPaintTarget}
+                        pendingLinkSource={pendingLinkSource}
+                        onUpdateOverride={updateSelectedOverride}
+                        onSetAreaPaintTarget={setAreaPaintWithTool}
+                        onStartMapLink={(src) => {
+                          setPendingLinkSource(src);
+                          setToolMode('link');
+                        }}
+                        onJumpToPuzzleWorkspace={onJumpToPuzzleWorkspace}
+                        onNotice={onNotice}
+                      />
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </aside>
