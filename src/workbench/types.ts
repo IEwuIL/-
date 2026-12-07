@@ -278,6 +278,12 @@ export interface CraftMaterialRequirement {
   quantity?: number | null;
 }
 
+export interface EquipmentStatModifier {
+  stat: string;
+  op: 'add' | 'sub';
+  value: string;
+}
+
 export interface EquipmentRecord extends WorkbenchRecordBase {
   equipment_kind?: 'weapon' | 'armor' | 'accessory' | string;
   quality?: CaQualityType;
@@ -299,6 +305,7 @@ export interface EquipmentRecord extends WorkbenchRecordBase {
   upgrade_path?: string[];
   rarity?: string;
   base_stats?: Record<string, number | string | null>;
+  base_stat_modifiers?: EquipmentStatModifier[];
   special_effects?: ExtensibleEffectEntry[];
   required_class_ids?: string[];
   allowed_weapon_tags?: string[];

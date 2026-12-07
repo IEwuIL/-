@@ -6,7 +6,6 @@ import {
   AltarRecord,
   AltarTierConfig,
   BuffRecord,
-  CaBandType,
   CaBuffCategory,
   CaDurationUnit,
   CaElementType,
@@ -38,6 +37,7 @@ import {
   WorkbenchRecordBase,
 } from '../workbench';
 import {
+  EquipmentBaseStatsEditor,
   FloorReferencePicker,
   IdReferencePicker,
   KeyValueMapEditor,
@@ -102,14 +102,6 @@ const CA_SLOT_OPTIONS: Array<{ value: CaSlotType; label: string }> = [
   { value: 'ring', label: '戒指 (ring)' },
   { value: 'amulet', label: '护符 (amulet)' },
   { value: 'collar', label: '项圈 (collar)' },
-];
-
-const CA_BAND_OPTIONS: Array<{ value: '' | NonNullable<CaBandType>; label: string }> = [
-  { value: '', label: '未配置 / null' },
-  { value: 'small', label: '小 (small)' },
-  { value: 'medium', label: '中 (medium)' },
-  { value: 'large', label: '大 (large)' },
-  { value: 'extreme', label: '极大 (extreme)' },
 ];
 
 const CA_ELEMENT_OPTIONS: Array<{ value: CaElementType; label: string }> = [
@@ -1186,65 +1178,6 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           {!isAccessory && (
             <>
-              <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-3 text-xs">
-                <div className="text-slate-300 font-medium">CA 装备属性档位 (bands) 与固定数值</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {(
-                    [
-                      ['patk_band', '物攻档 patk_band'],
-                      ['pdef_band', '物防档 pdef_band'],
-                      ['matk_band', '魔攻档 matk_band'],
-                      ['mdef_band', '魔防档 mdef_band'],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <label key={field} className="space-y-1 block">
-                      <span className="text-slate-400">{label}</span>
-                      <select
-                        value={eq[field] ?? ''}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          onPatch({ [field]: v === '' ? undefined : (v as CaBandType) });
-                        }}
-                        className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-                      >
-                        {CA_BAND_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  <NullableNumberInput
-                    label="HP 加成"
-                    value={eq.hp}
-                    onChange={(v) => onPatch({ hp: v === null ? undefined : v })}
-                  />
-                  <NullableNumberInput
-                    label="PP 加成"
-                    value={eq.pp}
-                    onChange={(v) => onPatch({ pp: v === null ? undefined : v })}
-                  />
-                  <NullableNumberInput
-                    label="命中 accuracy"
-                    value={eq.accuracy}
-                    onChange={(v) => onPatch({ accuracy: v === null ? undefined : v })}
-                  />
-                  <NullableNumberInput
-                    label="闪避 evasion"
-                    value={eq.evasion}
-                    onChange={(v) => onPatch({ evasion: v === null ? undefined : v })}
-                  />
-                  <NullableNumberInput
-                    label="速度 speed"
-                    value={eq.speed}
-                    onChange={(v) => onPatch({ speed: v === null ? undefined : v })}
-                  />
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <ElementMapEditor
                   title="元素亲和 affinity"
@@ -1299,19 +1232,15 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           </div>
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
-            <KeyValueMapEditor
+            <EquipmentBaseStatsEditor
               title="基础属性加成 (base_stats)"
-              mapValue={eq.base_stats as Record<string, unknown> | undefined}
-              presetKeys={[
-                { key: 'atk', label: 'ATK' },
-                { key: 'def', label: 'DEF' },
-                { key: 'hp', label: 'HP' },
-                { key: 'speed', label: '速度' },
-                { key: 'str', label: '力量' },
-                { key: 'int', label: '智力' },
-              ]}
-              onChange={(next) =>
-                onPatch({ base_stats: next as Record<string, number | string | null> })
+              modifiers={eq.base_stat_modifiers}
+              legacyBaseStats={eq.base_stats}
+              onChange={(nextModifiers, nextBaseStats) =>
+                onPatch({
+                  base_stat_modifiers: nextModifiers,
+                  base_stats: nextBaseStats,
+                })
               }
             />
           </div>

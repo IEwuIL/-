@@ -185,6 +185,7 @@ export function validateMagicTowerProject(
   const invalidStairTargets: Array<{ row: number; col: number }> = [];
   const nonexistentStairFloorCells: Array<{ row: number; col: number }> = [];
   const boundaryUncreatedStairCells: Array<{ row: number; col: number }> = [];
+  const configuredExitStairCells: Array<{ row: number; col: number }> = [];
   const crossFloorMismatchCells: Array<{ row: number; col: number }> = [];
   const danglingDbRefCells: Array<{ row: number; col: number }> = [];
   const wrongDbTypeCells: Array<{ row: number; col: number }> = [];
@@ -280,7 +281,9 @@ export function validateMagicTowerProject(
         if (targetFloorIdStr === floor.floor_id && tr === r && tc === c) {
           selfLoopStairCells.push({ row: r, col: c });
         } else if (!targetFloorIdStr) {
-          if (!sp?.is_exit) {
+          if (sp?.is_exit) {
+            configuredExitStairCells.push({ row: r, col: c });
+          } else {
             invalidStairTargets.push({ row: r, col: c });
           }
         } else {
@@ -302,10 +305,10 @@ export function validateMagicTowerProject(
             }
           } else {
             // Target floor does not exist in project yet
-            if (tr < 0 || tr >= MAX_GRID_DIM || tc < 0 || tc >= MAX_GRID_DIM) {
+            if (sp?.is_exit) {
+              configuredExitStairCells.push({ row: r, col: c });
+            } else if (tr < 0 || tr >= MAX_GRID_DIM || tc < 0 || tc >= MAX_GRID_DIM) {
               invalidStairTargets.push({ row: r, col: c });
-            } else if (sp?.is_exit) {
-              boundaryUncreatedStairCells.push({ row: r, col: c });
             } else {
               const adjacentBelowId = makeFloorId(floor.floor_level - 1, new Set());
               const adjacentAboveId = makeFloorId(floor.floor_level + 1, new Set());
@@ -473,6 +476,16 @@ export function validateMagicTowerProject(
       title: '边界楼梯/出入口指向尚未创建的相邻层',
       detail: `${boundaryUncreatedStairCells.length} 个端层/出入口楼梯指向相邻外部楼层，后续新增对应楼层后将自动贯通。`,
       cells: boundaryUncreatedStairCells,
+    });
+  }
+  if (configuredExitStairCells.length > 0) {
+    issues.push({
+      id: 'configured_exit_stairs',
+      severity: 'info',
+      category: 'stairs_targets',
+      title: '该楼层已设置塔楼边界出入口 (is_exit)',
+      detail: `${configuredExitStairCells.length} 个楼梯已设置塔楼边界出入口（当前指向塔外或尚未创建的外部楼层），已确认放行。`,
+      cells: configuredExitStairCells,
     });
   }
 

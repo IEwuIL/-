@@ -332,7 +332,7 @@ function buildMonsterGroup(
   const glowEyeMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: modelId === 'wizard_boss' ? 0xf43f5e : rainbow ? 0x38bdf8 : 0xfef08a,
+      emissive: modelId === 'demon_lord' || modelId === 'wizard_boss' ? 0xf43f5e : rainbow ? 0x38bdf8 : 0xfef08a,
       emissiveIntensity: 0.9,
       roughness: 0.2,
     })
@@ -990,6 +990,64 @@ function buildMonsterGroup(
     halberdGroup.rotation.x = 0.16;
 
     group.add(cuirass, belt, gorget, helm, faceplate, visorSlit, plume, shieldGroup, halberdGroup);
+  } else if (modelId === 'demon_lord') {
+    // 魔王 (Boss)：暗黑战甲 + 巨型弯曲魔角 + 猩红王袍披风 + 黄金魔纹胸甲 + 燃烧双眸
+    const armorMat = createTintMaterial(
+      brush.tint_color,
+      0x991b1b,
+      textures,
+      { roughness: 0.36, metalness: 0.55, emissiveIntensity: rainbow ? 0.22 : 0.08 },
+      trackMat
+    );
+    const darkIronMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.78 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.28, roughness: 0.22, metalness: 0.88 }));
+    const crimsonCapeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.65, metalness: 0.12, side: THREE.DoubleSide }));
+
+    const torsoGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.23, tileSize * 0.17, tileSize * 0.44, 10));
+    const torso = new THREE.Mesh(torsoGeo, darkIronMat);
+    torso.position.set(0, yBase + tileSize * 0.34, 0);
+    torso.castShadow = true;
+
+    const chestSigilGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.09, 0));
+    const chestSigil = new THREE.Mesh(chestSigilGeo, goldMat);
+    chestSigil.position.set(0, yBase + tileSize * 0.39, tileSize * 0.21);
+
+    const capeGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.34, tileSize * 0.58, 12, 1, true, Math.PI * 0.4, Math.PI * 1.2));
+    const cape = new THREE.Mesh(capeGeo, crimsonCapeMat);
+    cape.position.set(0, yBase + tileSize * 0.3, -tileSize * 0.06);
+
+    const helmGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.16, 14, 12));
+    const helm = new THREE.Mesh(helmGeo, darkIronMat);
+    helm.position.set(0, yBase + tileSize * 0.68, 0);
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.032, 10, 8));
+    const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeL.position.set(-tileSize * 0.06, yBase + tileSize * 0.68, tileSize * 0.14);
+    const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
+    eyeR.position.set(tileSize * 0.06, yBase + tileSize * 0.68, tileSize * 0.14);
+
+    // 魔王双巨角 + 尖刺肩甲
+    for (const side of [-1, 1]) {
+      const hornGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.048, tileSize * 0.26, 8));
+      const horn = new THREE.Mesh(hornGeo, goldMat);
+      horn.position.set(side * tileSize * 0.16, yBase + tileSize * 0.86, 0);
+      horn.rotation.z = -side * 0.48;
+      horn.rotation.x = -0.15;
+      group.add(horn);
+
+      const pauldronGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.125, 10, 8));
+      const pauldron = new THREE.Mesh(pauldronGeo, armorMat);
+      pauldron.position.set(side * tileSize * 0.27, yBase + tileSize * 0.52, 0);
+      group.add(pauldron);
+    }
+
+    const legGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.065, tileSize * 0.075, tileSize * 0.22, 8));
+    const legL = new THREE.Mesh(legGeo, darkIronMat);
+    legL.position.set(-tileSize * 0.1, yBase + tileSize * 0.11, 0);
+    const legR = new THREE.Mesh(legGeo, darkIronMat);
+    legR.position.set(tileSize * 0.1, yBase + tileSize * 0.11, 0);
+
+    group.add(torso, chestSigil, cape, helm, eyeL, eyeR, legL, legR);
   } else {
     // 巫师：褶皱拖地长袍 + 金符文披肩 + 深邃兜帽荧光眼 + 弯尖巫师帽 + 扭曲星仪法杖 + 悬浮符文碎片
     const robeMat = createTintMaterial(
@@ -1137,8 +1195,8 @@ function buildMonsterGroup(
     );
   }
 
-  const isBossMonster = Boolean(isBossOverride || brush.monster_props?.is_boss || modelId === 'wizard_boss');
-  if (isBossMonster && modelId !== 'wizard_boss') {
+  const isBossMonster = Boolean(isBossOverride || brush.monster_props?.is_boss || modelId === 'demon_lord');
+  if (isBossMonster) {
     const crownMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0xfacc15,

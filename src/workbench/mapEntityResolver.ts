@@ -174,7 +174,7 @@ export function resolveCellEffectiveData(
   let name = override?.custom_name?.trim() || brush.name;
   let tintColor = brush.tint_color;
   let modelId = normalizeModelId(brush.model_id);
-  let isBoss = Boolean(brush.monster_props?.is_boss || brush.model_id === 'wizard_boss');
+  let isBoss = Boolean(brush.monster_props?.is_boss || brush.model_id === 'demon_lord');
   let chestTier = override?.item_props?.chest_tier ?? brush.item_props?.chest_tier;
   let springKind = override?.item_props?.spring_kind ?? brush.item_props?.spring_kind;
   let altarKind: AltarRecord['altar_kind'] =
@@ -201,7 +201,7 @@ export function resolveCellEffectiveData(
       const m = rec as MonsterRecord;
       if (m.model_id) modelId = normalizeModelId(m.model_id);
       if (m.tint_color) tintColor = m.tint_color;
-      isBoss = Boolean(m.is_boss || modelId === 'wizard_boss');
+      isBoss = Boolean(m.is_boss || modelId === 'demon_lord');
       const baseMp = monsterProps ?? { hp: 80, atk: 25, def: 4, gold: 8 };
       monsterProps = {
         hp: override?.monster_props?.hp ?? (typeof m.hp === 'number' ? m.hp : baseMp.hp),
@@ -291,7 +291,7 @@ export function buildBrushFromDatabaseRecord(
 
   if (collection === 'monsters') {
     const m = record as MonsterRecord;
-    const modelId = normalizeModelId(m.model_id || (m.is_boss ? 'wizard_boss' : 'slime'));
+    const modelId = normalizeModelId(m.model_id || (m.is_boss ? 'demon_lord' : 'slime'));
     return {
       id: `db_${safeIdSlug}`,
       name: m.name || m.id,

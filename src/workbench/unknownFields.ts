@@ -175,6 +175,7 @@ export const ENTITY_KNOWN_KEYS: Record<WorkbenchDatabaseCollectionKey, Set<strin
     'upgrade_path',
     'rarity',
     'base_stats',
+    'base_stat_modifiers',
     'special_effects',
     'required_class_ids',
     'allowed_weapon_tags',

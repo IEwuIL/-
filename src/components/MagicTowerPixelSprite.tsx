@@ -19,6 +19,7 @@ interface MagicTowerPixelSpriteProps {
   className?: string;
 }
 
+const GRID_DIM = 32;
 const RAINBOW_PALETTE = ['#ef4444', '#f97316', '#facc15', '#22c55e', '#38bdf8', '#c084fc'];
 
 function parseHexRgb(hex: string): [number, number, number] | null {
@@ -64,488 +65,933 @@ function adjustHex(hex: string, factor: number): string {
   return rgbToHex(rgb[0] * keep, rgb[1] * keep, rgb[2] * keep);
 }
 
-// 16x16 Magic Tower inspired pixel matrices ('.' = transparent)
-// 'K' = soft outer outline, 'E' = deep inner shadow/eyes
+function mirror32(left16: string[]): string[] {
+  return left16.map((row) => {
+    const half = row.padEnd(16, '.').slice(0, 16);
+    return half + half.split('').reverse().join('');
+  });
+}
+
+// ============================================================================
+// High-detail 32x32 Magic Tower Pixel Art Matrices ('.' = transparent)
+// Tokens:
+//   K = crisp dark outer contour     E = deep shadow / eye cavity
+//   H = bright specular highlight    L = light tone (+38%)
+//   M = primary tint                 D = dark tone (-35%)
+//   S = deep shadow (-58%)           W = pure white (#f8fafc)
+//   A = bright steel/bone (#cbd5e1)  Z = mid slate steel (#64748b)
+//   V = dark iron (#334155)          G = bright gold (#facc15)
+//   Y = warm amber gold (#d97706)    R = crimson eye/ruby (#ef4444)
+//   N = dark wood/leather (#78350f)  T = warm tan/bronze (#b45309)
+//   C = cyan crystal/arcane (#38bdf8) P = mystic purple (#9333ea)
+// ============================================================================
+
 const MATRIX_WALL_STONE: string[] = [
-  '3333333033333330',
-  '2222222022222220',
-  '1112211011122110',
-  '0000000000000000',
-  '3330333333303333',
-  '2220222222202222',
-  '1110112211101122',
-  '0000000000000000',
-  '3333333033333330',
-  '2222222022222220',
-  '1122111011221110',
-  '0000000000000000',
-  '3330333333303333',
-  '2220222222202222',
-  '1110112211101122',
-  '0000000000000000',
+  '33333333333333303333333333333330',
+  '22223222222222202222232222222220',
+  '22222222322222202222222222322220',
+  '22122222222122202212222222222120',
+  '11112111211111101111121112111110',
+  '11111111111111101111111111111110',
+  '01111111111111000111111111111100',
+  '00000000000000000000000000000000',
+  '33333330333333333333333033333333',
+  '22232220222222322222222022223222',
+  '22222220222122222223222022222222',
+  '21222120222222221222222022122212',
+  '11111110111211111111211011111111',
+  '11111110111111111111111011111111',
+  '01111100011111111111110001111110',
+  '00000000000000000000000000000000',
+  '33333333333333303333333333333330',
+  '22322222223222202223222222223220',
+  '22222222222222202222222322222220',
+  '22221222212222102212222222122220',
+  '11111121111111101111121111111110',
+  '11111111111111101111111111111110',
+  '01111111111111000111111111111100',
+  '00000000000000000000000000000000',
+  '33333330333333333333333033333333',
+  '22222320222322222223222022322222',
+  '22122220222222222222222022222122',
+  '22222220222212222212222022222222',
+  '11121110111111121111111011121111',
+  '11111110111111111111111011111111',
+  '01111100011111111111110001111110',
+  '00000000000000000000000000000000',
 ];
 
 const MATRIX_FLOOR_SLATE: string[] = [
-  '................',
-  '.a.....b......a.',
-  '................',
-  '....b.......a...',
-  '................',
-  '.b......a.......',
-  '............b...',
-  '..a.............',
-  '.......b........',
-  '...........a....',
-  '.a..............',
-  '.....b......b...',
-  '................',
-  '..b......a......',
-  '.............a..',
-  '................',
+  '................................',
+  '..aa............bb..............',
+  '......b.....................a...',
+  '...........a....................',
+  '......................b.........',
+  '...b.............a..............',
+  '................................',
+  '.............b..........a.......',
+  '.a..............................',
+  '.......b............a...........',
+  '................................',
+  '................b...............',
+  '....a.....................b.....',
+  '................................',
+  '..........a.....................',
+  '.......................a........',
+  '................................',
+  '..b...........a.................',
+  '.......................b........',
+  '......a.........................',
+  '..............b.................',
+  '.........................a......',
+  '...a............................',
+  '..........b.....................',
+  '....................a...........',
+  '.............................b..',
+  '.....b..........................',
+  '.............a..................',
+  '.......................b........',
+  '..a.............................',
+  '...........b.............a......',
+  '................................',
 ];
 
-const MATRIX_FLOOR_ROOM: string[] = [
+const MATRIX_FLOOR_ROOM: string[] = mirror32([
   '................',
-  '.bbbbbbbbbbbbbb.',
-  '.b............b.',
-  '.b.a........a.b.',
-  '.b............b.',
-  '.b......a.....b.',
-  '.b............b.',
-  '.b............b.',
-  '.b............b.',
-  '.b............b.',
-  '.b.....a......b.',
-  '.b............b.',
-  '.b.a........a.b.',
-  '.b............b.',
-  '.bbbbbbbbbbbbbb.',
+  '.bbbbbbbbbbbbbbb',
+  '.baaaaaaaaaaaaaa',
+  '.ba.............',
+  '.ba..a..........',
+  '.ba.............',
+  '.ba.............',
+  '.ba.......b.....',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba....a........',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba....a........',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.............',
+  '.ba.......b.....',
+  '.ba.............',
+  '.ba.............',
+  '.ba..a..........',
+  '.ba.............',
+  '.baaaaaaaaaaaaaa',
+  '.bbbbbbbbbbbbbbb',
   '................',
-];
+]);
 
-const MATRIX_FLOOR_CORRIDOR: string[] = [
+const MATRIX_FLOOR_CORRIDOR: string[] = mirror32([
   '................',
-  '..aaaaaaaaaaaa..',
+  '..aaaaaaaaaaaaaa',
   '................',
-  '....bbbbbbbb....',
+  '....bbbbbbbbbbbb',
   '................',
-  '..aaaaaaaaaaaa..',
+  '..aaaaaaaaaaaaaa',
   '................',
-  '....bbbbbbbb....',
+  '....bbbbbbbbbbbb',
   '................',
-  '..aaaaaaaaaaaa..',
+  '..aaaaaaaaaaaaaa',
   '................',
-  '....bbbbbbbb....',
+  '....bbbbbbbbbbbb',
   '................',
-  '..aaaaaaaaaaaa..',
+  '..aaaaaaaaaaaaaa',
+  '................',
+  '....bbbbbbbbbbbb',
+  '................',
+  '..aaaaaaaaaaaaaa',
+  '................',
+  '....bbbbbbbbbbbb',
+  '................',
+  '..aaaaaaaaaaaaaa',
+  '................',
+  '....bbbbbbbbbbbb',
+  '................',
+  '..aaaaaaaaaaaaaa',
+  '................',
+  '....bbbbbbbbbbbb',
+  '................',
+  '..aaaaaaaaaaaaaa',
   '................',
   '................',
-];
+]);
 
-const MATRIX_TERRAIN_SPECIAL: string[] = [
+const MATRIX_TERRAIN_SPECIAL: string[] = mirror32([
   '................',
-  '..K..........K..',
-  '...KP......PK...',
-  '....KP....PK....',
-  '.....KPKKPK.....',
-  '....KPLLLLPK....',
-  '...KPLWWWWLPK...',
-  '..KP.KLWWLK.PK..',
-  '.....KPLLPK.....',
-  '....KPK..KPK....',
-  '...KP......PK...',
-  '..KP..KPK...PK..',
-  '.K...KPLPK...K..',
-  '......KPK.......',
+  '..K.............',
+  '...KP...........',
+  '....KP..........',
+  '.....KPK........',
+  '......KLPK......',
+  '.......KLLPK....',
+  '....K...KLWLPK..',
+  '.....KP..KLLWWWK',
+  '......KPKKPLWWWC',
+  '.......KLLWWWWWC',
+  '........KLWLLCCC',
+  '.......KPLLPK...',
+  '......KP.KPK....',
+  '.....KP.........',
+  '....KP....KK....',
+  '...KP....KPPK...',
+  '....KP...KLLK...',
+  '.....KP...KK....',
+  '......KP........',
+  '.......KP.......',
+  '......KPLK......',
+  '.....KP.KPK.....',
+  '....KP...KPK....',
+  '...KP.....KPK...',
+  '..K........KPK..',
+  '............KPK.',
+  '.............KP.',
+  '..............K.',
   '................',
   '................',
-];
+  '................',
+]);
 
-// Full-bleed 16x16 carved double-leaf Magic Tower door
-const MATRIX_DOOR_SOLID: string[] = [
-  'KLLLLLLLLLLLLLLK',
-  'LMMMMMMDEMMMMMMD',
-  'LMLLLLMDEMLLLLMD',
-  'LMLDDDMDEmLDDDMD'.replace('m', 'M'),
-  'LMLDLMmDEmLDLMmD'.replace(/m/g, 'M'),
-  'LMLDLMmDEmLDLMmD'.replace(/m/g, 'M'),
-  'LMLLLLMDEMLLLLMD',
-  'LMMMMMMDEMMMMMMD',
-  'LMMMMWGDEGWMMMMD',
-  'LMMMMWGDEGWMMMMD',
-  'LMLLLLMDEMLLLLMD',
-  'LMLDDDMDEMLDDDMD',
-  'LMLDLMMDEMLDLMMD',
-  'LMLLLLMDEMLLLLMD',
-  'LMMMMMMDEMMMMMMD',
-  'KDDDDDDDDDDDDDDK',
-];
-
-// Full-bleed 16x16 iron prison gate (bars + transparent floor peek-through)
-const MATRIX_DOOR_IRON: string[] = [
-  'KCCCCCCCCCCCCCCK',
-  'CLLLLLLDDLLLLLLC',
-  'CKC.KC.CC.CK.CKC',
-  'CKC.KC.CC.CK.CKC',
-  'CKS.KS.SS.SK.SKC',
-  'CCCCCCCCCCCCCCCC',
-  'CKC.KCGGGGCK.CKC',
-  'CKC.KCGEEGCK.CKC',
-  'CKC.KCGGGGCK.CKC',
-  'CCCCCCCCCCCCCCCC',
-  'CKC.KC.CC.CK.CKC',
-  'CKC.KC.CC.CK.CKC',
-  'CKC.KC.CC.CK.CKC',
-  'CKS.KS.SS.SK.SKC',
-  'CDDDDDDDDDDDDDDC',
-  'KSSSSSSSSSSSSSSK',
-];
-
-// Perspective stairs climbing UP into sunlit golden archway
-const MATRIX_STAIRS_UP: string[] = [
-  'KCCCCCCCCCCCCCCK',
-  'CSSEWWWWWWWWESSC',
-  'CSSEWGWWWWGWESSC',
-  'CSKLLLLLLLLLLKSC',
-  'CSKDDDDDDDDDDKSC',
-  'CKLLLLLLLLLLLLKC',
-  'CKMMMMMMMMMMMMKC',
-  'CKDDDDDDDDDDDDKC',
-  'KLLLLLLLLLLLLLLK',
-  'KMMMMMMMMMMMMMMK',
-  'KDDDDDDDDDDDDDDK',
-  'KLLLLLLLLLLLLLLK',
-  'KMMMMMMMMMMMMMMK',
-  'KDDDDDDDDDDDDDDK',
-  'KLLLLLLLLLLLLLLK',
+// Full-bleed 32x32 ornate Magic Tower double doors with bevels, recessed panels, brass lockplates
+const MATRIX_DOOR_SOLID: string[] = mirror32([
   'KKKKKKKKKKKKKKKK',
-];
-
-// Perspective stairs descending DOWN into dark dungeon abyss
-const MATRIX_STAIRS_DOWN: string[] = [
-  'KCCCCCCCCCCCCCCK',
-  'CLLLLLLLLLLLLLLC',
-  'CKMMMMMMMMMMMMKC',
-  'CKDDDDDDDDDDDDKC',
-  'CSKLLLLLLLLLLKSC',
-  'CSKMMMMMMMMMMKSC',
-  'CSKDDDDDDDDDDKSC',
-  'CSSKLLLLLLLLKSSC',
-  'CSSKMMMMMMMMKSSC',
-  'CSSKDDDDDDDDKSSC',
-  'CSSSKLLLLLLKSSSC',
-  'CSSSKDDDDDDKSSSC',
-  'CSSSSEEEEEEESSSC',
-  'CSSSSEEEEEESSSSC',
-  'CDDDDEEEEEEDDDDC',
+  'KHHHHHHHHHHHHHHE',
+  'KHLLLLLLLLLLLLDE',
+  'KHLMMMMMMMMMMMDE',
+  'KHLMLLLLLLLLLMDE',
+  'KHLMLDDDDDDLDMDE',
+  'KHLMLDSSSSSLDMDE',
+  'KHLMLDSMMMSLDMDE',
+  'KHLMLDSMLMSLDMDE',
+  'KHLMLDSMMMSLDMDE',
+  'KHLMLDLLLLLDLMDE',
+  'KHLMMMMMMMMMMMDE',
+  'KHLMDDDDDDDDDMDE',
+  'KHLMMMMMMGGGGYDE',
+  'KHLMMMMMMGYEEYDE',
+  'KHLMMMMMMGYEEYDE',
+  'KHLMMMMMMGYGYYDE',
+  'KHLMMMMMMGGGGYDE',
+  'KHLMLLLLLLLLLMDE',
+  'KHLMMMMMMMMMMMDE',
+  'KHLMLDDDDDDLDMDE',
+  'KHLMLDSSSSSLDMDE',
+  'KHLMLDSMMMSLDMDE',
+  'KHLMLDSMLMSLDMDE',
+  'KHLMLDSMMMSLDMDE',
+  'KHLMLDLLLLLDLMDE',
+  'KHLMMMMMMMMMMMDE',
+  'KHLMDDDDDDDDDMDE',
+  'KHLMMMMMMMMMMMDE',
+  'KDDDDDDDDDDDDDDE',
+  'KSSSSSSSSSSSSSSE',
   'KKKKKKKKKKKKKKKK',
-];
+]);
 
-// Enlarged plump glossy Magic Tower slime
+// Full-bleed 32x32 iron prison portcullis (bars + transparent floor peek-through + heavy padlock)
+const MATRIX_DOOR_IRON: string[] = mirror32([
+  'KKKKKKKKKKKKKKKK',
+  'KWWWWAAAAAAAAAAZ',
+  'KAVVVVVVVVVVVVVZ',
+  'KAK.KWAZ.KWAZ.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KWWWWWWWWWWWWWWZ',
+  'KAAAAAAAAAAAAAAZ',
+  'KZZZZZZZZZZZZZZZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KGGGGKZ',
+  'KAK.KAZV.KGYWWKZ',
+  'KAK.KAZV.KGYEEKZ',
+  'KAK.KAZV.KGYEEKZ',
+  'KAK.KAZV.KGYYGKZ',
+  'KAK.KAZV.KGGGGKZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KWWWWWWWWWWWWWWZ',
+  'KAAAAAAAAAAAAAAZ',
+  'KZZZZZZZZZZZZZZZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAK.KAZV.KAZV.KZ',
+  'KAAAAAAAAAAAAAAZ',
+  'KZZZZZZZZZZZZZZZ',
+  'KVVVVVVVVVVVVVVZ',
+  'KKKKKKKKKKKKKKKK',
+]);
+
+// Full-bleed 32x32 arched perspective stairs climbing UP into sunlit golden archway
+const MATRIX_STAIRS_UP: string[] = mirror32([
+  'KKKKKKKKKKKKKKKK',
+  'KVVVVVVVAAAAAAAA',
+  'KVVVVVAAWWWWWWWW',
+  'KVVVAAWWGGGGGGGG',
+  'KVVAWWGGWWWWWWWW',
+  'KVAWGGWWWWWWWWWW',
+  'KVAWGGWWWWWWWWWW',
+  'KVKWGGWWWWWWWWWW',
+  'KVKWLLLLLLLLLLLL',
+  'KVKWMMMMMMMMMMMM',
+  'KVKWDDDDDDDDDDDD',
+  'KVKHHHHHHHHHHHHH',
+  'KVKLLLLLLLLLLLLL',
+  'KVKKKKKKKKKKKKKK',
+  'KVKHHHHHHHHHHHHH',
+  'KVKMMMMMMMMMMMMM',
+  'KVKDDDDDDDDDDDDD',
+  'KKHHHHHHHHHHHHHH',
+  'KKLLLLLLLLLLLLLL',
+  'KKMMMMMMMMMMMMMM',
+  'KKDDDDDDDDDDDDDD',
+  'KHHHHHHHHHHHHHHH',
+  'KLLLLLLLLLLLLLLL',
+  'KMMMMMMMMMMMMMMM',
+  'KDDDDDDDDDDDDDDD',
+  'KHHHHHHHHHHHHHHH',
+  'KLLLLLLLLLLLLLLL',
+  'KMMMMMMMMMMMMMMM',
+  'KDDDDDDDDDDDDDDD',
+  'KSSSSSSSSSSSSSSS',
+  'KKKKKKKKKKKKKKKK',
+  'KKKKKKKKKKKKKKKK',
+]);
+
+// Full-bleed 32x32 descending stairwell leading DOWN into dark abyss
+const MATRIX_STAIRS_DOWN: string[] = mirror32([
+  'KKKKKKKKKKKKKKKK',
+  'KAAAAAWWWWWWWWWW',
+  'KAZZZVHHHHHHHHHH',
+  'KAZZZVLLLLLLLLLL',
+  'KAZZZVMMMMMMMMMM',
+  'KAZZZVDDDDDDDDDD',
+  'KAZZZVKHHHHHHHHH',
+  'KAZZZVKLLLLLLLLL',
+  'KAZZZVKMMMMMMMMM',
+  'KAZZZVKDDDDDDDDD',
+  'KAZZZVSKHHHHHHHH',
+  'KAZZZVSKLLLLLLLL',
+  'KAZZZVSKDDDDDDDD',
+  'KAZZZVSSKHHHHHHH',
+  'KAZZZVSSKLLLLLLL',
+  'KAZZZVSSKDDDDDDD',
+  'KAZZZVSSSKHHHHHH',
+  'KAZZZVSSSKLLLLLL',
+  'KAZZZVSSSKDDDDDD',
+  'KAZZZVSSSSKHHHHH',
+  'KAZZZVSSSSKDDDDD',
+  'KAZZZVSSSSKEEEEE',
+  'KAZZZVSSSSKEEEEE',
+  'KAZZZVSSSSKEEEEE',
+  'KAZZZVSSSSEEEEEE',
+  'KAZZZVSSSSEEEEEE',
+  'KAZZZVVVVVEEEEEE',
+  'KAZZZVVVVVEEEEEE',
+  'KAZZZVVVVVEEEEEE',
+  'KDDDDDEEEEEEEEEE',
+  'KKKKKKKKKKKKKKKK',
+  'KKKKKKKKKKKKKKKK',
+]);
+
+// 32x32 Glossy classic Magic Tower Slime
 const MATRIX_SLIME: string[] = [
-  '................',
-  '.....KKKKKK.....',
-  '...KKLLLLLLKK...',
-  '..KLLWWWWLLLLK..',
-  '.KLLWWLLLLLLMMK.',
-  '.KLWLLLLLMMMMMK.',
-  'KLMMLMMKMMKMMMMK',
-  'KMMMMMMWMMWMMMMK',
-  'KMMMMMMKMMKMMMMK',
-  'KMMMMMMMMMMMMMMK',
-  'KMMMDDDDDDDDMMMK',
-  '.KMDDDDDDDDDDMK.',
-  '.KDDDDDDDDDDDDK.',
-  '..KKDDDDDDDDKK..',
-  '....KKKKKKKK....',
-  '................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '...........KKKKKKKKKK...........',
+  '........KKKHHHHHHHHLLKK.........',
+  '......KKHHWWWWWHHHHLLLLKK.......',
+  '.....KHWWWWWWWHHHLLLLLLLMK......',
+  '....KHWWWWWWHHHLLLLLLLMMMMK.....',
+  '...KHHWWWWWHHLLLLLLLMMMMMMMK....',
+  '...KHHWWWHHLLLLLLLMMMMMMMMMK....',
+  '..KLLLLLLLLLLLLLMMMMMMMMMMMMK...',
+  '..KLLLLLLLLLLLMMMMMMMMMMMMMMK...',
+  '.KLLLLLLLLLLMMMMMMMMMMMMMMMMMK..',
+  '.KLLLLLLLLMMMMMMMMMMMMMMMMMMMK..',
+  '.KMMMMMMKKMMMMMMMMMMMKKMMMMMMK..',
+  '.KMMMMMKEWKMMMMMMMMMKEWKMMMMMK..',
+  '.KMMMMMKEEKMMMMMMMMMKEEKMMMMMK..',
+  '.KMMMMMKEEKMMMMMMMMMKEEKMMMMMK..',
+  '.KMMMMMMKKMMMMMMMMMMMKKMMMMMMK..',
+  '.KMMMMMMMMMMMMMMMMMMMMMMMMMMMK..',
+  '.KMMMMDDDDDDDDDDDDDDDDDDMMMMMK..',
+  '.KMDDDDDDDDDDDDDDDDDDDDDDDDDMK..',
+  '..KMDDDDDDDDSSSSSSSSDDDDDDDDK...',
+  '..KDDDDDDSSSSSSSSSSSSSSDDDDDK...',
+  '...KKDDSSSSSSSSSSSSSSSSSSDDK....',
+  '....KKSSSSSSSSSSSSSSSSSSSSKK....',
+  '......KKKKKKKKKKKKKKKKKKKK......',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
-// Full-height crisp skeleton warrior
+// 32x32 Classic RPG Skeleton Warrior (with detailed skull, ribcage, sword, bones)
 const MATRIX_SKELETON: string[] = [
-  '....KKKKKKKK....',
-  '...KWWWWWWWWK...',
-  '..KWWWWWWWWWWK..',
-  '..KWWEEWWEEWWK..',
-  '..KWWEKWWKEWWK..',
-  '...KWWWWWWWWK...',
-  '....KWWEEWWK....',
-  '..KKKCCCCCCKKK..',
-  '.KC.KWWWWWWK.CK.',
-  'KW..KCKEEKCK..WK',
-  'K...KWWWWWWK...K',
-  '....KCKCCKCK....',
-  '....KWK..KWK....',
-  '...KWK....KWK...',
-  '...KKK....KKK...',
-  '................',
+  '..........KKKKKKKKKKKK..........',
+  '........KKWWWWWWWWWWWWKK........',
+  '.......KWWWWWWWWWWWWWWWWK.......',
+  '......KWWWWWWWWWWWWWWWWAAK......',
+  '......KWWWWWWWWWWWWWWWAAAK......',
+  '.....KWWWWEEEEWWWWEEEEWWAAK.....',
+  '.....KWWWAEEEEWAAWEEEEWAAAK.....',
+  '.....KWWWAEEEEWAAWEEEEWAAAK.....',
+  '......KWWWWWWWWEEWWWWAAAAK......',
+  '......KWWAAWWWWEEWWWWAAZZK......',
+  '.......KKAAWWWWWWWWWWAAKK.......',
+  '........KAAWAWWAWWAWWAAK........',
+  '........KAAKEKEKEKEKEAAK........',
+  '.........KKKKKKKKKKKKKK.........',
+  '.....KKKKKKZAAAAAAAAZKKKKKK.....',
+  '...KKWWWWK.KWWEEEEWWK.KWWWWKK...',
+  '..KWWAAKK..KWWWWWWWWK..KKAAWWK..',
+  '.KWAAK.....KZZWWWWZZK.....KAAWK.',
+  '.KWAK...KK.KWWWWWWWWK.KK...KAWK.',
+  'KWAK...KWWKKZZWWWWZZKKWWK...KAWK',
+  'KAAK..KWAK.KAAAAAAAAK.KAWK..KAAK',
+  '.KK...KWK..KZZAAAAZZK..KWK...KK.',
+  '......KK....KAAAAAAK....KK......',
+  '............KAAKKAAK............',
+  '...........KAAK..KAAK...........',
+  '...........KAAK..KAAK...........',
+  '...........KZZK..KZZK...........',
+  '..........KAAK....KAAK..........',
+  '..........KWAK....KAWK..........',
+  '.........KAAWK....KWAAK.........',
+  '.........KKKKK....KKKKK.........',
+  '................................',
 ];
 
-// Wide-winged bat
-const MATRIX_BAT: string[] = [
-  '................',
-  '.KK..........KK.',
-  'KMLK........KLMK',
-  'KLMLKK....KKLMLK',
-  'KMMMLKMMMMKLMMMK',
-  'KLLMMKREEKRMMLLK',
-  'KMMMMKMMMMKMMMMK',
-  'KMMM.KWWWWK.MMMK',
-  'KMM..KMDDMK..MMK',
-  '.K...KDDDDK...K.',
-  '.....KDDDDK.....',
-  '......K..K......',
-  '................',
-  '................',
-  '................',
-  '................',
-];
+// 32x32 Wide-winged Dungeon Bat
+const MATRIX_BAT: string[] = mirror32([
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '..KK............................',
+  '.KMLK...........................',
+  'KLMMLKK.........................',
+  'KLLMMLLKK.......................',
+  'KMMMMMMMLKK.....................',
+  'KLLLMMMMMMLKK........KK.........',
+  '.KLLMMMMMMMMLKK.....KMLK........',
+  '.KLLMMMMMMMMMMLKK..KMMMK........',
+  '..KLLMMDDDDMMMMMMKKMMMMK........',
+  '..KLLMDSSSDDDDDMMMMMMMMK........',
+  '...KLMDS..KDDDDMMMMREEMK........',
+  '...KLMDK..KDDMMMMMMREEMK........',
+  '....KMKK..KDDMMMMMMWWWWK........',
+  '.....K....KDDMMWMMMDDDDK........',
+  '..........KDDMMKMMMDDDDK........',
+  '...........KDDDDDDDDDDK.........',
+  '...........KDDDDDDDDDDK.........',
+  '............KDDDDDDDDK..........',
+  '.............KDDDDDDK...........',
+  '..............KDDDDK............',
+  '...............KDDK.............',
+  '...............KAK..............',
+  '...............KK...............',
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+  '................................'.slice(0, 16),
+]);
 
-// Armored guard / knight
+// 32x32 Armored Sentinel Guard (plumed helm + shield + halberd)
 const MATRIX_GUARD: string[] = [
-  '..K...KKKKKK....',
-  '.KCK.KGGGGGGK...',
-  '.KCKKCCCCCCCCK..',
-  '..KKKCKEEEECKK..',
-  '..K.KCRKKRRCK...',
-  '..K..KKKKKKKK...',
-  '..K.KMMMMMMMMK..',
-  '.KKCKMMGGGGMMKK.',
-  '.KCCKMMMMMMMMKCK',
-  '.KCCKMMDDDDMMKCK',
-  '..K.KDDDDDDDDK.K',
-  '....KCCCCCCCCK..',
-  '....KCKK..KKCK..',
-  '....KSK....KSK..',
-  '...KKK......KKK.',
-  '................',
+  '.............KKKKKK........KK...',
+  '............KRRRRRRK......KWWK..',
+  '...........KRRRRRRRRK.....KWAK..',
+  '...........KRRKKKKRRK....KWAAK..',
+  '.........KKKWWAAAAWWKKK..KWAAKK.',
+  '........KWWWAAAAAAAAZZZK.KWAAYYK',
+  '........KWWAAAAAAAAAAZZK..KAAYYK',
+  '........KWKKEEEEEEEEKKZK..KZZK..',
+  '........KWKAAERWWREAAKZK..KZZK..',
+  '.........KKAAEEEEEEAAKK...KZZK..',
+  '..........KKKAAAAAAKKK....KZZK..',
+  '.....KKKKKKKKGGGGGGKKKK...KZZK..',
+  '...KKWWWWWWWKMMMMMMKZZKK..KZZK..',
+  '..KWWAAAAAAWKMMGGMMKZZZAK.KZZK..',
+  '.KWAAKKKKKAAKMMGGMMKZZAAK.KZZK..',
+  '.KWAKKGGGGKAAMMMMMMKZZAAK.KZZK..',
+  '.KWAKKGYYGKAAMMGGMMKZZAAKKKZZK..',
+  '.KWAKKGGGGKAAMMMMMMKZZAAWWWWZK..',
+  '.KWAAKGGGGKAADDDDDDKZZAAK.KZZK..',
+  '..KWAAKKKKAAKDDDDDDKZZZK..KZZK..',
+  '..KWAAAAAAAAKCCCCCCKZZK...KZZK..',
+  '...KWWAAAAWWKZZZZZZKK.....KZZK..',
+  '....KKWWWWKKKAAKKAAK......KZZK..',
+  '......KKKK..KAAKKAAK......KZZK..',
+  '............KZZKKZZK......KZZK..',
+  '...........KAAK..KAAK.....KZZK..',
+  '...........KZZK..KZZK.....KZZK..',
+  '..........KAAAK..KAAAK....KZZK..',
+  '..........KZZZK..KZZZK....KZZK..',
+  '.........KKKKKK..KKKKKK...KKKK..',
+  '................................',
+  '................................',
 ];
 
-// Hooded cloaked Magic Tower Wizard (inspired by classic reference silhouette)
+// 32x32 Hooded Robed Wizard (ordinary mage monster — NO crown, NO Boss aura)
 const MATRIX_WIZARD_BOSS: string[] = [
-  '......KKKK......',
-  '....KKLLLLKK....',
-  '...KLLMMMMMLK...',
-  '...KLMEEEEMMK...',
-  '..KKMEREEERMKK..',
-  '..KLMEEEEEEMMK..',
-  '..KLLMMMMMMMMLK.',
-  '.KLLMMGGGGGGMMLK',
-  'KLLMMLMMMMMMLMMK',
-  'KLMMKMMMMMMMMKMK',
-  'KDDK.KMMMMMMK.KK',
-  '.KK..KMLMMLMK...',
-  '....KMLLMMLLMK..',
-  '....KMDDMMDDMK..',
-  '...KKDDDDDDDDKK.',
-  '...KKKKKKKKKKKK.',
+  '............KKKKKKKK............',
+  '..........KKLLLLLLLLKK..........',
+  '.........KLLMMMMMMMMLLK.........',
+  '........KLLMMMMMMMMMMMLK........',
+  '........KLMEEEEEEEEEEEMK........',
+  '.......KKMEEEEEEEEEEEEEMK.......',
+  '.......KLMMEEREEEEEREEMMK.......',
+  '.......KLMMEEREEEEEREEMMK...KK..',
+  '.......KLMEEEEEEEEEEEEEEMK.KCCK.',
+  '.......KLLMMMMMMMMMMMMMMLK.KCWK.',
+  '......KKLLMMGGGGGGGGGGMMLKKKCCK.',
+  '.....KLLLMMGGGGYYYYGGGGMMLLKYYK.',
+  '....KLLMMMMMGGMMMMMMGGMMMMMKNKK.',
+  '...KLLMMMMMLMMMMMMMMMMLMMMMKNK..',
+  '..KLLMMMMMLKMMMMMMMMMMKLMMMKNNK.',
+  '.KLLMMMMMK.KMMGGGGGGMMK.KMMKNK..',
+  '.KLLMMMMK..KMMGMMMMGMMK..KKKNK..',
+  '.KDDMMDK...KMMGMMMMGMMK....KNK..',
+  '..KKKKK....KMMGMMMMGMMK....KNK..',
+  '..........KMMLLMMMMLLMMK...KNK..',
+  '..........KMMLLMMMMLLMMK...KNK..',
+  '.........KMMMLLMMMMLLMMMK..KNK..',
+  '.........KMMMDDMMMMDDMMMK..KNK..',
+  '........KMMMMDDMMMMDDMMMMK.KNK..',
+  '........KMMMMDDMMMMDDMMMMK.KNK..',
+  '.......KDDDDDDDDDDDDDDDDDDKKNK..',
+  '.......KSSSSSSSSSSSSSSSSSSKKNK..',
+  '......KKDDDDDDDDDDDDDDDDDDKKKK..',
+  '......KKKKKKKKKKKKKKKKKKKK......',
+  '................................',
+  '................................',
+  '................................',
 ];
 
-// Large tilted gleaming Magic Tower key
+// 32x32 Classic Magic Tower Demon Lord (魔王 BOSS — horned crown, spiked armor, crimson royal cloak)
+const MATRIX_DEMON_LORD: string[] = [
+  '.KK..........................KK.',
+  'KGGK........................KGGK',
+  'KGYGK.......KKKKKKKK.......KGYGK',
+  'KGYWWK....KKMMMMMMMMKK....KWWYGK',
+  '.KGYGGKK.KLLMMMMMMMMLLK.KKGGYGK.',
+  '..KGYGGGKLMMMMMMMMMMMMLKGGGYGK..',
+  '...KKGGGGMMEEEEEEEEEEMMGGGGKK...',
+  '.....KKKKMEERWEEEEWRREEMKKKK....',
+  '........KMEEREEEEEEEREEMK.......',
+  '.......KKMEEEWEEEEWEEEEMKK......',
+  '...KKKKVVKMMEEEEEEEEEEMMKVVKKKK.',
+  '..KWWWWVVKKMMGGGGGGGGMMKKVVWWWWK',
+  '.KVVAAAAAVKMMMGGGGGGMMMKVAAAAAVK',
+  'KVVAAKKKAVKDDDDGGGGDDDDKVAKKKAAV',
+  'KVVAK..KAKDDDDDGGGGDDDDDKAK..KAV',
+  'KDDK...KAKDDDDDDDDDDDDDDKAK...KD',
+  'KDK...KMMKDDDDGGGGGGDDDDKMMK...K',
+  'KK....KMMKDDDGGGGGGGGDDDKMMK....',
+  '.....KMMMKDDGGSSSSSSGGDDKMMMK...',
+  '....KMMMMKDDGGSSSSSSGGDDKMMMMK..',
+  '...KMMMMDKDDDDDDDDDDDDDDKDMMMMK.',
+  '..KMMMMDDKDDDDDDDDDDDDDDKDDMMMMK',
+  '.KMMMMDDDKSSDDDDDDDDDDSSKDDDMMMM',
+  '.KDDDSSSSKSSDDDDDDDDDDSSKSSSSDDD',
+  '..KKKSSKKKSSDDDDDDDDDDSSKKKSSKKK',
+  '......KVVVKSSSSSSSSSSSSKVVVK....',
+  '......KAAVKSSSSSSSSSSSSKVAAK....',
+  '.....KAAAVKDDDDDDDDDDDDKVAAAK...',
+  '.....KVVVK..KKKKKKKKKK..KVVVK...',
+  '....KKKKK................KKKKK..',
+  '................................',
+  '................................',
+];
+
+// 32x32 Ornate Magic Tower Key
 const MATRIX_KEY: string[] = [
-  '................',
-  '.........KKKKK..',
-  '........KLLLLLK.',
-  '.......KLLKKLLLK',
-  '.......KLK..KLLK',
-  '.......KLLKKLLMK',
-  '........KMMMMMK.',
-  '.......KMMKKKK..',
-  '......KMMK......',
-  '.....KMMK.......',
-  '....KMMKKKK.....',
-  '...KMMKMMMK.....',
-  '..KMMKKMMMK.....',
-  '..KDK..KKK......',
-  '..KK............',
-  '................',
+  '................................',
+  '..................KKKKKKKK......',
+  '.................KHHHHHHHHK.....',
+  '................KHHLLWWLLHHK....',
+  '...............KHHLLKKKKLLHHK...',
+  '...............KHLKK....KKLMK...',
+  '...............KHLK......KLMK...',
+  '...............KHLKK....KKMDK...',
+  '...............KHMLLKKKKLLMDK...',
+  '................KHMMMMMMMMDK....',
+  '.................KMMMMDDDDK.....',
+  '................KMMMKKKKKK......',
+  '...............KMMMK............',
+  '..............KMMMK.............',
+  '.............KMMMK..............',
+  '............KMMMK...............',
+  '...........KMMMK................',
+  '..........KMMMK.................',
+  '.........KMMMK..................',
+  '........KMMMK...................',
+  '.......KMMMK.KKKKK..............',
+  '......KMMMK.KMMMMMK.............',
+  '.....KMMMK..KDDDDDK.............',
+  '....KMMMK.KKKKKK................',
+  '...KMMMK.KMMMMMK................',
+  '...KDDK..KDDDDDK................',
+  '...KKK....KKKKK.................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
-// Large treasure chest
-const MATRIX_CHEST: string[] = [
-  '................',
-  '..KKKKKKKKKKKK..',
-  '.KLLLLLLLLLLLLK.',
-  'KLLGGGGGGGGGGLLK',
-  'KLMKMMMMMMMMKMML',
-  'KKKKKKGGGGKKKKKK',
-  'KDDDDKGEEGKDDDDK',
-  'KMMMMKGGGGKMMMMK',
-  'KMMMMKMMMMKMMMMK',
-  'KDDDDDDDDDDDDDDK',
-  'KDDDDDDDDDDDDDDK',
-  '.KDDDDDDDDDDDDK.',
-  '..KKKKKKKKKKKK..',
+// 32x32 Ornate Treasure Chest
+const MATRIX_CHEST: string[] = mirror32([
   '................',
   '................',
   '................',
-];
-
-const MATRIX_SPRING: string[] = [
-  '.......KK.......',
-  '......KWWK......',
-  '.....KWLLWK.....',
-  '..KK..KLLK..KK..',
-  '.KWWKKLLLLKKWWK.',
-  '..KKKLLWWLLKKK..',
-  '.KKKKKKKKKKKKKK.',
-  'KCCCLLLLLLLLCCCK',
-  'KCSSMMMMMMMMMSSK',
-  'KCSSDDDDDDDDDSSK',
-  '.KCCCCCCCCCCCCK.',
-  '.KSSSSSSSSSSSSK.',
-  '..KKKKKKKKKKKK..',
-  '................',
-  '................',
-  '................',
-];
-
-const MATRIX_ALTAR: string[] = [
-  '....K......K....',
-  '...KLK....KLK...',
-  '...KMK....KMK...',
-  '..KKLLKKKKLLKK..',
-  '..KLLWWWWWWLLK..',
-  '...KMMMMMMMMK...',
-  '.KKKKKKKKKKKKKK.',
-  'KCCCGGGGGGGGCCCK',
-  '.KKKSSSSSSSSKKK.',
-  '...KCCCCCCCCK...',
-  '...KSSSSSSSSK...',
-  '..KCCCCCCCCCCK..',
-  '.KSSSSSSSSSSSSK.',
+  '.....KKKKKKKKKKK',
+  '...KKHHHHHHHHHHH',
+  '..KHHGGGGGGGGGGH',
+  '.KHLLGGGGGGGGGGH',
+  '.KLMMGGGGGGGGGGM',
+  'KKLMMGGMMMMMMGGM',
+  'KGGMMGGMMMMMMGGM',
+  'KGGMMGGDDDDDDGGM',
+  'KGGGGGGGGGGGGGGG',
   'KKKKKKKKKKKKKKKK',
-  '................',
-  '................',
-];
+  'KDDDDDDGGGGGGGGG',
+  'KDDDDDDGGEEEEGGG',
+  'KMMMMMMGGEEEEGGG',
+  'KMMMMMMGGEEEEGGG',
+  'KMMMMMMGGGGGGGGG',
+  'KDDDDDDGGGGGGGGG',
+  'KDDDDDDMMDDDDDDD',
+  'KDDDDDDMMDDDDDDD',
+  'KSSSSSSDDSSSSSSS',
+  'KSSSSSSDDSSSSSSS',
+  '.KSSSSSSSSSSSSSS',
+  '..KKKKKKKKKKKKKK',
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+]);
 
-// Large rounded alchemist potion flask
+// 32x32 Alchemist Potion Bottle
 const MATRIX_POTION: string[] = [
-  '.....KKKKKK.....',
-  '.....KNNNNK.....',
-  '.....KTTTTK.....',
-  '....KCCCCCCK....',
-  '.....KWWWWK.....',
-  '....KLLLLLLK....',
-  '..KKLLWWWWLLKK..',
-  '.KLLWWWLLLLMMMK.',
-  '.KLLWWLLLLMMMMK.',
-  '.KMMMMMMMMMMMMK.',
-  '.KMMMMDDDDMMMMK.',
-  '.KDDDDDDDDDDDDK.',
-  '..KDDDDDDDDDDK..',
-  '...KKKKKKKKKK...',
-  '................',
-  '................',
+  '................................',
+  '...........KKKKKKKKKK...........',
+  '...........KNNNNNNNNK...........',
+  '...........KNTTTTTTNK...........',
+  '...........KTTTTTTTTK...........',
+  '..........KKAAAAAAAAKK..........',
+  '.........KWWAAAAAAAAWWK.........',
+  '..........KKAAAAAAAAKK..........',
+  '...........KAAWWWWAAK...........',
+  '...........KAAAAAAAAK...........',
+  '..........KAAHHHHHHAAK..........',
+  '........KKKHHHHHHHHHHKKK........',
+  '......KKHHHHHHHHLLLLLLLLKK......',
+  '.....KHHHWWWHHHLLLLLLLLLLMK.....',
+  '....KHHHWWWHHLLLLLLLLLLMMMMK....',
+  '...KHHHWWWHHLLLLLLLLLMMMMMMMK...',
+  '...KHHWWWHHLLLLLLLLMMMMMMMMMK...',
+  '..KHHWWLLLLLLLLLLMMMMMMMMMMMMK..',
+  '..KLLLLLLLLLLLMMMMMMMMMMMMMMMK..',
+  '..KLLLLLLLLLMMMMMMMMMMMMMMMMMK..',
+  '..KMMMMMMMMMMMMMMMMMMMMMMMMMMK..',
+  '..KMMMMDDDDDDDDDDDDDDDDDDMMMMK..',
+  '..KMDDDDDDDDDDDDDDDDDDDDDDDDMK..',
+  '...KDDDDDDDSSSSSSSSSSDDDDDDDK...',
+  '...KKDDDDSSSSSSSSSSSSSSDDDDKK...',
+  '....KKDDSSSSSSSSSSSSSSSSDDKK....',
+  '......KKKKKKKKKKKKKKKKKKKK......',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
-// Large faceted gem crystal
+// 32x32 Faceted Cut Gem
 const MATRIX_GEM: string[] = [
-  '......KKKK......',
-  '....KKLLLLKK....',
-  '...KLLWWWWLLK...',
-  '..KLLWWLLLLMMK..',
-  '.KLLWWLLLLMMMMK.',
-  '.KLLWLLLLMMMMMK.',
-  '.KMMMMMMMMMMMMK.',
-  '.KMMMDDDDDDMMMK.',
-  '..KMDDDDDDDDMK..',
-  '..KDDDDDDDDDDK..',
-  '...KDDDDDDDDK...',
-  '....KDDDDDDK....',
-  '.....KDDDDK.....',
-  '......KDDK......',
-  '.......KK.......',
-  '................',
+  '................................',
+  '.............KKKKKK.............',
+  '..........KKKHHHHHHKKK..........',
+  '........KKHHHHHHHHHHHHKK........',
+  '......KKHHHHWWWWWWWWLLLLKK......',
+  '.....KHHHWWWWWWLLLLLLLLMMMK.....',
+  '....KHHWWWWWLLLLLLLLLLMMMMMK....',
+  '...KHHWWWLLLLLLLLLLLMMMMMMMMK...',
+  '...KHHWLLLLLLLLLLLMMMMMMMMMMK...',
+  '..KHHLLLLLLLLLLLMMMMMMMMMMMMMK..',
+  '..KHLLLLLLLLLLMMMMMMMMMMMMMMMK..',
+  '..KLLLLLLLLLMMMMMMMMMMMMMMMMMK..',
+  '..KLLLLLLLMMMMMMMMMMMMDDDDMMMK..',
+  '..KMMMMMKKKKKKKKKKKKDDDDDDDDMK..',
+  '..KMMMMKLLLLLLLLLLMMKDDDDDDDMK..',
+  '...KMMMKLLLLLLLLMMMMKDDDDDDDK...',
+  '...KMMMKLLLLLLMMMMMMKDDDDDDK....',
+  '....KMMKLLLLMMMMMMMMKDDDDDK.....',
+  '.....KMKLLMMMMMMMMMMKDDDDK......',
+  '......KKMMMMMMMMMMMMKDDDK.......',
+  '.......KMMMMMMMMDDDDKDDK........',
+  '........KMMMMDDDDDDDDDK.........',
+  '.........KMMDDDDDDDDDK..........',
+  '..........KMDDDDDDDDK...........',
+  '...........KDDDDDDDK............',
+  '............KDDDDDK.............',
+  '.............KDDDK..............',
+  '..............KDK...............',
+  '...............K................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
+// 32x32 Knight Longsword
 const MATRIX_SWORD: string[] = [
-  '............KKKK',
-  '...........KWWWK',
-  '..........KWWWCK',
-  '.........KWWWCK.',
-  '........KWWWCK..',
-  '.......KWWWCK...',
-  '......KWWWCK....',
-  '.KK..KWWWCK.....',
-  '.KGGKWWWCK......',
-  '..KGGGGCK.......',
-  '..KNNKGGK.......',
-  '.KNNK..KK.......',
-  'KGGK............',
-  '.KK.............',
-  '................',
-  '................',
+  '........................KKKKKKKK',
+  '.......................KWWWWWWWK',
+  '......................KWWWWWWAAK',
+  '.....................KWWWWWWAAZK',
+  '....................KWWWWWWAAZK.',
+  '...................KWWWWWWAAZK..',
+  '..................KWWWWWWAAZK...',
+  '.................KWWWWWWAAZK....',
+  '................KWWWWWWAAZK.....',
+  '...............KWWWWWWAAZK......',
+  '..............KWWWWWWAAZK.......',
+  '.............KWWWWWWAAZK........',
+  '............KWWWWWWAAZK.........',
+  '...........KWWWWWWAAZK..........',
+  '..........KWWWWWWAAZK...........',
+  '....KK...KWWWWWWAAZK............',
+  '...KGGK.KWWWWWWAAZK.............',
+  '...KGYGKWWWWWWAAZK..............',
+  '....KGGWWWWWAAZZK...............',
+  '.....KGGGGGGZZKK................',
+  '......KYYYYGGGGK................',
+  '......KNNKYYYYGGK...............',
+  '.....KNNNNK..KGGGK..............',
+  '....KNNTNK....KKK...............',
+  '...KGGGGK.......................',
+  '..KGRRGK........................',
+  '..KGGGGK........................',
+  '...KKKK.........................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
-const MATRIX_SHIELD: string[] = [
-  '.KKKKKKKKKKKKKK.',
-  'KCCCCCCCCCCCCCCK',
-  'KCLLLLGGGGLLLLCK',
-  'KCLMMMGGGGMMMLCK',
-  'KCLMMMGGGGMMMLCK',
-  'KCMMMMGGGGMMMMCK',
-  'KCMMMMGGGGMMMMCK',
-  '.KCMMMGGGGMMMCK.',
-  '.KCDDDDDDDDDDCK.',
-  '..KCDDDDDDDDCK..',
-  '...KCDDDDDDCK...',
-  '....KCDDDDCK....',
-  '.....KCDDCK.....',
-  '......KCCK......',
-  '.......KK.......',
-  '................',
-];
+// 32x32 Heraldic Heater Shield
+const MATRIX_SHIELD: string[] = mirror32([
+  '................................'.slice(0, 16),
+  '..KKKKKKKKKKKKKK',
+  '.KWWWWWWWWWWWWWW',
+  '.KWAAAAAAAAAAAAA',
+  '.KWAHHHHHHHHHHHH',
+  '.KWALLGGGGGGGGGG',
+  '.KWAHLGGGGGGGGGG',
+  '.KWAMLGGGGGGGGGG',
+  '.KWAMMGGGGGGGGGG',
+  '.KWAMMGGGMMMMMGG',
+  '.KWAMMGGGMMMMMGG',
+  '.KWAMMGGGGGGGGGG',
+  '.KWAMMGGGGGGGGGG',
+  '.KWAMMGGGGGGGGGG',
+  '.KWAMMGGGGGGGGGG',
+  '.KWADDGGGGGGGGGG',
+  '..KWADDDDDGGGGGG',
+  '..KWADDDDDGGGGGG',
+  '...KWADDDDGGGGGG',
+  '...KWADDDDGGGGGG',
+  '....KWADDDGGGGGG',
+  '....KWADDDDDDDDD',
+  '.....KWADDDDDDDD',
+  '......KWADDDDDDD',
+  '.......KWADDDDDD',
+  '........KWADDDDD',
+  '.........KWADDDD',
+  '..........KWADDD',
+  '...........KWADD',
+  '............KWAD',
+  '.............KWW',
+  '..............KK',
+]);
 
+// 32x32 Mystic Fountain / Spring
+const MATRIX_SPRING: string[] = mirror32([
+  '..............KK',
+  '.............KWW',
+  '............KWWL',
+  '...........KWWLL',
+  '.....KK....KWLMM',
+  '....KWWK...KWLMM',
+  '....KWLWK.KKWLMM',
+  '.....KLLKKLLWWWW',
+  '......KKLLLWWWWW',
+  '....KKKKKKKKKKKK',
+  '..KKWWWWWWWWWWWW',
+  '.KWWLLLLLLLLLLLL',
+  'KWLLMMMMMMMMMMMM',
+  'KAAAAAAAAAAAAAAA',
+  'KAAZZZZZZZZZZZZZ',
+  'KZZZZZZZZZZZZZZZ',
+  'KZZVVVVVVVVVVVVV',
+  '.KAAZZZZZZZZZZZZ',
+  '.KAAZZZZZZZZZZZZ',
+  '..KAAAAAAAAAAAAA',
+  '..KZZZZZZZZZZZZZ',
+  '...KKKKKKKKKKKKK',
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+]);
+
+// 32x32 Ritual Altar with Twin Braziers
+const MATRIX_ALTAR: string[] = mirror32([
+  '......K.........',
+  '.....KRK........',
+  '....KRYRK.......',
+  '....KRYWK.......',
+  '.....KGYK.......',
+  '....KAAAK....KKK',
+  '....KZZZK...KGGG',
+  '...KZZZZZK..KGWW',
+  '...KVVVVVK..KGYY',
+  '..KKKKKKKKKKKKKK',
+  '.KWWWWWWWWWWWWWW',
+  '.KAAAAAAAAAAAAAA',
+  'KZZZZZZZZZZZZZZZ',
+  'KVVVLLLLLLLLLLLL',
+  '.KKKMMMMMMMMMMMM',
+  '....KMMGGGGGGGGG',
+  '....KMMGWWWWGGGG',
+  '....KMMGGGGGGGGG',
+  '....KDDDDDDDDDDD',
+  '....KDDDDDDDDDDD',
+  '....KSSSSSSSSSSS',
+  '...KAAAAAAAAAAAA',
+  '...KZZZZZZZZZZZZ',
+  '..KAAAAAAAAAAAAA',
+  '..KZZZZZZZZZZZZZ',
+  '.KVVVVVVVVVVVVVV',
+  '.KKKKKKKKKKKKKKK',
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+  '................'.slice(0, 16),
+]);
+
+// 32x32 Fallen Adventurer Corpse
 const MATRIX_CORPSE: string[] = [
-  '....KKKKKKKK....',
-  '...KWWWWWWWWK...',
-  '..KWWEEWWEEWWK..',
-  '...KWWWWWWWWK...',
-  '....KKKKKKKK....',
-  '.KKKTTTTTTTTKKK.',
-  'KTTTNNNNNNNNTTTK',
-  'KTNNNWWEEWWNNNTK',
-  'KNNNNNNNNNNNNNNK',
-  '.KKKKKKKKKKKKKK.',
-  '..KWK......KWK..',
-  '..KKK......KKK..',
-  '................',
-  '................',
-  '................',
-  '................',
+  '................................',
+  '........KKKKKKKKKK..............',
+  '......KKWWWWWWWWWWKK............',
+  '.....KWWWWWWWWWWWWWWK...........',
+  '.....KWWWEEEWWWWEEEWK...........',
+  '.....KWWWEEEWWWWEEEWK...........',
+  '......KWWWWWWEEWWWWK............',
+  '.......KKWWWWWWWWKK.............',
+  '........KAAWAWAWAK..............',
+  '.........KKKKKKKK...............',
+  '....KKKKKTTTTTTTTKKKKK..........',
+  '..KKTTTTNNNNNNNNNNTTTTKK........',
+  '.KTTTNNNNWWWWWWNNNNNNTTTK.......',
+  '.KTNNNNWWAWWWWWAWWNNNNNNK.......',
+  '.KNNNNNNWWWWWWWWNNNNNNNNK.......',
+  '..KKKKKKKKKKKKKKKKKKKKKK........',
+  '....KAAK..........KAAK......KKK.',
+  '...KAAK............KAAK....KWWWK',
+  '...KKK..............KKK...KWWAAK',
+  '.........................KWWAAK.',
+  '........................KGGAAK..',
+  '.......................KGYGGK...',
+  '......................KNNKK.....',
+  '.....................KNNK.......',
+  '....................KGGK........',
+  '.....................KK.........',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
+// 32x32 Leather Supply Pouch
 const MATRIX_POUCH: string[] = [
-  '....KKKKKKKK....',
-  '...KTTTTTTTTK...',
-  '....KKGGGGKK....',
-  '...KNNNNNNNNK...',
-  '..KTTTTTTTTTTK..',
-  '.KTTTWWTTTTTNNK.',
-  '.KTTTTTTTTTTNNK.',
-  '.KTTTTNNNNNNNNK.',
-  '.KNNNNNNNNNNNNK.',
-  '.KNNNDDDDDDNNNK.',
-  '..KKKKKKKKKKKK..',
-  '................',
-  '................',
-  '................',
-  '................',
-  '................',
+  '................................',
+  '................................',
+  '.........KKKKKKKKKKKK...........',
+  '........KTTTTTTTTTTTTK..........',
+  '.......KTTTWWWWTTTTTTTK.........',
+  '........KTTTTTTTTTTTTK..........',
+  '.........KKGGGGGGGGKK...........',
+  '.........KYYYYYYYYYYK...........',
+  '........KKKTTTTTTTTKKK..........',
+  '......KKTTTTTTTTTTTTTTKK........',
+  '.....KTTTTWWWWTTTTTTTNNNK.......',
+  '....KTTTTWWTTTTTTTTTTTNNNK......',
+  '...KTTTTWTTTTTTTTTTTTTTNNNK.....',
+  '...KTTTTTTTTTTTTTTTTTTTTNNK.....',
+  '..KTTTTTTTNNNNNNNNTTTTTTNNNK....',
+  '..KTTTTTTNNNNNNNNNNTTTTTNNNK....',
+  '..KTTTTTTNNNNNNNNNNTTTTTNNNK....',
+  '..KTTTTTTTTNNNNNNTTTTTTTNNNK....',
+  '..KNNNNNNTTTTTTTTTTTTTTNNNNK....',
+  '...KNNNNNNNNNNNNNNNNNNNNNNK.....',
+  '...KNNNNNNNDDDDDDDDNNNNNNNK.....',
+  '....KNNNNDDDDDDDDDDDDNNNNK......',
+  '.....KKKKKKKKKKKKKKKKKKKK.......',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
+  '................................',
 ];
 
+// Gold Boss Crown overlay (placed only for Boss monsters or boss_red chests, NEVER ordinary wizard)
 const BOSS_CROWN_OVERLAY: Array<[number, number, string]> = [
-  [0, 5, '#facc15'],
-  [0, 7, '#fef08a'],
-  [0, 8, '#fef08a'],
-  [0, 10, '#facc15'],
-  [1, 5, '#facc15'],
-  [1, 6, '#facc15'],
-  [1, 7, '#ef4444'],
-  [1, 8, '#ef4444'],
-  [1, 9, '#facc15'],
-  [1, 10, '#facc15'],
+  [0, 10, '#facc15'], [0, 11, '#facc15'],
+  [0, 15, '#fef08a'], [0, 16, '#fef08a'],
+  [0, 20, '#facc15'], [0, 21, '#facc15'],
+  [1, 10, '#facc15'], [1, 11, '#facc15'], [1, 12, '#d97706'],
+  [1, 15, '#fef08a'], [1, 16, '#fef08a'],
+  [1, 19, '#d97706'], [1, 20, '#facc15'], [1, 21, '#facc15'],
+  [2, 10, '#facc15'], [2, 11, '#facc15'], [2, 12, '#facc15'], [2, 13, '#ef4444'],
+  [2, 14, '#facc15'], [2, 15, '#ef4444'], [2, 16, '#ef4444'], [2, 17, '#facc15'],
+  [2, 18, '#ef4444'], [2, 19, '#facc15'], [2, 20, '#facc15'], [2, 21, '#facc15'],
 ];
 
 function selectMatrix(
@@ -569,6 +1015,7 @@ function selectMatrix(
   if (modelId === 'bat') return MATRIX_BAT;
   if (modelId === 'guard') return MATRIX_GUARD;
   if (modelId === 'wizard_boss') return MATRIX_WIZARD_BOSS;
+  if (modelId === 'demon_lord') return MATRIX_DEMON_LORD;
   if (modelId === 'key') return MATRIX_KEY;
   if (modelId === 'chest') return MATRIX_CHEST;
   if (modelId === 'spring_isis' || modelId === 'spring_nut') return MATRIX_SPRING;
@@ -610,6 +1057,8 @@ function buildSvgPathsFromMatrix(
       ? '#cbd5e1'
       : modelId === 'wizard_boss'
       ? '#c084fc'
+      : modelId === 'demon_lord'
+      ? '#e11d48'
       : modelId === 'stairs_up'
       ? '#f59e0b'
       : modelId === 'stairs_down'
@@ -621,10 +1070,11 @@ function buildSvgPathsFromMatrix(
       : '#f59e0b';
 
   const mainHex = safeTint;
-  const lightHex = adjustHex(safeTint, 0.44);
-  const darkHex = adjustHex(safeTint, -0.38);
+  const highlightHex = adjustHex(safeTint, 0.65);
+  const lightHex = adjustHex(safeTint, 0.36);
+  const darkHex = adjustHex(safeTint, -0.35);
+  const deepShadowHex = adjustHex(safeTint, -0.58);
 
-  // Classic warm dungeon masonry for stone walls (clear visual separation from cool stone floor)
   const wallBrick0 = '#2b1b12';
   const wallBrick1 = '#64402b';
   const wallBrick2 = '#7b5138';
@@ -632,16 +1082,16 @@ function buildSvgPathsFromMatrix(
 
   const floorSubtleA =
     modelId === 'floor_corridor'
-      ? 'rgba(56, 189, 248, 0.16)'
+      ? 'rgba(56, 189, 248, 0.14)'
       : modelId === 'floor_room'
-      ? 'rgba(226, 232, 240, 0.10)'
-      : 'rgba(203, 213, 225, 0.13)';
+      ? 'rgba(226, 232, 240, 0.09)'
+      : 'rgba(203, 213, 225, 0.11)';
   const floorSubtleB =
     modelId === 'floor_corridor'
-      ? 'rgba(56, 189, 248, 0.28)'
+      ? 'rgba(56, 189, 248, 0.24)'
       : modelId === 'floor_room'
-      ? 'rgba(148, 163, 184, 0.20)'
-      : 'rgba(15, 23, 42, 0.30)';
+      ? 'rgba(148, 163, 184, 0.18)'
+      : 'rgba(15, 23, 42, 0.28)';
 
   const colorPathMap = new Map<string, string[]>();
   const pushSpan = (fill: string, x: number, y: number, w: number) => {
@@ -665,36 +1115,45 @@ function buildSvgPathsFromMatrix(
       if (ch === 'a') return floorSubtleA;
       if (ch === 'b') return floorSubtleB;
     }
-    if (rainbow && (ch === 'M' || ch === 'L' || ch === 'D')) {
-      const band = RAINBOW_PALETTE[(Math.floor((col + row * 0.5) / 2)) % RAINBOW_PALETTE.length];
-      if (ch === 'L') return adjustHex(band, 0.35);
-      if (ch === 'D') return adjustHex(band, -0.35);
+    if (rainbow && (ch === 'M' || ch === 'L' || ch === 'H' || ch === 'D' || ch === 'S')) {
+      const band = RAINBOW_PALETTE[Math.floor((col + row * 0.5) / 4) % RAINBOW_PALETTE.length];
+      if (ch === 'H') return adjustHex(band, 0.58);
+      if (ch === 'L') return adjustHex(band, 0.34);
+      if (ch === 'D') return adjustHex(band, -0.34);
+      if (ch === 'S') return adjustHex(band, -0.55);
       return band;
     }
     switch (ch) {
       case 'K':
-        // Soft subtle dark outer contour around sprites (no heavy black block)
-        return 'rgba(15, 23, 42, 0.78)';
+        return 'rgba(15, 23, 42, 0.84)';
       case 'E':
-        return '#0f172a';
+        return '#090d16';
       case 'M':
         return mainHex;
+      case 'H':
+        return highlightHex;
       case 'L':
         return lightHex;
       case 'D':
         return darkHex;
+      case 'S':
+        return deepShadowHex;
       case 'W':
         return '#f8fafc';
+      case 'A':
+        return '#cbd5e1';
+      case 'Z':
+        return '#64748b';
+      case 'V':
+        return '#334155';
       case 'G':
         return options.chestTier === 'silver' ? '#e2e8f0' : '#facc15';
-      case 'C':
-        return '#cbd5e1';
-      case 'S':
-        return '#64748b';
+      case 'Y':
+        return options.chestTier === 'silver' ? '#94a3b8' : '#d97706';
       case 'R':
         return '#ef4444';
-      case 'B':
-        return modelId === 'stairs_up' ? '#78350f' : '#0284c7';
+      case 'C':
+        return '#38bdf8';
       case 'N':
         return '#78350f';
       case 'T':
@@ -706,10 +1165,10 @@ function buildSvgPathsFromMatrix(
     }
   };
 
-  for (let y = 0; y < 16; y++) {
-    const line = matrix[y] ?? '';
+  for (let y = 0; y < GRID_DIM; y++) {
+    const line = (matrix[y] ?? '').padEnd(GRID_DIM, '.');
     let x = 0;
-    while (x < 16) {
+    while (x < GRID_DIM) {
       const ch = line[x] ?? '.';
       const fill = resolveCharColor(ch, y, x);
       if (!fill) {
@@ -717,7 +1176,7 @@ function buildSvgPathsFromMatrix(
         continue;
       }
       let end = x + 1;
-      while (end < 16 && resolveCharColor(line[end] ?? '.', y, end) === fill) {
+      while (end < GRID_DIM && resolveCharColor(line[end] ?? '.', y, end) === fill) {
         end++;
       }
       pushSpan(fill, x, y, end - x);
@@ -725,9 +1184,9 @@ function buildSvgPathsFromMatrix(
     }
   }
 
-  // Boss crown / Boss crimson chest badge
+  // Boss crown / crimson chest badge (NEVER applied to ordinary wizard_boss; demon_lord has built-in horns)
   if (
-    (objectType === 'monster' && options.isBoss && modelId !== 'wizard_boss') ||
+    (objectType === 'monster' && options.isBoss && modelId !== 'wizard_boss' && modelId !== 'demon_lord') ||
     (modelId === 'chest' && options.chestTier === 'boss_red')
   ) {
     for (const [ry, rx, fill] of BOSS_CROWN_OVERLAY) {
@@ -768,8 +1227,8 @@ export const MagicTowerPixelSprite: React.FC<MagicTowerPixelSpriteProps> = React
 
     const pxStyle = sizePx
       ? {
-          width: isFullTile ? '100%' : `${Math.max(11, Math.round(sizePx * 0.94))}px`,
-          height: isFullTile ? '100%' : `${Math.max(11, Math.round(sizePx * 0.94))}px`,
+          width: isFullTile ? '100%' : `${Math.max(12, Math.round(sizePx * 0.96))}px`,
+          height: isFullTile ? '100%' : `${Math.max(12, Math.round(sizePx * 0.96))}px`,
         }
       : {
           width: '100%',
@@ -778,7 +1237,7 @@ export const MagicTowerPixelSprite: React.FC<MagicTowerPixelSpriteProps> = React
 
     return (
       <svg
-        viewBox="0 0 16 16"
+        viewBox={`0 0 ${GRID_DIM} ${GRID_DIM}`}
         shapeRendering="crispEdges"
         aria-hidden="true"
         style={pxStyle}

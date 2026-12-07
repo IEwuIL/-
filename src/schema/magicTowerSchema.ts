@@ -27,6 +27,7 @@ export type ModelId =
   | 'bat'
   | 'guard'
   | 'wizard_boss'
+  | 'demon_lord'
   | 'key'
   | 'chest'
   | 'spring_isis'
@@ -398,6 +399,7 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
   { model_id: 'bat', label: '蝙蝠', object_type: 'monster', default_color: '#a855f7' },
   { model_id: 'guard', label: '士兵', object_type: 'monster', default_color: '#cbd5e1' },
   { model_id: 'wizard_boss', label: '巫师', object_type: 'monster', default_color: '#c084fc' },
+  { model_id: 'demon_lord', label: '魔王 (Boss)', object_type: 'monster', default_color: '#e11d48' },
   { model_id: 'key', label: '钥匙', object_type: 'item', default_color: '#facc15' },
   { model_id: 'chest', label: '宝箱', object_type: 'item', default_color: '#f59e0b' },
   { model_id: 'spring_isis', label: '伊西斯圣泉', object_type: 'item', default_color: '#22d3ee' },

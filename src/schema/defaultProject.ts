@@ -197,6 +197,15 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
     monster_props: { hp: 1200, atk: 220, def: 80, gold: 150 },
   },
   {
+    id: 'demon_lord',
+    name: '魔王',
+    object_type: 'monster',
+    model_id: 'demon_lord',
+    tint_color: '#e11d48',
+    builtin: true,
+    monster_props: { hp: 5000, atk: 520, def: 260, gold: 800, is_boss: true },
+  },
+  {
     id: 'key_yellow',
     name: '黄钥匙',
     object_type: 'item',
@@ -911,7 +920,7 @@ export function resizeFloorGrid(
   const rows = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextRowsRaw)));
   const cols = Math.max(MIN_GRID_DIM, Math.min(MAX_GRID_DIM, Math.round(nextColsRaw)));
 
-  return updateFloorInProject(project, floorId, (floor) => {
+  const updatedTarget = updateFloorInProject(project, floorId, (floor) => {
     const cells: string[][] = [];
     for (let r = 0; r < rows; r++) {
       const rowArr: string[] = [];
@@ -983,6 +992,46 @@ export function resizeFloorGrid(
       ...(nextGimmicks ? { gimmicks: nextGimmicks } : {}),
     };
   });
+
+  // Sync any stairs across all floors pointing into the resized floor if their target_cell is now out of bounds
+  const resizedFloor = updatedTarget.floors.find((f) => f.floor_id === floorId);
+  if (!resizedFloor) return updatedTarget;
+  const brushMap = buildBrushLookup(updatedTarget.brushes);
+  return {
+    ...updatedTarget,
+    floors: updatedTarget.floors.map((fl) => {
+      let changed = false;
+      const nextOvs = { ...fl.cell_overrides };
+      for (let r = 0; r < fl.grid.rows; r++) {
+        for (let c = 0; c < fl.grid.cols; c++) {
+          const b = brushMap.get(fl.cells[r]?.[c]);
+          if (b?.object_type !== 'stairs') continue;
+          const ck = cellKey(r, c);
+          const ov = nextOvs[ck];
+          const sp = ov?.stairs_props ?? b.stairs_props;
+          if (!sp || sp.target_floor !== floorId) continue;
+          const tr = sp.target_cell?.row ?? -1;
+          const tc = sp.target_cell?.col ?? -1;
+          if (tr < 0 || tc < 0 || tr >= rows || tc >= cols) {
+            const prefDir = sp.direction === 'up' ? 'down' : 'up';
+            const snapped = findBestStairLandingCell(resizedFloor, brushMap, prefDir, {
+              row: Math.min(r, rows - 1),
+              col: Math.min(c, cols - 1),
+            });
+            changed = true;
+            nextOvs[ck] = {
+              ...(ov ?? {}),
+              stairs_props: {
+                ...sp,
+                target_cell: snapped,
+              },
+            };
+          }
+        }
+      }
+      return changed ? { ...fl, cell_overrides: nextOvs } : fl;
+    }),
+  };
 }
 
 export function buildBrushLookup(brushes: CustomBrush[]): Map<string, CustomBrush> {

@@ -710,7 +710,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           atk,
           def,
           gold,
-          is_boss: isBoss || modelItem.model_id === 'wizard_boss',
+          is_boss: isBoss || modelItem.model_id === 'demon_lord',
         };
       } else if (objectType === 'item') {
         const inferred = inferItemSubtypeFromModel(modelItem.model_id);
@@ -1207,7 +1207,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   <span>3D 模型</span>
                   <select
                     value={modelId}
-                    onChange={(e) => setModelId(e.target.value as ModelId)}
+                    onChange={(e) => {
+                      const nextModel = e.target.value as ModelId;
+                      setModelId(nextModel);
+                      if (nextModel === 'demon_lord') {
+                        setIsBoss(true);
+                        setMonCategory('boss');
+                      }
+                    }}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                   >
                     {monsterModels.map((m) => (

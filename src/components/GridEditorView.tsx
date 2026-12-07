@@ -57,6 +57,7 @@ import {
 import {
   buildBrushLookup,
   formatFloorTag,
+  makeFloorId,
   updateFloorInProject,
 } from '../schema/defaultProject';
 import { ValidationReport } from '../schema/validationEngine';
@@ -332,13 +333,24 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   // Pan & Wheel zoom state
   const [spacePressed, setSpacePressed] = useState(false);
   const [wheelZoomEnabled, setWheelZoomEnabled] = useState(true);
+  const [panOffset, setPanOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [panningState, setPanningState] = useState<{
     active: boolean;
     startX: number;
     startY: number;
     scrollLeft: number;
     scrollTop: number;
-  }>({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
+    originPanX: number;
+    originPanY: number;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+    originPanX: 0,
+    originPanY: 0,
+  });
   const canvasScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Target floor quick jump/create (00..50)
@@ -419,6 +431,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   };
 
   useEffect(() => {
+    setPanOffset({ x: 0, y: 0 });
+  }, [activeFloor.floor_id]);
+
+  useEffect(() => {
     setDraftRows(activeFloor.grid.rows);
     setDraftCols(activeFloor.grid.cols);
     setPendingResize(null);
@@ -434,6 +450,27 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     setActiveHazardWaveKey(null);
     setManualStairCoordsOpen(false);
   }, [activeFloor.floor_id, activeFloor.grid.rows, activeFloor.grid.cols]);
+
+  useEffect(() => {
+    if (!panningState.active) return;
+    const handleWindowMove = (e: MouseEvent) => {
+      const dx = e.clientX - panningState.startX;
+      const dy = e.clientY - panningState.startY;
+      setPanOffset({
+        x: panningState.originPanX + dx,
+        y: panningState.originPanY + dy,
+      });
+    };
+    const handleWindowUp = () => {
+      setPanningState((p) => (p.active ? { ...p, active: false } : p));
+    };
+    window.addEventListener('mousemove', handleWindowMove);
+    window.addEventListener('mouseup', handleWindowUp);
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMove);
+      window.removeEventListener('mouseup', handleWindowUp);
+    };
+  }, [panningState.active, panningState.startX, panningState.startY, panningState.originPanX, panningState.originPanY]);
 
   // Apply external jump/focus requests (from MazePuzzleWorkspaceView)
   useEffect(() => {
@@ -469,11 +506,43 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     }
   }, [externalMapFocus, activeFloor.floor_id, onSelectFloor]);
 
-  // Spacebar pan + Escape clear selection + R key rotation shortcut
+  const clipboardShortcutsRef = useRef<{
+    copy: (cutAfter: boolean) => void;
+    paste: () => void;
+    canCopy: boolean;
+    canPaste: boolean;
+  }>({
+    copy: () => {},
+    paste: () => {},
+    canCopy: false,
+    canPaste: false,
+  });
+
+  // Spacebar pan + Escape clear selection + Ctrl/Cmd+C/X/V + R key rotation shortcut
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lowerKey = e.key.toLowerCase();
+        if (lowerKey === 'c' && clipboardShortcutsRef.current.canCopy) {
+          e.preventDefault();
+          clipboardShortcutsRef.current.copy(false);
+          return;
+        }
+        if (lowerKey === 'x' && clipboardShortcutsRef.current.canCopy) {
+          e.preventDefault();
+          clipboardShortcutsRef.current.copy(true);
+          return;
+        }
+        if (lowerKey === 'v' && clipboardShortcutsRef.current.canPaste) {
+          e.preventDefault();
+          clipboardShortcutsRef.current.paste();
+          return;
+        }
+      }
 
       if (e.key === 'Escape') {
         setSelectionRect(null);
@@ -1121,12 +1190,39 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               targetBrush.stairs_props?.direction ??
               (targetBrush.model_id === 'stairs_up' ? 'up' : 'down');
             const { options } = getStairTargetCandidates(activeFloor, dir, { row, col });
-            const firstMatch = options[0];
-            if (!firstMatch) return undefined;
+            const directionalMatch = options.find((opt) =>
+              dir === 'up'
+                ? opt.floorLevel > activeFloor.floor_level
+                : opt.floorLevel < activeFloor.floor_level
+            );
+            if (directionalMatch) {
+              return {
+                direction: dir,
+                target_floor: directionalMatch.floorId,
+                target_cell: { row: directionalMatch.row, col: directionalMatch.col },
+              };
+            }
+            const nextLevel = dir === 'up' ? activeFloor.floor_level + 1 : activeFloor.floor_level - 1;
+            if (nextLevel < MIN_FLOOR_LEVEL || nextLevel > MAX_FLOOR_LEVEL) {
+              return {
+                direction: dir,
+                target_floor: '',
+                target_cell: { row, col },
+                is_exit: true,
+              };
+            }
+            const nextFloorId = makeFloorId(nextLevel, new Set());
+            const existingTargetFloor = project.floors.find((fl) => fl.floor_id === nextFloorId);
+            const targetRow = existingTargetFloor
+              ? Math.max(0, Math.min(existingTargetFloor.grid.rows - 1, row))
+              : row;
+            const targetCol = existingTargetFloor
+              ? Math.max(0, Math.min(existingTargetFloor.grid.cols - 1, col))
+              : col;
             return {
               direction: dir,
-              target_floor: firstMatch.floorId,
-              target_cell: { row: firstMatch.row, col: firstMatch.col },
+              target_floor: nextFloorId,
+              target_cell: { row: targetRow, col: targetCol },
             };
           })()
         : undefined;
@@ -1323,16 +1419,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         startY: e.clientY,
         scrollLeft: container.scrollLeft,
         scrollTop: container.scrollTop,
+        originPanX: panOffset.x,
+        originPanY: panOffset.y,
       });
     }
   };
 
-  const handleCanvasContainerMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!panningState.active) return;
-    const container = canvasScrollRef.current;
-    if (!container) return;
-    container.scrollLeft = panningState.scrollLeft - (e.clientX - panningState.startX);
-    container.scrollTop = panningState.scrollTop - (e.clientY - panningState.startY);
+  const handleCanvasContainerMouseMove = (_e: React.MouseEvent<HTMLDivElement>) => {
+    // Handled via window mousemove while panningState.active is true
   };
 
   const handleCanvasWheel = (e: React.WheelEvent<HTMLDivElement>) => {
@@ -1609,8 +1703,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
   // Selection operations: Copy / Cut / Paste / Clear / Batch Paint / Zone Tag / Intentional Isolate
   const copyCurrentSelection = (cutAfter = false) => {
-    if (!selectionRect) return;
-    const { minR, maxR, minC, maxC } = normalizeRect(selectionRect);
+    const targetRect =
+      selectionRect ??
+      (selectedCell
+        ? { r1: selectedCell.row, c1: selectedCell.col, r2: selectedCell.row, c2: selectedCell.col }
+        : null);
+    if (!targetRect) return;
+    const { minR, maxR, minC, maxC } = normalizeRect(targetRect);
     const items: CopiedCellItem[] = [];
     for (let r = minR; r <= maxR; r++) {
       for (let c = minC; c <= maxC; c++) {
@@ -1740,6 +1839,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       c2: Math.min(activeFloor.grid.cols - 1, anchor.col + clipboard.cols - 1),
     });
     onNotice(`已粘贴 ${pastedCount} 格到 [${anchor.row}, ${anchor.col}]`);
+  };
+
+  clipboardShortcutsRef.current = {
+    copy: copyCurrentSelection,
+    paste: pasteClipboardAtSelection,
+    canCopy: Boolean(selectionRect || selectedCell),
+    canPaste: Boolean(clipboard),
   };
 
   const batchPaintSelection = () => {
@@ -2833,7 +2939,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     ['erase', '擦除', Eraser],
                     ['fill', '填充', PaintBucket],
                     ['room_rect', '房间/通道', SquareDashed],
-                    ['select', '框选/移动', MousePointer],
+                    ['select', '框选', MousePointer],
                     ['gimmick', '放置机关', Zap],
                     ['area_paint', '区域涂抹', Crosshair],
                     ['link', '联动拉线', Link2],
@@ -2892,9 +2998,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    setCellSizePx(calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols))
-                  }
+                  onClick={() => {
+                    setCellSizePx(calcAutoCellPx(activeFloor.grid.rows, activeFloor.grid.cols));
+                    setPanOffset({ x: 0, y: 0 });
+                  }}
+                  title="恢复自适应缩放并重置画布平移位置"
                   className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"
                 >
                   适应
@@ -3126,7 +3234,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/12 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
                     >
                       <Scissors className="w-3.5 h-3.5" />
-                      <span>剪切移动</span>
+                      <span>剪切</span>
                     </button>
                     <button
                       type="button"
@@ -3226,7 +3334,16 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   : ''
               }`}
             >
-              <div className="relative mx-auto" style={{ width: 'fit-content' }}>
+              <div
+                className="relative mx-auto"
+                style={{
+                  width: 'fit-content',
+                  transform:
+                    panOffset.x !== 0 || panOffset.y !== 0
+                      ? `translate(${panOffset.x}px, ${panOffset.y}px)`
+                      : undefined,
+                }}
+              >
                 <div
                   className="grid select-none"
                   style={{
@@ -3654,7 +3771,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
                   {!selectedCell || !selectedBrush || !selectedResolved ? (
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      使用「框选/移动」或「属性」模式点击画板任意格子，即可配置单格数据库关联、怪物站位与索敌范围、背刺方向、击杀顺序、单向通道或特殊墙体规则。
+                      使用「框选」或「属性」模式点击画板任意格子，即可配置单格数据库关联、怪物站位与索敌范围、背刺方向、击杀顺序、单向通道或特殊墙体规则（支持 Ctrl+C/X/V 复制剪切粘贴）。
                     </p>
                   ) : (
                     <div className="space-y-3 text-xs">
@@ -3872,9 +3989,22 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         const floorsWithoutStairs = project.floors
                           .filter((fl) => !floorHasOption.has(fl.floor_id))
                           .sort((a, b) => a.floor_level - b.floor_level);
-                        const targetFloorExists = project.floors.some(
+                        const targetFloorObj = project.floors.find(
                           (fl) => fl.floor_id === sp.target_floor
                         );
+                        const targetFloorExists = Boolean(targetFloorObj);
+                        const isTargetCellOutOfBounds = targetFloorObj
+                          ? sp.target_cell.row < 0 ||
+                            sp.target_cell.col < 0 ||
+                            sp.target_cell.row >= targetFloorObj.grid.rows ||
+                            sp.target_cell.col >= targetFloorObj.grid.cols
+                          : !sp.is_exit &&
+                            (sp.target_cell.row < 0 ||
+                              sp.target_cell.col < 0 ||
+                              sp.target_cell.row >= MAX_GRID_DIM ||
+                              sp.target_cell.col >= MAX_GRID_DIM);
+                        const recommendedOnTargetFloor =
+                          stairOptions.find((o) => o.floorId === sp.target_floor) ?? stairOptions[0];
                         const selectValue = matchedOption
                           ? matchedOption.key
                           : targetFloorExists
@@ -3902,8 +4032,15 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                     }
                                   } else if (val.startsWith('floor::')) {
                                     const fId = val.slice('floor::'.length);
+                                    const fl = project.floors.find((item) => item.floor_id === fId);
+                                    const clampedCell = fl
+                                      ? {
+                                          row: Math.max(0, Math.min(fl.grid.rows - 1, sp.target_cell.row)),
+                                          col: Math.max(0, Math.min(fl.grid.cols - 1, sp.target_cell.col)),
+                                        }
+                                      : sp.target_cell;
                                     updateSelectedOverride({
-                                      stairs_props: { ...sp, target_floor: fId },
+                                      stairs_props: { ...sp, target_floor: fId, target_cell: clampedCell },
                                     });
                                   }
                                 }}
@@ -3922,6 +4059,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                         {opt.label}
                                       </option>
                                     ))}
+                                  </optgroup>
+                                )}
+                                {targetFloorExists && !matchedOption && targetFloorObj && (
+                                  <optgroup label="当前未对准楼梯的目标楼层">
+                                    <option value={`floor::${sp.target_floor}`}>
+                                      {formatFloorTag(targetFloorObj.floor_level)} · {sp.target_floor}（坐标 [{sp.target_cell.row},{sp.target_cell.col}] 未对准）
+                                    </option>
                                   </optgroup>
                                 )}
                                 {floorsWithoutStairs.length > 0 && (
@@ -3954,6 +4098,39 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                 {manualStairCoordsOpen ? '收起坐标' : '手动微调'}
                               </button>
                             </div>
+
+                            {((targetFloorExists && !matchedOption) || isTargetCellOutOfBounds) && (
+                              <div className="rounded bg-rose-500/12 border border-rose-500/35 px-2 py-1.5 space-y-1.5 text-[11px] text-rose-200">
+                                <p className="leading-snug">
+                                  {isTargetCellOutOfBounds && targetFloorObj
+                                    ? `目标坐标 [${sp.target_cell.row}, ${sp.target_cell.col}] 已超出 ${targetFloorObj.floor_id} 尺寸 (${targetFloorObj.grid.rows}×${targetFloorObj.grid.cols})，导致越界报错。`
+                                    : `目标坐标 [${sp.target_cell.row}, ${sp.target_cell.col}] 未对准 ${sp.target_floor || '目标层'} 的现有楼梯位置。`}
+                                </p>
+                                {recommendedOnTargetFloor && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      updateSelectedOverride({
+                                        stairs_props: {
+                                          ...sp,
+                                          target_floor: recommendedOnTargetFloor.floorId,
+                                          target_cell: {
+                                            row: recommendedOnTargetFloor.row,
+                                            col: recommendedOnTargetFloor.col,
+                                          },
+                                        },
+                                      });
+                                      onNotice(
+                                        `已对准目标楼梯 ${recommendedOnTargetFloor.label} [${recommendedOnTargetFloor.row}, ${recommendedOnTargetFloor.col}]`
+                                      );
+                                    }}
+                                    className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                                  >
+                                    一键对准：{recommendedOnTargetFloor.label} [{recommendedOnTargetFloor.row},{recommendedOnTargetFloor.col}]
+                                  </button>
+                                )}
+                              </div>
+                            )}
 
                             {manualStairCoordsOpen && (
                               <div className="grid grid-cols-2 gap-2">
