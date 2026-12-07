@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   Filter,
   GitBranch,
   Layers,
+  Palette,
   Plus,
   Scale,
   Search,
@@ -21,7 +22,6 @@ import {
   batchPatchDatabaseRecords,
   BatchPatchPayload,
   cloneDatabaseRecord,
-  createBlankRecordTemplate,
   CthulhuAbyssProject,
   DATABASE_COLLECTIONS,
   deleteDatabaseRecords,
@@ -44,7 +44,7 @@ import {
   ITEM_MATERIAL_CATEGORIES,
   UnknownExtrasPanel,
 } from './DatabaseEntityDetailSections';
-import { DatabaseEntityModal, EditableEntityCollection } from './DatabaseEntityModal';
+import { DatabaseEntityModal } from './DatabaseEntityModal';
 import { EquipmentCompareModal } from './EquipmentCompareModal';
 
 interface DatabaseWorkspaceViewProps {
@@ -241,12 +241,17 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [sortBy, setSortBy] = useState<'id' | 'name' | 'status'>('id');
 
-  // Modals
+  // Modals & Auto-focus refs
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [quick3DModalOpen, setQuick3DModalOpen] = useState(false);
+  const [createEntityModalOpen, setCreateEntityModalOpen] = useState(false);
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const [deleteDialogIds, setDeleteDialogIds] = useState<string[] | null>(null);
   const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const recordRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const detailScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Batch edit form draft
   const [batchDraftStatus, setBatchDraftStatus] = useState<'' | RecordDraftStatus>('');
@@ -392,20 +397,21 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
     setSearchQuery('');
   };
 
-  const handleCreateBlank = () => {
-    let createdId = '';
-    onCommitWorkbenchChange(
-      (prev) => {
-        const tpl = createBlankRecordTemplate(prev, activeCollection);
-        createdId = tpl.id;
-        return upsertDatabaseRecord(prev, activeCollection, tpl).project;
-      },
-      { label: `新建${activeColDesc.label}草稿`, scope: 'database' }
-    );
-    if (createdId) {
-      setSelectedId(createdId);
-      onNotice(`已创建空白草稿记录 ${createdId}（未填字段保留待定）`);
-    }
+  useEffect(() => {
+    if (!pendingFocusId || activeRecord?.id !== pendingFocusId) return;
+    const rafId = requestAnimationFrame(() => {
+      recordRowRefs.current
+        .get(pendingFocusId)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      detailScrollRef.current?.scrollTo({ top: 0 });
+      nameInputRef.current?.focus();
+      setPendingFocusId(null);
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [pendingFocusId, activeRecord?.id]);
+
+  const handleOpenCreateEntity = () => {
+    setCreateEntityModalOpen(true);
   };
 
   const handleCloneSingle = (sourceId: string) => {
@@ -679,11 +685,11 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             </div>
             <button
               type="button"
-              onClick={handleCreateBlank}
+              onClick={handleOpenCreateEntity}
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>新建空白记录</span>
+              <span>新建实体</span>
             </button>
           </div>
 
@@ -813,10 +819,10 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={handleCreateBlank}
+                  onClick={handleOpenCreateEntity}
                   className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
                 >
-                  + 新建空白模板
+                  + 新建实体
                 </button>
                 <button
                   type="button"
@@ -839,6 +845,10 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               return (
                 <div
                   key={rec.id}
+                  ref={(el) => {
+                    if (el) recordRowRefs.current.set(rec.id, el);
+                    else recordRowRefs.current.delete(rec.id);
+                  }}
                   onClick={() => setSelectedId(rec.id)}
                   className={`flex items-start gap-2.5 px-3 py-2.5 cursor-pointer transition-colors ${
                     isSelected ? 'bg-amber-500/12' : 'hover:bg-white/[0.03]'
@@ -905,10 +915,10 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             <div className="flex items-center gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={handleCreateBlank}
+                onClick={handleOpenCreateEntity}
                 className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
               >
-                + 新建{activeColDesc.label}
+                + 新建实体
               </button>
               <button
                 type="button"
@@ -977,7 +987,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             </div>
 
             {/* Scrollable Detail Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div ref={detailScrollRef} className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Record-level validation feedback (info/warning/error) */}
               {activeRecordIssues.length > 0 && (
                 <div className="space-y-1.5">
@@ -1012,10 +1022,24 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
 
               {/* Common Identity & Notes Block */}
               <div className="p-4 rounded-xl bg-[#111622] border border-white/10 space-y-3 text-xs">
+                {supportsQuick3DModal && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setQuick3DModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
+                    >
+                      <Palette className="w-3.5 h-3.5" />
+                      <span>快速配置与3D模型</span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="space-y-1 block">
                     <span className="text-slate-400">中文名称 (name)</span>
                     <input
+                      ref={nameInputRef}
                       type="text"
                       value={activeRecord.name ?? ''}
                       placeholder="填写名称（草稿可暂留空）"
@@ -1073,9 +1097,6 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   project={project}
                   onPatch={handlePatchActiveRecord}
                   onJumpToEntity={handleJumpToEntity}
-                  onOpenQuick3DModal={
-                    supportsQuick3DModal ? () => setQuick3DModalOpen(true) : undefined
-                  }
                 />
               </div>
 
@@ -1225,23 +1246,43 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
         onClose={() => setCompareModalOpen(false)}
       />
 
-      {/* Quick 3D Model/Tint Modal reused from Batch 3 */}
-      {supportsQuick3DModal && activeRecord && (
-        <DatabaseEntityModal
-          open={quick3DModalOpen}
-          collection={activeCollection as EditableEntityCollection}
-          editingRecord={activeRecord}
-          project={project}
-          onClose={() => setQuick3DModalOpen(false)}
-          onSave={(col, rec) => {
-            onCommitWorkbenchChange(
-              (prev) => upsertDatabaseRecord(prev, col, rec).project,
-              { label: `更新${activeColDesc.label} 3D 外观「${rec.name}」`, scope: 'database' }
-            );
-            onNotice(`已同步「${rec.name}」到数据库与关联地图实体`);
-          }}
-        />
-      )}
+      {/* Unified Create Entity Modal + Quick 3D Modal */}
+      <DatabaseEntityModal
+        open={createEntityModalOpen || (quick3DModalOpen && Boolean(supportsQuick3DModal && activeRecord))}
+        collection={activeCollection}
+        editingRecord={createEntityModalOpen ? null : activeRecord}
+        allowBlankName={createEntityModalOpen}
+        project={project}
+        onClose={() => {
+          setCreateEntityModalOpen(false);
+          setQuick3DModalOpen(false);
+        }}
+        onSave={(col, rec, isNewRec) => {
+          onCommitWorkbenchChange(
+            (prev) => upsertDatabaseRecord(prev, col, rec).project,
+            {
+              label: isNewRec
+                ? `新建${activeColDesc.label}「${rec.name || rec.id}」`
+                : `更新${activeColDesc.label} 3D 外观「${rec.name || rec.id}」`,
+              scope: 'database',
+            }
+          );
+          if (isNewRec) {
+            setSearchQuery('');
+            setSubFilter('all');
+            setOnlyIssues(false);
+            const recStatus: RecordDraftStatus = rec.draft_status === 'draft' ? 'draft' : 'confirmed';
+            if (statusFilter !== 'all' && statusFilter !== recStatus) {
+              setStatusFilter('all');
+            }
+            setSelectedId(rec.id);
+            setPendingFocusId(rec.id);
+            onNotice(`已新建实体「${rec.name || rec.id}」并聚焦`);
+          } else {
+            onNotice(`已同步「${rec.name || rec.id}」到数据库与关联地图实体`);
+          }
+        }}
+      />
 
       {/* Batch Edit Field Modal */}
       {batchEditOpen && (

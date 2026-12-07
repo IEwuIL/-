@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, Palette, Plus, Trash2 } from 'lucide-react';
+import { ExternalLink, Plus, Trash2 } from 'lucide-react';
 import { getSwatchBackgroundStyle, isRainbowTint } from '../schema/magicTowerSchema';
 import {
   AltarArchetype,
@@ -258,7 +258,6 @@ interface DetailSectionProps {
   project: CthulhuAbyssProject;
   onPatch: (patch: Partial<WorkbenchRecordBase>) => void;
   onJumpToEntity: (collection: WorkbenchDatabaseCollectionKey, id: string) => void;
-  onOpenQuick3DModal?: () => void;
 }
 
 export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
@@ -267,7 +266,6 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
   project,
   onPatch,
   onJumpToEntity,
-  onOpenQuick3DModal,
 }) => {
   switch (collection) {
     case 'characters': {
@@ -730,33 +728,20 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
       return (
         <div className="space-y-4">
-          {/* 3D 表现联动入口（复用第三批 DatabaseEntityModal） */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="w-5 h-5 rounded border border-white/25 shrink-0"
-                style={getSwatchBackgroundStyle(mon.tint_color || '#22c55e')}
-              />
-              <div>
-                <div className="text-slate-200 font-medium">
-                  3D 模型：{mon.model_id || 'slime'}
-                </div>
-                <div className="text-[11px] font-mono-tabular text-slate-400">
-                  色调：{isRainbowTint(mon.tint_color || '') ? '彩色 (rainbow)' : mon.tint_color || '#22c55e'}
-                  {' · '}地图放置后将自动引用此配置
-                </div>
+          {/* 3D 模型与色调纯显示行 */}
+          <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
+            <span
+              className="w-5 h-5 rounded border border-white/25 shrink-0"
+              style={getSwatchBackgroundStyle(mon.tint_color || '#22c55e')}
+            />
+            <div>
+              <div className="text-slate-200 font-medium">
+                3D 模型：{mon.model_id || 'slime'}
+              </div>
+              <div className="text-[11px] font-mono-tabular text-slate-400">
+                色调：{isRainbowTint(mon.tint_color || '') ? '彩色 (rainbow)' : mon.tint_color || '#22c55e'}
               </div>
             </div>
-            {onOpenQuick3DModal && (
-              <button
-                type="button"
-                onClick={onOpenQuick3DModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>快速配置 3D 模型与色调</span>
-              </button>
-            )}
           </div>
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-3 text-xs">
@@ -1888,30 +1873,20 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
       return (
         <div className="space-y-4">
-          {isItem && onOpenQuick3DModal && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-5 h-5 rounded border border-white/25 shrink-0"
-                  style={getSwatchBackgroundStyle(it.tint_color || '#facc15')}
-                />
-                <div>
-                  <div className="text-slate-200 font-medium">
-                    3D 模型：{it.model_id || 'pouch'} · 子类型：{it.item_subtype || 'misc'}
-                  </div>
-                  <div className="text-[11px] text-slate-400">
-                    修改将同步关联到地图上的道具实体与地图格子
-                  </div>
+          {isItem && (
+            <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
+              <span
+                className="w-5 h-5 rounded border border-white/25 shrink-0"
+                style={getSwatchBackgroundStyle(it.tint_color || '#facc15')}
+              />
+              <div>
+                <div className="text-slate-200 font-medium">
+                  3D 模型：{it.model_id || 'pouch'} · 子类型：{it.item_subtype || 'misc'}
+                </div>
+                <div className="text-[11px] font-mono-tabular text-slate-400">
+                  色调：{isRainbowTint(it.tint_color || '') ? '彩色 (rainbow)' : it.tint_color || '#facc15'}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onOpenQuick3DModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>快速配置 3D 模型与色调</span>
-              </button>
             </div>
           )}
 
@@ -2126,30 +2101,19 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
       const rn = record as ResourceNodeRecord;
       return (
         <div className="space-y-4">
-          {onOpenQuick3DModal && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-5 h-5 rounded border border-white/25 shrink-0"
-                  style={getSwatchBackgroundStyle(rn.tint_color || '#d97706')}
-                />
-                <div className="text-slate-200">
-                  类型：{rn.node_kind || 'chest'} · 模型：{rn.model_id || 'chest'}
-                  {rn.node_kind === 'spring'
-                    ? ` · 圣泉类型：${rn.spring_kind || '未定'} · 恢复 ${rn.recovery_value ?? '待定'}${rn.recovery_unit === 'percent' ? '%' : ''}`
-                    : ` · 阶位：${rn.chest_tier || 'normal'}`}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenQuick3DModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>快速配置资源点外观与品阶</span>
-              </button>
+          <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
+            <span
+              className="w-5 h-5 rounded border border-white/25 shrink-0"
+              style={getSwatchBackgroundStyle(rn.tint_color || '#d97706')}
+            />
+            <div className="text-slate-200">
+              类型：{rn.node_kind || 'chest'} · 模型：{rn.model_id || 'chest'} · 色调：
+              {isRainbowTint(rn.tint_color || '') ? '彩色 (rainbow)' : rn.tint_color || '#d97706'}
+              {rn.node_kind === 'spring'
+                ? ` · 圣泉类型：${rn.spring_kind || '未定'} · 恢复 ${rn.recovery_value ?? '待定'}${rn.recovery_unit === 'percent' ? '%' : ''}`
+                : ` · 阶位：${rn.chest_tier || 'normal'}`}
             </div>
-          )}
+          </div>
 
           <div className="flex flex-wrap items-center gap-4 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
             <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
@@ -2256,27 +2220,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
       return (
         <div className="space-y-4">
-          {onOpenQuick3DModal && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="w-5 h-5 rounded border border-white/25 shrink-0"
-                  style={getSwatchBackgroundStyle(alt.tint_color || '#fcd34d')}
-                />
-                <div className="text-slate-200">
-                  祭坛类型：{alt.altar_kind || 'blessing'} · 原型：{alt.altar_archetype || 'ren'} · 模型：{alt.model_id || 'altar_blessing'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenQuick3DModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>快速配置祭坛样式</span>
-              </button>
+          <div className="flex flex-wrap items-center gap-2.5 p-3 rounded-lg bg-[#0d111a] border border-white/10 text-xs">
+            <span
+              className="w-5 h-5 rounded border border-white/25 shrink-0"
+              style={getSwatchBackgroundStyle(alt.tint_color || '#fcd34d')}
+            />
+            <div className="text-slate-200">
+              祭坛类型：{alt.altar_kind || 'blessing'} · 原型：{alt.altar_archetype || 'ren'} · 模型：{alt.model_id || 'altar_blessing'} · 色调：
+              {isRainbowTint(alt.tint_color || '') ? '彩色 (rainbow)' : alt.tint_color || '#fcd34d'}
             </div>
-          )}
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1 block">

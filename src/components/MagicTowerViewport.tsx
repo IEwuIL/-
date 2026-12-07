@@ -70,6 +70,11 @@ interface MagicTowerViewportProps {
   onSelectFloor: (floorId: string) => void;
   onTileSizeChange: (size: number) => void;
   onExportSuccess: (message: string) => void;
+  onRequestExportWithCheck?: (
+    label: string,
+    action: () => Promise<void> | void,
+    options?: { includeCaContractCheck?: boolean }
+  ) => void;
   sceneRootRef: React.MutableRefObject<THREE.Group | null>;
 }
 
@@ -79,6 +84,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   onSelectFloor,
   onTileSizeChange,
   onExportSuccess,
+  onRequestExportWithCheck,
   sceneRootRef,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -458,16 +464,24 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleQuickExport = async () => {
+  const handleQuickExport = () => {
     if (!builtSceneRef.current || exporting) return;
-    setExporting(true);
-    try {
-      const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
-      const file = `${slug}_${activeFloor.floor_id}_${rows}x${cols}_v${project.map_version}.glb`;
-      await exportProjectRootToGLB(builtSceneRef.current.root, file);
-      onExportSuccess(`已导出 ${file}`);
-    } finally {
-      setExporting(false);
+    const execute = async () => {
+      if (!builtSceneRef.current) return;
+      setExporting(true);
+      try {
+        const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
+        const file = `${slug}_${activeFloor.floor_id}_${rows}x${cols}_v${project.map_version}.glb`;
+        await exportProjectRootToGLB(builtSceneRef.current.root, file);
+        onExportSuccess(`已导出 ${file}`);
+      } finally {
+        setExporting(false);
+      }
+    };
+    if (onRequestExportWithCheck) {
+      onRequestExportWithCheck(`导出 ${formatFloorTag(activeFloor.floor_level)} 3D 模型 (.glb)`, execute);
+    } else {
+      void execute();
     }
   };
 

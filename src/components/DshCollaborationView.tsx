@@ -51,6 +51,11 @@ interface DshCollaborationViewProps {
     auditRecord: ApprovalAuditRecord;
   }) => void;
   onJumpToGodotExport: () => void;
+  onRequestExportWithCheck?: (
+    label: string,
+    action: () => Promise<void> | void,
+    options?: { includeCaContractCheck?: boolean }
+  ) => void;
   onNotice: (msg: string) => void;
 }
 
@@ -103,6 +108,7 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
   onUpdateBatches,
   onApproveCommit,
   onJumpToGodotExport,
+  onRequestExportWithCheck,
   onNotice,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -186,11 +192,18 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
   const latestAuthorized = authorizedIntegrations[0] ?? null;
 
   const handleExportOfficialForDsh = () => {
-    const { jsonText, fingerprint } = exportWorkbenchProject(project);
-    const slug = sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss');
-    const filename = `${slug}_v${project.meta.version || '0.1.0'}.abyss.json`;
-    downloadJsonFile(filename, jsonText);
-    onNotice(`已导出完整正式数据 ${filename} 供 DSH 读取（哈希 ${fingerprint}）`);
+    const execute = () => {
+      const { jsonText, fingerprint } = exportWorkbenchProject(project);
+      const slug = sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss');
+      const filename = `${slug}_v${project.meta.version || '0.1.0'}.abyss.json`;
+      downloadJsonFile(filename, jsonText);
+      onNotice(`已导出完整正式数据 ${filename} 供 DSH 读取（哈希 ${fingerprint}）`);
+    };
+    if (onRequestExportWithCheck) {
+      onRequestExportWithCheck('导出完整正式数据供 DSH 读取 (.abyss.json)', execute);
+    } else {
+      execute();
+    }
   };
 
   const handleDownloadProposalTemplate = () => {

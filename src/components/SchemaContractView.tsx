@@ -23,6 +23,11 @@ interface SchemaContractViewProps {
   workbenchProject: CthulhuAbyssProject;
   workbenchValidation: WorkbenchValidationReport;
   unknownFields: UnknownFieldEntry[];
+  onRequestExportWithCheck?: (
+    label: string,
+    action: () => Promise<void> | void,
+    options?: { includeCaContractCheck?: boolean }
+  ) => void;
 }
 
 export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
@@ -30,6 +35,7 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
   workbenchProject,
   workbenchValidation,
   unknownFields,
+  onRequestExportWithCheck,
 }) => {
   const [sampleMode, setSampleMode] = useState<'workbench' | 'ca_contract' | 'runtime' | 'schema' | 'project'>(
     'workbench'
@@ -87,27 +93,41 @@ export const SchemaContractView: React.FC<SchemaContractViewProps> = ({
   };
 
   const handleDownloadWorkbench = () => {
-    const blob = new Blob([workbenchText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${workbenchProject.meta.project_id || 'cthulhu_abyss'}.abyss.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const run = () => {
+      const blob = new Blob([workbenchText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${workbenchProject.meta.project_id || 'cthulhu_abyss'}.abyss.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    if (onRequestExportWithCheck) {
+      onRequestExportWithCheck('导出统一项目 (.abyss.json)', run);
+    } else {
+      run();
+    }
   };
 
   const handleDownloadCaContract = () => {
-    const blob = new Blob([caContractText], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const run = () => {
+      const blob = new Blob([caContractText], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `ca_contract_v${CA_CONTRACT_SCHEMA_VERSION}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    if (onRequestExportWithCheck) {
+      onRequestExportWithCheck('导出 CA 数据契约 (.json)', run, { includeCaContractCheck: true });
+    } else {
+      run();
+    }
   };
 
   return (

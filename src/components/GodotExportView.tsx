@@ -45,6 +45,11 @@ interface GodotExportViewProps {
   onRecordAuthorizedIntegration: (record: GodotAuthorizedIntegrationRecord) => void;
   onExportCurrentFloor: () => void;
   onExportAllFloors: () => void;
+  onRequestExportWithCheck?: (
+    label: string,
+    action: () => Promise<void> | void,
+    options?: { includeCaContractCheck?: boolean }
+  ) => void;
   onNotice: (msg: string) => void;
   exporting: boolean;
 }
@@ -334,6 +339,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
   onRecordAuthorizedIntegration,
   onExportCurrentFloor,
   onExportAllFloors,
+  onRequestExportWithCheck,
   onNotice,
   exporting,
 }) => {
@@ -571,17 +577,29 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
     }
   };
 
+  const runWithOptionalCheck = (label: string, action: () => Promise<void> | void) => {
+    if (onRequestExportWithCheck) {
+      onRequestExportWithCheck(label, action);
+    } else {
+      void action();
+    }
+  };
+
   const handleDownloadRuntimeJson = () => {
-    downloadBlob(`${baseName}.runtime.json`, jsonText, 'application/json');
+    runWithOptionalCheck(`下载 ${formatFloorTag(activeFloor.floor_level)} 运行时 JSON`, () => {
+      downloadBlob(`${baseName}.runtime.json`, jsonText, 'application/json');
+    });
   };
 
   const handleDownloadDatabaseRuntimeJson = () => {
-    downloadBlob(
-      `${candidateBundle.slug}.database.runtime.json`,
-      candidateBundle.databaseJsonText,
-      'application/json'
-    );
-    onNotice(`已下载统一数据库运行时 JSON (${candidateBundle.slug}.database.runtime.json)`);
+    runWithOptionalCheck('下载统一数据库运行时 JSON', () => {
+      downloadBlob(
+        `${candidateBundle.slug}.database.runtime.json`,
+        candidateBundle.databaseJsonText,
+        'application/json'
+      );
+      onNotice(`已下载统一数据库运行时 JSON (${candidateBundle.slug}.database.runtime.json)`);
+    });
   };
 
   const handleCopyScript = async () => {
@@ -694,7 +712,11 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <button
                 type="button"
                 disabled={stagingBusy}
-                onClick={() => void handleGenerateCandidateBundle(false)}
+                onClick={() =>
+                  runWithOptionalCheck('生成 Godot 候选导出成果包', () =>
+                    handleGenerateCandidateBundle(false)
+                  )
+                }
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -703,7 +725,11 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <button
                 type="button"
                 disabled={stagingBusy}
-                onClick={() => void handleGenerateCandidateBundle(true)}
+                onClick={() =>
+                  runWithOptionalCheck('写入本地 Godot _candidates 目录', () =>
+                    handleGenerateCandidateBundle(true)
+                  )
+                }
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky-500/35 bg-sky-500/12 hover:bg-sky-500/20 disabled:opacity-50 text-xs font-medium text-sky-200 cursor-pointer whitespace-nowrap"
               >
                 <FolderInput className="w-3.5 h-3.5" />

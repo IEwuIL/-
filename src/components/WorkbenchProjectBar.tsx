@@ -49,8 +49,6 @@ function formatClock(iso: string | null | undefined): string {
 
 export const WorkbenchProjectBar: React.FC<WorkbenchProjectBarProps> = ({
   project,
-  storageId,
-  linkedFileName,
   isDirty,
   saving,
   lastSavedAt,
@@ -72,7 +70,7 @@ export const WorkbenchProjectBar: React.FC<WorkbenchProjectBarProps> = ({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-1.5 min-h-[42px] bg-[#0a0d14] border-b border-white/10 text-xs shrink-0">
-      {/* Left: Project Identity + Storage Location + Dirty & Auto-save Status */}
+      {/* Left: Project Identity + Dirty & Auto-save Status */}
       <div className="flex flex-wrap items-center gap-3 min-w-0">
         <button
           type="button"
@@ -84,8 +82,7 @@ export const WorkbenchProjectBar: React.FC<WorkbenchProjectBarProps> = ({
         </button>
 
         <span className="hidden md:inline font-mono-tabular text-[11px] text-slate-400 whitespace-nowrap">
-          {project.meta.project_id} · v{project.meta.version} · 存储:{' '}
-          {linkedFileName ? `${linkedFileName} (${storageId})` : storageId}
+          {project.meta.project_id} · v{project.meta.version}
         </span>
 
         <span className="text-slate-700" aria-hidden="true">

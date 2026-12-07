@@ -30,6 +30,7 @@ import {
   canRedo,
   canUndo,
   clearRecoveryDraft,
+  collectProjectExportIssues,
   computeWorkbenchFingerprint,
   createBlankWorkbenchProject,
   createDefaultWorkbenchProject,
@@ -50,6 +51,7 @@ import {
   loadRecoveryDraft,
   loadSavedProjectRecord,
   ProjectCollaborationState,
+  ProjectExportIssue,
   ProjectSourceKind,
   pushHistoryChange,
   RecentProjectSummary,
@@ -88,6 +90,7 @@ import {
   WorkbenchProjectBar,
 } from './components/WorkbenchProjectBar';
 import { ProjectManagerModal } from './components/ProjectManagerModal';
+import { ExportWarningModal } from './components/ExportWarningModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
@@ -244,6 +247,12 @@ export default function App() {
     tab: 'recent',
   });
   const [floorIdPrompt, setFloorIdPrompt] = useState<FloorIdPromptState | null>(null);
+  const [pendingExportWarning, setPendingExportWarning] = useState<{
+    label: string;
+    issues: ProjectExportIssue[];
+    action: () => Promise<void> | void;
+  } | null>(null);
+  const [exportWarningBusy, setExportWarningBusy] = useState(false);
 
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1103,36 +1112,67 @@ export default function App() {
     [storageId, refreshRecentList, showNotice]
   );
 
-  const handleSaveAsDiskFile = useCallback(
-    async (suggestedName: string) => {
-      const issues = findFloorIdIssues(workbenchProject);
+  const runWithExportWarning = useCallback(
+    (
+      label: string,
+      action: () => Promise<void> | void,
+      options?: { includeCaContractCheck?: boolean }
+    ) => {
+      const issues = collectProjectExportIssues(workbenchProject, options);
       if (issues.length > 0) {
-        setFloorIdPrompt({ open: true, mode: 'save_disk', suggestedName, issues });
+        setPendingExportWarning({ label, issues, action });
         return;
       }
-      await executeSaveAsDiskFile(workbenchProject, suggestedName);
+      void action();
     },
-    [workbenchProject, executeSaveAsDiskFile]
+    [workbenchProject]
+  );
+
+  const handleConfirmForceExport = useCallback(async () => {
+    if (!pendingExportWarning || exportWarningBusy) return;
+    const { action } = pendingExportWarning;
+    setExportWarningBusy(true);
+    setPendingExportWarning(null);
+    try {
+      await action();
+    } finally {
+      setExportWarningBusy(false);
+    }
+  }, [pendingExportWarning, exportWarningBusy]);
+
+  const handleSaveAsDiskFile = useCallback(
+    async (suggestedName: string) => {
+      runWithExportWarning('导出项目文件 (.abyss.json)', () =>
+        executeSaveAsDiskFile(workbenchProject, suggestedName)
+      );
+    },
+    [workbenchProject, executeSaveAsDiskFile, runWithExportWarning]
   );
 
   const handleExportCaContractDiskFile = useCallback(
     async (suggestedName: string) => {
-      const res = await saveCaContractToDiskFile(workbenchProject, suggestedName);
-      if (!res.ok) {
-        if (res.cancelled) {
-          showNotice('已取消 CA 数据契约导出');
-          return;
-        }
-        showNotice(`CA 数据契约导出失败：${res.error}`);
-        return;
-      }
-      const warnSuffix =
-        res.validation && (res.validation.errorCount > 0 || res.validation.warningCount > 0)
-          ? `（校验：${res.validation.errorCount} 错误，${res.validation.warningCount} 警告）`
-          : '（契约校验通过）';
-      showNotice(`${res.note}${warnSuffix}`);
+      runWithExportWarning(
+        '导出 CA 数据契约 (.json)',
+        async () => {
+          const res = await saveCaContractToDiskFile(workbenchProject, suggestedName);
+          if (!res.ok) {
+            if (res.cancelled) {
+              showNotice('已取消 CA 数据契约导出');
+              return;
+            }
+            showNotice(`CA 数据契约导出失败：${res.error}`);
+            return;
+          }
+          const warnSuffix =
+            res.validation && (res.validation.errorCount > 0 || res.validation.warningCount > 0)
+              ? `（校验：${res.validation.errorCount} 错误，${res.validation.warningCount} 警告）`
+              : '（契约校验通过）';
+          showNotice(`${res.note}${warnSuffix}`);
+        },
+        { includeCaContractCheck: true }
+      );
     },
-    [workbenchProject, showNotice]
+    [workbenchProject, showNotice, runWithExportWarning]
   );
 
   const handleUpdateProjectMeta = useCallback(
@@ -1407,19 +1447,14 @@ export default function App() {
     showNotice('已重置为默认工作台项目并保存至本地库');
   };
 
-  const handleExportCurrentFloor = async () => {
+  const executeExportCurrentFloor = async () => {
     if (exporting) return;
-    if (!validation.valid) {
-      setActiveTab('godot');
-      showNotice(`导出拦截：当前楼层存在 ${validation.errorCount} 项校验错误，请先查看校验详情`);
-      return;
-    }
-
     setExporting(true);
     try {
       const floor = getActiveFloor(project);
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
-      const baseName = `${slug}_${floor.floor_id}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
+      const floorSlug = floor.floor_id || `floor_${floor.floor_level}`;
+      const baseName = `${slug}_${floorSlug}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
 
       if (sceneRootRef.current) {
         await exportProjectRootToGLB(sceneRootRef.current, `${baseName}.glb`);
@@ -1454,27 +1489,24 @@ export default function App() {
     }
   };
 
-  const handleExportAllFloors = async () => {
+  const handleExportCurrentFloor = () => {
     if (exporting) return;
-    const failedFloor = project.floors.find(
-      (f) =>
-        !validateMagicTowerProject(project, f.floor_id, workbenchProject.databases).valid
+    const floor = getActiveFloor(project);
+    runWithExportWarning(
+      `导出 ${formatFloorTag(floor.floor_level)} GLB + JSON`,
+      executeExportCurrentFloor
     );
-    if (failedFloor) {
-      handleSelectFloor(failedFloor.floor_id);
-      setActiveTab('godot');
-      showNotice(
-        `批量导出拦截：${formatFloorTag(failedFloor.floor_level)}（${failedFloor.floor_name}）存在校验错误`
-      );
-      return;
-    }
+  };
 
+  const executeExportAllFloors = async () => {
+    if (exporting) return;
     setExporting(true);
     const textures = createDungeonTextures(4);
     try {
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
       for (const floor of project.floors) {
-        const baseName = `${slug}_${floor.floor_id}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
+        const floorSlug = floor.floor_id || `floor_${floor.floor_level}`;
+        const baseName = `${slug}_${floorSlug}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
         const built = buildMagicTowerFromProject(
           project,
           textures,
@@ -1499,6 +1531,14 @@ export default function App() {
       textures.dispose();
       setExporting(false);
     }
+  };
+
+  const handleExportAllFloors = () => {
+    if (exporting) return;
+    runWithExportWarning(
+      `批量导出全部 ${project.floors.length} 层 GLB + JSON`,
+      executeExportAllFloors
+    );
   };
 
   return (
@@ -1734,6 +1774,7 @@ export default function App() {
             onUpdateBatches={handleUpdateDshBatches}
             onApproveCommit={handleApproveDshCommit}
             onJumpToGodotExport={() => setActiveTab('godot')}
+            onRequestExportWithCheck={runWithExportWarning}
             onNotice={showNotice}
           />
         )}
@@ -1744,6 +1785,7 @@ export default function App() {
             onSelectFloor={handleSelectFloor}
             onTileSizeChange={handleTileSizeChange}
             onExportSuccess={showNotice}
+            onRequestExportWithCheck={runWithExportWarning}
             sceneRootRef={sceneRootRef}
           />
         )}
@@ -1753,6 +1795,7 @@ export default function App() {
             workbenchProject={workbenchProject}
             workbenchValidation={workbenchValidation}
             unknownFields={unknownFields}
+            onRequestExportWithCheck={runWithExportWarning}
           />
         )}
         {activeTab === 'godot' && (
@@ -1766,6 +1809,7 @@ export default function App() {
             onRecordAuthorizedIntegration={handleRecordAuthorizedIntegration}
             onExportCurrentFloor={handleExportCurrentFloor}
             onExportAllFloors={handleExportAllFloors}
+            onRequestExportWithCheck={runWithExportWarning}
             onNotice={showNotice}
             exporting={exporting}
           />
@@ -1933,6 +1977,18 @@ export default function App() {
           </div>
         </div>
       )}
+
+      <ExportWarningModal
+        open={Boolean(pendingExportWarning)}
+        exportLabel={pendingExportWarning?.label ?? ''}
+        issues={pendingExportWarning?.issues ?? []}
+        busy={exportWarningBusy}
+        onCancel={() => {
+          setPendingExportWarning(null);
+          showNotice('已取消导出，请修正提示问题后重试');
+        }}
+        onForceExport={() => void handleConfirmForceExport()}
+      />
     </div>
   );
 }
