@@ -1238,7 +1238,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               (prev) => upsertDatabaseRecord(prev, col, rec).project,
               { label: `更新${activeColDesc.label} 3D 外观「${rec.name}」`, scope: 'database' }
             );
-            onNotice(`已同步「${rec.name}」到数据库与关联地图画笔`);
+            onNotice(`已同步「${rec.name}」到数据库与关联地图实体`);
           }}
         />
       )}

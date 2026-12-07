@@ -1900,7 +1900,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                     3D 模型：{it.model_id || 'pouch'} · 子类型：{it.item_subtype || 'misc'}
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    修改将同步关联到地图上的道具画笔与实体格子
+                    修改将同步关联到地图上的道具实体与地图格子
                   </div>
                 </div>
               </div>

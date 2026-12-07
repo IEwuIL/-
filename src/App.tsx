@@ -108,6 +108,78 @@ interface RecoveryBannerState {
   canRevertToSaved: boolean;
 }
 
+const STANDARD_FLOOR_ID_REGEX = /^[a-z][a-z0-9_]*$/;
+
+interface FloorIdValidationIssue {
+  floorIndex: number;
+  floorLevel: number;
+  floorName: string;
+  floorId: string;
+  kind: 'empty' | 'duplicate' | 'nonstandard';
+  reason: string;
+}
+
+function findFloorIdIssues(project: CthulhuAbyssProject): FloorIdValidationIssue[] {
+  const issues: FloorIdValidationIssue[] = [];
+  const counts = new Map<string, number>();
+  project.map.floors.forEach((fl) => {
+    const trimmed = (fl.floor_id ?? '').trim();
+    if (trimmed) counts.set(trimmed, (counts.get(trimmed) ?? 0) + 1);
+  });
+  project.map.floors.forEach((fl, idx) => {
+    const raw = fl.floor_id ?? '';
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      issues.push({
+        floorIndex: idx,
+        floorLevel: fl.floor_level,
+        floorName: fl.floor_name,
+        floorId: raw,
+        kind: 'empty',
+        reason: '未填写楼层 ID (floor_id)',
+      });
+    } else if ((counts.get(trimmed) ?? 0) > 1) {
+      issues.push({
+        floorIndex: idx,
+        floorLevel: fl.floor_level,
+        floorName: fl.floor_name,
+        floorId: raw,
+        kind: 'duplicate',
+        reason: `楼层 ID「${trimmed}」与其他楼层重复`,
+      });
+    } else if (!STANDARD_FLOOR_ID_REGEX.test(raw)) {
+      issues.push({
+        floorIndex: idx,
+        floorLevel: fl.floor_level,
+        floorName: fl.floor_name,
+        floorId: raw,
+        kind: 'nonstandard',
+        reason: `楼层 ID「${raw}」未按标准格式填写（建议使用小写字母开头，仅含小写字母、数字和下划线，例如 floor_01）`,
+      });
+    }
+  });
+  return issues;
+}
+
+type FloorIdPromptState =
+  | {
+      open: true;
+      mode: 'switch_tab';
+      targetTab: WorkspaceTab;
+      issues: FloorIdValidationIssue[];
+    }
+  | {
+      open: true;
+      mode: 'save_local';
+      issues: FloorIdValidationIssue[];
+    }
+  | {
+      open: true;
+      mode: 'save_disk';
+      suggestedName: string;
+      issues: FloorIdValidationIssue[];
+    };
+
 /**
  * 计算与视图导航无关的设计状态指纹，确保单纯切换查看楼层不会误触发未保存标记。
  */
@@ -171,6 +243,7 @@ export default function App() {
     open: false,
     tab: 'recent',
   });
+  const [floorIdPrompt, setFloorIdPrompt] = useState<FloorIdPromptState | null>(null);
 
   const [exporting, setExporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -577,45 +650,59 @@ export default function App() {
     });
   }, [showNotice]);
 
-  // Explicit Save Project (never claims success if storage write fails)
+  // Execute actual save after floor_id prompt/checks
+  const executeSaveProjectRecord = useCallback(
+    async (projectToSave: CthulhuAbyssProject): Promise<boolean> => {
+      if (saving) return false;
+      setSaving(true);
+      setSaveError(null);
+      try {
+        const stamped: CthulhuAbyssProject = {
+          ...projectToSave,
+          meta: {
+            ...projectToSave.meta,
+            updated_at: new Date().toISOString(),
+          },
+        };
+        const res = await saveProjectRecord({
+          storageId,
+          project: stamped,
+          sourceKind,
+          fileName: linkedFileName,
+        });
+        if (!res.ok) {
+          setSaveError(res.error);
+          showNotice(`保存失败：${res.error}`);
+          return false;
+        }
+
+        setHistory((prev) => replacePresentWithoutHistory(prev, res.data.project));
+        setCommittedBaseline(res.data.project);
+        setCommittedFingerprint(res.data.committedFingerprint);
+        setCommittedDesignDigest(computeDesignDigest(res.data.project));
+        setLastSavedAt(res.data.savedAt);
+        setRecoveryBanner(null);
+        setAutoSaveStatus({ state: 'idle' });
+        await refreshRecentList();
+        showNotice(`已保存项目「${res.data.project.meta.name}」（哈希 ${res.data.committedFingerprint}）`);
+        return true;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [saving, storageId, sourceKind, linkedFileName, refreshRecentList, showNotice]
+  );
+
+  // Explicit Save Project (validates floor_id before writing)
   const handleSaveProject = useCallback(async (): Promise<boolean> => {
     if (saving) return false;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const stamped: CthulhuAbyssProject = {
-        ...workbenchProject,
-        meta: {
-          ...workbenchProject.meta,
-          updated_at: new Date().toISOString(),
-        },
-      };
-      const res = await saveProjectRecord({
-        storageId,
-        project: stamped,
-        sourceKind,
-        fileName: linkedFileName,
-      });
-      if (!res.ok) {
-        setSaveError(res.error);
-        showNotice(`保存失败：${res.error}`);
-        return false;
-      }
-
-      setHistory((prev) => replacePresentWithoutHistory(prev, res.data.project));
-      setCommittedBaseline(res.data.project);
-      setCommittedFingerprint(res.data.committedFingerprint);
-      setCommittedDesignDigest(computeDesignDigest(res.data.project));
-      setLastSavedAt(res.data.savedAt);
-      setRecoveryBanner(null);
-      setAutoSaveStatus({ state: 'idle' });
-      await refreshRecentList();
-      showNotice(`已保存项目「${res.data.project.meta.name}」（哈希 ${res.data.committedFingerprint}）`);
-      return true;
-    } finally {
-      setSaving(false);
+    const issues = findFloorIdIssues(workbenchProject);
+    if (issues.length > 0) {
+      setFloorIdPrompt({ open: true, mode: 'save_local', issues });
+      return false;
     }
-  }, [saving, workbenchProject, storageId, sourceKind, linkedFileName, refreshRecentList, showNotice]);
+    return executeSaveProjectRecord(workbenchProject);
+  }, [saving, workbenchProject, executeSaveProjectRecord]);
 
   // Global keyboard shortcuts: Ctrl/Cmd+S, Ctrl/Cmd+Z, Ctrl/Cmd+Y / Ctrl+Shift+Z
   useEffect(() => {
@@ -981,9 +1068,9 @@ export default function App() {
     [workbenchProject, activateLoadedProject, showNotice]
   );
 
-  const handleSaveAsDiskFile = useCallback(
-    async (suggestedName: string) => {
-      const res = await saveProjectToDiskFile(workbenchProject, suggestedName);
+  const executeSaveAsDiskFile = useCallback(
+    async (projectToSave: CthulhuAbyssProject, suggestedName: string) => {
+      const res = await saveProjectToDiskFile(projectToSave, suggestedName);
       if (!res.ok) {
         if (res.cancelled) {
           showNotice('已取消磁盘文件保存');
@@ -997,7 +1084,7 @@ export default function App() {
       // 同步记录关联文件名到本地库
       const saved = await saveProjectRecord({
         storageId,
-        project: workbenchProject,
+        project: projectToSave,
         sourceKind: 'file',
         fileName: res.fileName,
       });
@@ -1013,7 +1100,19 @@ export default function App() {
       }
       showNotice(res.note);
     },
-    [workbenchProject, storageId, refreshRecentList, showNotice]
+    [storageId, refreshRecentList, showNotice]
+  );
+
+  const handleSaveAsDiskFile = useCallback(
+    async (suggestedName: string) => {
+      const issues = findFloorIdIssues(workbenchProject);
+      if (issues.length > 0) {
+        setFloorIdPrompt({ open: true, mode: 'save_disk', suggestedName, issues });
+        return;
+      }
+      await executeSaveAsDiskFile(workbenchProject, suggestedName);
+    },
+    [workbenchProject, executeSaveAsDiskFile]
   );
 
   const handleExportCaContractDiskFile = useCallback(
@@ -1103,6 +1202,67 @@ export default function App() {
       })
     );
   };
+
+  const handleRequestSwitchTab = useCallback(
+    (nextTab: WorkspaceTab) => {
+      if (nextTab === activeTab) return;
+      if (nextTab !== 'editor') {
+        const issues = findFloorIdIssues(workbenchProject);
+        if (issues.length > 0) {
+          setFloorIdPrompt({
+            open: true,
+            mode: 'switch_tab',
+            targetTab: nextTab,
+            issues,
+          });
+          return;
+        }
+      }
+      setActiveTab(nextTab);
+    },
+    [activeTab, workbenchProject]
+  );
+
+  const handleAutoFixEmptyOrInvalidFloorIds = useCallback(
+    (onlyFixInvalidOrEmpty: boolean): CthulhuAbyssProject => {
+      const usedIds = new Set<string>();
+      const nextFloors = workbenchProject.map.floors.map((fl) => {
+        const raw = (fl.floor_id ?? '').trim();
+        const isInvalid = !raw || !STANDARD_FLOOR_ID_REGEX.test(raw) || usedIds.has(raw);
+        let nextId = raw;
+        if (onlyFixInvalidOrEmpty ? isInvalid : !raw || usedIds.has(raw)) {
+          const base = `floor_${String(fl.floor_level).padStart(2, '0')}`;
+          nextId = base;
+          let suffix = 2;
+          while (usedIds.has(nextId)) {
+            nextId = `${base}_${suffix++}`;
+          }
+        }
+        usedIds.add(nextId);
+        return nextId === fl.floor_id ? fl : { ...fl, floor_id: nextId };
+      });
+      const activeIdx = Math.max(
+        0,
+        workbenchProject.map.floors.findIndex(
+          (f) => f.floor_id === workbenchProject.map.active_floor_id
+        )
+      );
+      const nextProject: CthulhuAbyssProject = {
+        ...workbenchProject,
+        map: {
+          ...workbenchProject.map,
+          active_floor_id: nextFloors[activeIdx]?.floor_id ?? nextFloors[0]?.floor_id ?? '',
+          floors: nextFloors,
+        },
+      };
+      commitWorkbenchChange(() => nextProject, {
+        label: '按层号自动标准化楼层 ID',
+        scope: 'map',
+      });
+      return nextProject;
+    },
+    [workbenchProject, commitWorkbenchChange]
+  );
 
   const handleAddFloor = (direction: 'above' | 'below') => {
     handleUpdateMapProject(
@@ -1354,6 +1514,7 @@ export default function App() {
             [
               ['editor', '地图编辑'],
               ['puzzle', '迷宫谜题'],
+              ['viewport3d', '3D 预览'],
               ['database', '数据库'],
               ['systems', '遭遇与资源'],
               [
@@ -1365,7 +1526,6 @@ export default function App() {
                     )})`
                   : 'DSH 协作',
               ],
-              ['viewport3d', '3D 预览'],
               ['schema', '数据契约'],
               ['godot', 'Godot 导出'],
               ['reference', '参考图'],
@@ -1376,7 +1536,7 @@ export default function App() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
+                onClick={() => handleRequestSwitchTab(id)}
                 className={`py-1 transition-colors border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'text-amber-400 border-amber-400'
@@ -1514,7 +1674,7 @@ export default function App() {
             onResetProject={() => void handleResetProject()}
             onJumpToPuzzleWorkspace={(subTab: PuzzleWorkspaceSubTab, targetId?: string) => {
               setPuzzleWorkspaceJump({ subTab, targetId, nonce: Date.now() });
-              setActiveTab('puzzle');
+              handleRequestSwitchTab('puzzle');
             }}
             onNotice={showNotice}
           />
@@ -1648,6 +1808,131 @@ export default function App() {
         onExportCaContractDiskFile={handleExportCaContractDiskFile}
         onUpdateProjectMeta={handleUpdateProjectMeta}
       />
+
+      {floorIdPrompt?.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <div className="w-full max-w-lg rounded-xl border border-amber-500/40 bg-[#111622] shadow-2xl overflow-hidden text-xs">
+            <div className="px-5 py-3.5 border-b border-white/10 bg-[#0d111a] flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-amber-300">
+                楼层 ID (floor_id) 未填写或格式不标准
+              </h3>
+              <span className="text-[11px] font-mono-tabular text-slate-400">
+                {floorIdPrompt.issues.length} 项提示
+              </span>
+            </div>
+
+            <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+              <p className="text-slate-300 leading-relaxed">
+                {floorIdPrompt.mode === 'switch_tab'
+                  ? '检测到以下楼层的 floor_id 为空、重复或未按标准命名（小写字母开头，仅含小写字母、数字和下划线，如 floor_01）。切换模块前建议先填写规范，以免影响跨楼层引用或导出。'
+                  : '保存项目时检测到以下楼层的 floor_id 为空、重复或未按标准命名。为空或重复会导致持久化校验与重新载入失败。'}
+              </p>
+
+              <div className="space-y-1.5">
+                {floorIdPrompt.issues.map((issue) => (
+                  <div
+                    key={`${issue.floorIndex}_${issue.floorLevel}`}
+                    className="rounded-lg border border-white/10 bg-[#0a0d14] px-3 py-2 space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-slate-100">
+                        {formatFloorTag(issue.floorLevel)} · {issue.floorName || '未命名楼层'}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular ${
+                          issue.kind === 'nonstandard'
+                            ? 'bg-amber-500/20 text-amber-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {issue.kind === 'empty'
+                          ? '未填写'
+                          : issue.kind === 'duplicate'
+                          ? 'ID 重复'
+                          : '非标准格式'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">{issue.reason}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-white/10 bg-[#0d111a]">
+              <button
+                type="button"
+                onClick={() => {
+                  const first = floorIdPrompt.issues[0];
+                  if (first) {
+                    const targetFloor = workbenchProject.map.floors[first.floorIndex];
+                    if (targetFloor) {
+                      handleSelectFloor(targetFloor.floor_id);
+                    }
+                  }
+                  setActiveTab('editor');
+                  setFloorIdPrompt(null);
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+              >
+                返回地图编辑填写
+              </button>
+
+              {floorIdPrompt.mode === 'switch_tab' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = floorIdPrompt.targetTab;
+                    setFloorIdPrompt(null);
+                    setActiveTab(target);
+                  }}
+                  className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                >
+                  暂不修改，继续切换
+                </button>
+              )}
+
+              {floorIdPrompt.mode !== 'switch_tab' &&
+                floorIdPrompt.issues.every((i) => i.kind === 'nonstandard') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prompt = floorIdPrompt;
+                      setFloorIdPrompt(null);
+                      if (prompt.mode === 'save_local') {
+                        void executeSaveProjectRecord(workbenchProject);
+                      } else if (prompt.mode === 'save_disk') {
+                        void executeSaveAsDiskFile(workbenchProject, prompt.suggestedName);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                  >
+                    仍要保存
+                  </button>
+                )}
+
+              {floorIdPrompt.mode !== 'switch_tab' &&
+                floorIdPrompt.issues.some((i) => i.kind === 'empty' || i.kind === 'duplicate') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const prompt = floorIdPrompt;
+                      const fixed = handleAutoFixEmptyOrInvalidFloorIds(false);
+                      setFloorIdPrompt(null);
+                      if (prompt.mode === 'save_local') {
+                        void executeSaveProjectRecord(fixed);
+                      } else if (prompt.mode === 'save_disk') {
+                        void executeSaveAsDiskFile(fixed, prompt.suggestedName);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 cursor-pointer"
+                  >
+                    按层号填入标准 ID 并保存
+                  </button>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

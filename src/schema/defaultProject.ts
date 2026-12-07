@@ -162,7 +162,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
   },
   {
     id: 'skeleton',
-    name: '骷髅士兵',
+    name: '骷髅',
     object_type: 'monster',
     model_id: 'skeleton',
     tint_color: '#e2e8f0',
@@ -171,7 +171,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
   },
   {
     id: 'bat',
-    name: '吸血蝙蝠',
+    name: '蝙蝠',
     object_type: 'monster',
     model_id: 'bat',
     tint_color: '#a855f7',
@@ -180,7 +180,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
   },
   {
     id: 'guard',
-    name: '重甲守卫',
+    name: '士兵',
     object_type: 'monster',
     model_id: 'guard',
     tint_color: '#cbd5e1',
@@ -189,7 +189,7 @@ export const DEFAULT_BRUSHES: CustomBrush[] = [
   },
   {
     id: 'wizard_boss',
-    name: '暗黑巫师 (Boss)',
+    name: '巫师',
     object_type: 'monster',
     model_id: 'wizard_boss',
     tint_color: '#c084fc',

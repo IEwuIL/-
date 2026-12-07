@@ -922,7 +922,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             type="submit"
             className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
           >
-            {isNew ? '创建并立即绑定到画笔' : '保存修改并同步地图'}
+            {isNew ? '创建并立即绑定到实体' : '保存修改并同步地图'}
           </button>
         </div>
       </form>

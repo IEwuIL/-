@@ -171,8 +171,8 @@ export function validateMagicTowerProject(
       id: 'duplicate_brush_ids',
       severity: 'error',
       category: 'duplicate_ids',
-      title: '存在重复的画笔 ID',
-      detail: `以下 brush.id 在画笔库中重复：${dupBrushIds.join(', ')}。`,
+      title: '存在重复的实体 ID',
+      detail: `以下实体 ID (brush.id) 在实体库中重复：${dupBrushIds.join(', ')}。`,
       cells: [],
     });
   }
@@ -357,8 +357,8 @@ export function validateMagicTowerProject(
       id: 'unknown_brushes',
       severity: 'error',
       category: 'legal_cells',
-      title: '存在未定义画笔的无效格子',
-      detail: `${invalidBrushCells.length} 个格子引用了不存在的画笔 ID，请重新刷涂或修复。`,
+      title: '存在未定义实体的无效格子',
+      detail: `${invalidBrushCells.length} 个格子引用了不存在的实体 ID，请重新放置或修复。`,
       cells: invalidBrushCells,
     });
   }

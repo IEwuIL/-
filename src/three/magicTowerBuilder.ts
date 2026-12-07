@@ -293,7 +293,7 @@ function buildStairGroup(
 }
 
 /**
- * 更大尺寸、高辨识度的 Q版（Chibi）多部件怪物模型
+ * 高辨识度多部件程序化怪物模型
  */
 function buildMonsterGroup(
   brush: CustomBrush,
@@ -339,284 +339,802 @@ function buildMonsterGroup(
   );
 
   if (modelId === 'slime') {
-    // Q版大史莱姆：肥圆果冻身 + 顶部萌芽触角 + 大圆眼 + 腮红点（支持任意单色与彩色）
-    const slimeMat = createTintMaterial(
+    // 史莱姆：多层果冻外膜 + 凝实核心 + 悬浮气泡 + 凝胶触角 + 高光灵动眼 + 地面粘液环
+    const slimeOuterMat = createTintMaterial(
       brush.tint_color,
       0x22c55e,
       textures,
-      { roughness: 0.22, metalness: 0.06, emissiveIntensity: rainbow ? 0.22 : 0 },
+      {
+        roughness: 0.14,
+        metalness: 0.04,
+        emissiveIntensity: rainbow ? 0.22 : 0.04,
+      },
       trackMat
     );
-    const cheekMat = trackMat(
+    slimeOuterMat.transparent = true;
+    slimeOuterMat.opacity = 0.84;
+
+    const slimeCoreMat = createTintMaterial(
+      brush.tint_color,
+      0x15803d,
+      textures,
+      {
+        roughness: 0.35,
+        metalness: 0.08,
+        emissiveIntensity: rainbow ? 0.35 : 0.14,
+      },
+      trackMat
+    );
+    const bubbleMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: rainbow ? 0x38bdf8 : resolveColorHex(brush.tint_color, 0x22c55e) === 0xf43f5e ? 0xfde047 : 0xfb7185,
-        roughness: 0.4,
+        color: 0xe0f2fe,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.18,
+        roughness: 0.1,
+        transparent: true,
+        opacity: 0.65,
       })
     );
 
-    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.34, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.68));
-    const body = new THREE.Mesh(bodyGeo, slimeMat);
+    const puddleGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.36, tileSize * 0.39, tileSize * 0.025, 24));
+    const puddle = new THREE.Mesh(puddleGeo, slimeCoreMat);
+    puddle.name = 'Slime_Puddle';
+    puddle.position.set(0, yBase + tileSize * 0.012, 0);
+
+    // Lathe 钟形软泥身体
+    const slimePts = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(tileSize * 0.36, 0.0),
+      new THREE.Vector2(tileSize * 0.37, tileSize * 0.06),
+      new THREE.Vector2(tileSize * 0.34, tileSize * 0.16),
+      new THREE.Vector2(tileSize * 0.27, tileSize * 0.29),
+      new THREE.Vector2(tileSize * 0.17, tileSize * 0.39),
+      new THREE.Vector2(tileSize * 0.07, tileSize * 0.44),
+      new THREE.Vector2(0.0, tileSize * 0.45),
+    ];
+    const bodyGeo = trackGeo(new THREE.LatheGeometry(slimePts, 24));
+    const body = new THREE.Mesh(bodyGeo, slimeOuterMat);
     body.name = 'Slime_Body';
-    body.scale.set(1.06, 0.88, 1.02);
-    body.position.set(0, yBase + tileSize * 0.08, 0);
+    body.scale.set(1.04, 1.0, 0.98);
+    body.position.set(0, yBase + tileSize * 0.015, 0);
     body.castShadow = true;
 
-    const dropGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.09, 10, 8));
-    const drop = new THREE.Mesh(dropGeo, slimeMat);
-    drop.name = 'Slime_TopDrop';
-    drop.scale.set(0.85, 1.35, 0.85);
-    drop.position.set(0, yBase + tileSize * 0.4, -tileSize * 0.02);
-    drop.castShadow = true;
+    // 内部凝结核
+    const nucleusGeo = trackGeo(new THREE.IcosahedronGeometry(tileSize * 0.14, 1));
+    const nucleus = new THREE.Mesh(nucleusGeo, slimeCoreMat);
+    nucleus.name = 'Slime_Nucleus';
+    nucleus.position.set(0, yBase + tileSize * 0.18, -tileSize * 0.02);
 
-    const scleraGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.065, 10, 8));
-    const scleraL = new THREE.Mesh(scleraGeo, whiteMat);
-    scleraL.position.set(-tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.27);
-    const scleraR = new THREE.Mesh(scleraGeo, whiteMat);
-    scleraR.position.set(tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.27);
+    // 内部微气泡
+    const bubbleGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.032, 10, 8));
+    const bubble1 = new THREE.Mesh(bubbleGeo, bubbleMat);
+    bubble1.position.set(-tileSize * 0.14, yBase + tileSize * 0.26, tileSize * 0.08);
+    const bubble2 = new THREE.Mesh(bubbleGeo, bubbleMat);
+    bubble2.scale.setScalar(0.72);
+    bubble2.position.set(tileSize * 0.16, yBase + tileSize * 0.18, -tileSize * 0.08);
+    const bubble3 = new THREE.Mesh(bubbleGeo, bubbleMat);
+    bubble3.scale.setScalar(0.55);
+    bubble3.position.set(tileSize * 0.05, yBase + tileSize * 0.33, tileSize * 0.06);
 
-    const pupilGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.036, 8, 8));
-    const pupilL = new THREE.Mesh(pupilGeo, darkEyeMat);
-    pupilL.position.set(-tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.32);
-    const pupilR = new THREE.Mesh(pupilGeo, darkEyeMat);
-    pupilR.position.set(tileSize * 0.12, yBase + tileSize * 0.22, tileSize * 0.32);
+    // 顶部软泥双触角/波峰
+    const tendrilLGeo = trackGeo(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-tileSize * 0.04, yBase + tileSize * 0.41, -tileSize * 0.02),
+          new THREE.Vector3(-tileSize * 0.09, yBase + tileSize * 0.51, -tileSize * 0.04),
+          new THREE.Vector3(-tileSize * 0.05, yBase + tileSize * 0.57, 0),
+        ]),
+        10,
+        tileSize * 0.032,
+        8,
+        false
+      )
+    );
+    const tendrilRGeo = trackGeo(
+      new THREE.TubeGeometry(
+        new THREE.CatmullRomCurve3([
+          new THREE.Vector3(tileSize * 0.05, yBase + tileSize * 0.4, -tileSize * 0.01),
+          new THREE.Vector3(tileSize * 0.12, yBase + tileSize * 0.48, 0.01),
+          new THREE.Vector3(tileSize * 0.14, yBase + tileSize * 0.53, tileSize * 0.03),
+        ]),
+        10,
+        tileSize * 0.026,
+        8,
+        false
+      )
+    );
+    const tendrilL = new THREE.Mesh(tendrilLGeo, slimeOuterMat);
+    const tendrilR = new THREE.Mesh(tendrilRGeo, slimeOuterMat);
+    const tipGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.038, 10, 8));
+    const tipL = new THREE.Mesh(tipGeo, slimeOuterMat);
+    tipL.position.set(-tileSize * 0.05, yBase + tileSize * 0.57, 0);
+    const tipR = new THREE.Mesh(tipGeo, slimeOuterMat);
+    tipR.scale.setScalar(0.82);
+    tipR.position.set(tileSize * 0.14, yBase + tileSize * 0.53, tileSize * 0.03);
 
-    const cheekGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.042, 8, 8));
-    const cheekL = new THREE.Mesh(cheekGeo, cheekMat);
-    cheekL.scale.set(1.2, 0.7, 0.6);
-    cheekL.position.set(-tileSize * 0.22, yBase + tileSize * 0.15, tileSize * 0.24);
-    const cheekR = new THREE.Mesh(cheekGeo, cheekMat);
-    cheekR.scale.set(1.2, 0.7, 0.6);
-    cheekR.position.set(tileSize * 0.22, yBase + tileSize * 0.15, tileSize * 0.24);
+    // 高光灵动眼
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.054, 12, 10));
+    const eyeL = new THREE.Mesh(eyeGeo, darkEyeMat);
+    eyeL.scale.set(0.9, 1.2, 0.6);
+    eyeL.position.set(-tileSize * 0.11, yBase + tileSize * 0.22, tileSize * 0.28);
+    const eyeR = new THREE.Mesh(eyeGeo, darkEyeMat);
+    eyeR.scale.set(0.9, 1.2, 0.6);
+    eyeR.position.set(tileSize * 0.11, yBase + tileSize * 0.22, tileSize * 0.28);
 
-    group.add(body, drop, scleraL, scleraR, pupilL, pupilR, cheekL, cheekR);
+    const glintGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.018, 8, 6));
+    const glintL = new THREE.Mesh(glintGeo, whiteMat);
+    glintL.position.set(-tileSize * 0.125, yBase + tileSize * 0.245, tileSize * 0.312);
+    const glintR = new THREE.Mesh(glintGeo, whiteMat);
+    glintR.position.set(tileSize * 0.095, yBase + tileSize * 0.245, tileSize * 0.312);
+
+    group.add(
+      puddle,
+      body,
+      nucleus,
+      bubble1,
+      bubble2,
+      bubble3,
+      tendrilL,
+      tendrilR,
+      tipL,
+      tipR,
+      eyeL,
+      eyeR,
+      glintL,
+      glintR
+    );
   } else if (modelId === 'bat') {
-    // Q版吸血蝙蝠：大圆头 + 尖长耳朵 + 虎牙 + 双段展开翼
+    // 蝙蝠：流线毛绒身躯 + 尖耳耳廓 + 尖吻獠牙 + 三指扇形骨翼膜 + 利爪倒挂桩影
     const batMat = createTintMaterial(
       brush.tint_color,
-      0xa855f7,
+      0x6b21a8,
       textures,
-      { roughness: 0.45, metalness: 0.15, emissiveIntensity: rainbow ? 0.2 : 0 },
+      { roughness: 0.62, metalness: 0.12, emissiveIntensity: rainbow ? 0.2 : 0 },
       trackMat
     );
-    const wingMat = rainbow
-      ? createTintMaterial(brush.tint_color, 0x3b0764, textures, { roughness: 0.5, metalness: 0.2, emissiveIntensity: 0.18 }, trackMat)
-      : trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.6, metalness: 0.12 }));
-    const earInnerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.5 }));
+    const wingMembraneMat = rainbow
+      ? createTintMaterial(
+          brush.tint_color,
+          0x3b0764,
+          textures,
+          { roughness: 0.48, metalness: 0.16, emissiveIntensity: 0.18 },
+          trackMat
+        )
+      : trackMat(
+          new THREE.MeshStandardMaterial({
+            color: 0x3b0764,
+            roughness: 0.56,
+            metalness: 0.14,
+            side: THREE.DoubleSide,
+          })
+        );
+    const wingBoneMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.45, metalness: 0.25 }));
+    const earInnerMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.55 }));
 
-    const bodyGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.19, 14, 10));
+    // 悬空锚定小柱（让模型与底座视觉连贯而不突兀）
+    const perchGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.04, tileSize * 0.11, tileSize * 0.14, 10));
+    const perch = new THREE.Mesh(perchGeo, wingBoneMat);
+    perch.position.set(0, yBase + tileSize * 0.07, -tileSize * 0.04);
+
+    // 躯干 Lathe 梨形轮廓
+    const torsoPts = [
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(tileSize * 0.11, tileSize * 0.04),
+      new THREE.Vector2(tileSize * 0.155, tileSize * 0.16),
+      new THREE.Vector2(tileSize * 0.135, tileSize * 0.28),
+      new THREE.Vector2(tileSize * 0.08, tileSize * 0.34),
+      new THREE.Vector2(0, tileSize * 0.35),
+    ];
+    const bodyGeo = trackGeo(new THREE.LatheGeometry(torsoPts, 16));
     const body = new THREE.Mesh(bodyGeo, batMat);
-    body.scale.set(1.0, 1.15, 0.9);
-    body.position.set(0, yBase + tileSize * 0.32, 0);
+    body.name = 'Bat_Body';
+    body.position.set(0, yBase + tileSize * 0.2, 0);
+    body.rotation.x = 0.22;
     body.castShadow = true;
 
-    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.21, 14, 12));
+    // 颈部毛领圈
+    const ruffGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.11, tileSize * 0.036, 8, 14));
+    ruffGeo.rotateX(Math.PI / 2);
+    const ruff = new THREE.Mesh(ruffGeo, wingBoneMat);
+    ruff.position.set(0, yBase + tileSize * 0.5, tileSize * 0.05);
+
+    // 头部 + 突吻 + 眉脊
+    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.145, 16, 12));
     const head = new THREE.Mesh(headGeo, batMat);
-    head.position.set(0, yBase + tileSize * 0.58, tileSize * 0.04);
+    head.name = 'Bat_Head';
+    head.scale.set(1.06, 0.96, 1.0);
+    head.position.set(0, yBase + tileSize * 0.59, tileSize * 0.08);
     head.castShadow = true;
 
-    const earGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.08, tileSize * 0.22, 6));
-    const earL = new THREE.Mesh(earGeo, earInnerMat);
-    earL.position.set(-tileSize * 0.14, yBase + tileSize * 0.8, tileSize * 0.02);
-    earL.rotation.z = 0.28;
-    const earR = new THREE.Mesh(earGeo, earInnerMat);
-    earR.position.set(tileSize * 0.14, yBase + tileSize * 0.8, tileSize * 0.02);
-    earR.rotation.z = -0.28;
+    const snoutGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.065, tileSize * 0.1, 8));
+    snoutGeo.rotateX(Math.PI / 2);
+    const snout = new THREE.Mesh(snoutGeo, batMat);
+    snout.position.set(0, yBase + tileSize * 0.56, tileSize * 0.21);
 
-    const wingInnerGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.26, tileSize * 0.2, tileSize * 0.04));
-    const wingOuterGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.22, tileSize * 0.16, tileSize * 0.035));
+    // 双层尖耳
+    const earOuterGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.068, tileSize * 0.21, 6));
+    const earInnerGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.042, tileSize * 0.15, 5));
+    const earL = new THREE.Mesh(earOuterGeo, batMat);
+    earL.position.set(-tileSize * 0.11, yBase + tileSize * 0.77, tileSize * 0.06);
+    earL.rotation.z = 0.34;
+    const earLIn = new THREE.Mesh(earInnerGeo, earInnerMat);
+    earLIn.position.set(-tileSize * 0.11, yBase + tileSize * 0.76, tileSize * 0.085);
+    earLIn.rotation.z = 0.34;
 
-    const wingL1 = new THREE.Mesh(wingInnerGeo, wingMat);
-    wingL1.position.set(-tileSize * 0.24, yBase + tileSize * 0.44, -tileSize * 0.04);
-    wingL1.rotation.z = 0.28;
-    wingL1.castShadow = true;
+    const earR = new THREE.Mesh(earOuterGeo, batMat);
+    earR.position.set(tileSize * 0.11, yBase + tileSize * 0.77, tileSize * 0.06);
+    earR.rotation.z = -0.34;
+    const earRIn = new THREE.Mesh(earInnerGeo, earInnerMat);
+    earRIn.position.set(tileSize * 0.11, yBase + tileSize * 0.76, tileSize * 0.085);
+    earRIn.rotation.z = -0.34;
 
-    const wingL2 = new THREE.Mesh(wingOuterGeo, wingMat);
-    wingL2.position.set(-tileSize * 0.4, yBase + tileSize * 0.4, -tileSize * 0.02);
-    wingL2.rotation.z = -0.35;
-
-    const wingR1 = new THREE.Mesh(wingInnerGeo, wingMat);
-    wingR1.position.set(tileSize * 0.24, yBase + tileSize * 0.44, -tileSize * 0.04);
-    wingR1.rotation.z = -0.28;
-    wingR1.castShadow = true;
-
-    const wingR2 = new THREE.Mesh(wingOuterGeo, wingMat);
-    wingR2.position.set(tileSize * 0.4, yBase + tileSize * 0.4, -tileSize * 0.02);
-    wingR2.rotation.z = 0.35;
-
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.045, 8, 8));
+    // 发光双眼 + 獠牙
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.032, 10, 8));
     const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.6, tileSize * 0.21);
+    eyeL.position.set(-tileSize * 0.065, yBase + tileSize * 0.61, tileSize * 0.2);
     const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.6, tileSize * 0.21);
+    eyeR.position.set(tileSize * 0.065, yBase + tileSize * 0.61, tileSize * 0.2);
 
-    const fangGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.022, tileSize * 0.06, 6));
+    const fangGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.016, tileSize * 0.055, 6));
     fangGeo.rotateX(Math.PI);
     const fangL = new THREE.Mesh(fangGeo, whiteMat);
-    fangL.position.set(-tileSize * 0.045, yBase + tileSize * 0.48, tileSize * 0.22);
+    fangL.position.set(-tileSize * 0.035, yBase + tileSize * 0.515, tileSize * 0.215);
     const fangR = new THREE.Mesh(fangGeo, whiteMat);
-    fangR.position.set(tileSize * 0.045, yBase + tileSize * 0.48, tileSize * 0.22);
+    fangR.position.set(tileSize * 0.035, yBase + tileSize * 0.515, tileSize * 0.215);
 
-    group.add(body, head, earL, earR, wingL1, wingL2, wingR1, wingR2, eyeL, eyeR, fangL, fangR);
+    // 扇形锯齿蝠翼（ExtrudeGeometry 翅膜 + TubeGeometry 翼骨）
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.quadraticCurveTo(tileSize * 0.16, tileSize * 0.18, tileSize * 0.36, tileSize * 0.22);
+    wingShape.lineTo(tileSize * 0.44, tileSize * 0.06);
+    wingShape.quadraticCurveTo(tileSize * 0.34, tileSize * 0.02, tileSize * 0.3, -tileSize * 0.14);
+    wingShape.quadraticCurveTo(tileSize * 0.22, -tileSize * 0.04, tileSize * 0.16, -tileSize * 0.16);
+    wingShape.quadraticCurveTo(tileSize * 0.08, -tileSize * 0.06, 0, -tileSize * 0.14);
+    wingShape.closePath();
+
+    const wingGeo = trackGeo(
+      new THREE.ExtrudeGeometry(wingShape, {
+        depth: tileSize * 0.014,
+        bevelEnabled: true,
+        bevelThickness: tileSize * 0.004,
+        bevelSize: tileSize * 0.004,
+        bevelSegments: 2,
+      })
+    );
+    const wingBoneCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, tileSize * 0.007),
+      new THREE.Vector3(tileSize * 0.16, tileSize * 0.14, tileSize * 0.012),
+      new THREE.Vector3(tileSize * 0.36, tileSize * 0.21, tileSize * 0.007),
+      new THREE.Vector3(tileSize * 0.44, tileSize * 0.06, tileSize * 0.007),
+    ]);
+    const wingBoneGeo = trackGeo(new THREE.TubeGeometry(wingBoneCurve, 12, tileSize * 0.018, 6, false));
+
+    const wingRGroup = new THREE.Group();
+    wingRGroup.name = 'Bat_Wing_R';
+    const wingRMesh = new THREE.Mesh(wingGeo, wingMembraneMat);
+    wingRMesh.castShadow = true;
+    const wingRBone = new THREE.Mesh(wingBoneGeo, wingBoneMat);
+    wingRGroup.add(wingRMesh, wingRBone);
+    wingRGroup.position.set(tileSize * 0.08, yBase + tileSize * 0.44, -tileSize * 0.02);
+    wingRGroup.rotation.set(0.15, -0.32, 0.08);
+
+    const wingLGroup = new THREE.Group();
+    wingLGroup.name = 'Bat_Wing_L';
+    const wingLMesh = new THREE.Mesh(wingGeo, wingMembraneMat);
+    wingLMesh.castShadow = true;
+    const wingLBone = new THREE.Mesh(wingBoneGeo, wingBoneMat);
+    wingLGroup.add(wingLMesh, wingLBone);
+    wingLGroup.scale.x = -1;
+    wingLGroup.position.set(-tileSize * 0.08, yBase + tileSize * 0.44, -tileSize * 0.02);
+    wingLGroup.rotation.set(0.15, 0.32, -0.08);
+
+    // 双爪脚
+    const talonGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.02, tileSize * 0.075, 5));
+    const talonL = new THREE.Mesh(talonGeo, wingBoneMat);
+    talonL.position.set(-tileSize * 0.055, yBase + tileSize * 0.17, tileSize * 0.02);
+    talonL.rotation.x = Math.PI * 0.85;
+    const talonR = new THREE.Mesh(talonGeo, wingBoneMat);
+    talonR.position.set(tileSize * 0.055, yBase + tileSize * 0.17, tileSize * 0.02);
+    talonR.rotation.x = Math.PI * 0.85;
+
+    group.add(
+      perch,
+      body,
+      ruff,
+      head,
+      snout,
+      earL,
+      earLIn,
+      earR,
+      earRIn,
+      eyeL,
+      eyeR,
+      fangL,
+      fangR,
+      wingRGroup,
+      wingLGroup,
+      talonL,
+      talonR
+    );
   } else if (modelId === 'skeleton') {
-    // Q版骷髅士兵：大头颅 + 黑眼眶发光瞳孔 + 宽阔肋骨躯干 + 铁剑圆盾 + 小短靴
+    // 骷髅：雕琢颅骨+下颌+脊椎肋笼+关节腿臂+带血槽护手长剑+铁箍木圆盾
     const boneMat = createTintMaterial(
       brush.tint_color,
       0xe2e8f0,
       textures,
-      { roughness: 0.55, metalness: 0.08, emissiveIntensity: rainbow ? 0.18 : 0 },
+      { roughness: 0.56, metalness: 0.08, emissiveIntensity: rainbow ? 0.18 : 0 },
       trackMat
     );
-    const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.28, metalness: 0.88 }));
-    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 }));
+    const ironMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.88 }));
+    const brassMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.32, metalness: 0.82 }));
+    const woodMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78 }));
 
-    const footGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.11, tileSize * 0.08, tileSize * 0.16));
-    const footL = new THREE.Mesh(footGeo, boneMat);
-    footL.position.set(-tileSize * 0.1, yBase + tileSize * 0.04, tileSize * 0.02);
-    const footR = new THREE.Mesh(footGeo, boneMat);
-    footR.position.set(tileSize * 0.1, yBase + tileSize * 0.04, tileSize * 0.02);
+    // 双腿（骨靴 + 胫骨 + 膝关节 + 股骨）
+    const bootGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.045, tileSize * 0.13));
+    const shinGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.024, tileSize * 0.022, tileSize * 0.18, 8));
+    const jointGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.032, 8, 8));
+    for (const side of [-1, 1]) {
+      const x = side * tileSize * 0.095;
+      const boot = new THREE.Mesh(bootGeo, boneMat);
+      boot.position.set(x, yBase + tileSize * 0.022, tileSize * 0.02);
+      const leg = new THREE.Mesh(shinGeo, boneMat);
+      leg.position.set(x, yBase + tileSize * 0.13, 0);
+      leg.castShadow = true;
+      const knee = new THREE.Mesh(jointGeo, boneMat);
+      knee.position.set(x, yBase + tileSize * 0.13, tileSize * 0.01);
+      group.add(boot, leg, knee);
+    }
 
-    const torsoGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.26, tileSize * 0.24, tileSize * 0.18));
-    const torso = new THREE.Mesh(torsoGeo, boneMat);
-    torso.position.set(0, yBase + tileSize * 0.22, 0);
-    torso.castShadow = true;
+    // 骨盆 + 脊椎 + 弧形肋骨笼
+    const pelvisGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.13, tileSize * 0.11, tileSize * 0.065, 10));
+    const pelvis = new THREE.Mesh(pelvisGeo, boneMat);
+    pelvis.scale.set(1.1, 1.0, 0.75);
+    pelvis.position.set(0, yBase + tileSize * 0.24, 0);
 
-    const skullGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.34, tileSize * 0.32, tileSize * 0.32));
-    const skull = new THREE.Mesh(skullGeo, boneMat);
-    skull.position.set(0, yBase + tileSize * 0.54, 0);
-    skull.castShadow = true;
+    const spineGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.026, tileSize * 0.026, tileSize * 0.28, 8));
+    const spine = new THREE.Mesh(spineGeo, boneMat);
+    spine.position.set(0, yBase + tileSize * 0.39, -tileSize * 0.02);
 
-    const socketGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.09, tileSize * 0.09, tileSize * 0.04));
+    const sternumGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.045, tileSize * 0.16, tileSize * 0.025));
+    const sternum = new THREE.Mesh(sternumGeo, boneMat);
+    sternum.position.set(0, yBase + tileSize * 0.4, tileSize * 0.065);
+
+    const ribGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.105, tileSize * 0.017, 6, 14));
+    ribGeo.rotateX(Math.PI / 2);
+    for (let i = 0; i < 3; i++) {
+      const rib = new THREE.Mesh(ribGeo, boneMat);
+      rib.scale.set(1.08 - i * 0.08, 1.0, 0.72);
+      rib.position.set(0, yBase + tileSize * (0.33 + i * 0.055), tileSize * 0.01);
+      rib.castShadow = true;
+      group.add(rib);
+    }
+
+    // 锁骨与肩关节
+    const clavicleGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.02, tileSize * 0.02, tileSize * 0.28, 8));
+    clavicleGeo.rotateZ(Math.PI / 2);
+    const clavicle = new THREE.Mesh(clavicleGeo, boneMat);
+    clavicle.position.set(0, yBase + tileSize * 0.5, 0);
+
+    const shoulderL = new THREE.Mesh(jointGeo, boneMat);
+    shoulderL.position.set(-tileSize * 0.15, yBase + tileSize * 0.49, 0);
+    const shoulderR = new THREE.Mesh(jointGeo, boneMat);
+    shoulderR.position.set(tileSize * 0.15, yBase + tileSize * 0.49, 0);
+
+    // 颅骨（圆顶颅腔 + 颧骨眉脊 + 下颌骨 + 深眼窝发光瞳孔）
+    const craniumGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.145, 16, 14));
+    const cranium = new THREE.Mesh(craniumGeo, boneMat);
+    cranium.name = 'Skeleton_Skull';
+    cranium.scale.set(0.96, 1.02, 1.06);
+    cranium.position.set(0, yBase + tileSize * 0.67, tileSize * 0.01);
+    cranium.castShadow = true;
+
+    const browGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.22, tileSize * 0.04, tileSize * 0.08));
+    const brow = new THREE.Mesh(browGeo, boneMat);
+    brow.position.set(0, yBase + tileSize * 0.69, tileSize * 0.115);
+
+    const jawGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.15, tileSize * 0.075, tileSize * 0.13));
+    const jaw = new THREE.Mesh(jawGeo, boneMat);
+    jaw.position.set(0, yBase + tileSize * 0.57, tileSize * 0.06);
+
+    const socketGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.036, tileSize * 0.03, tileSize * 0.04, 8));
+    socketGeo.rotateX(Math.PI / 2);
     const socketL = new THREE.Mesh(socketGeo, darkEyeMat);
-    socketL.position.set(-tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.155);
+    socketL.position.set(-tileSize * 0.058, yBase + tileSize * 0.655, tileSize * 0.135);
     const socketR = new THREE.Mesh(socketGeo, darkEyeMat);
-    socketR.position.set(tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.155);
+    socketR.position.set(tileSize * 0.058, yBase + tileSize * 0.655, tileSize * 0.135);
 
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.024, 6, 6));
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.018, 8, 6));
     const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.175);
+    eyeL.position.set(-tileSize * 0.058, yBase + tileSize * 0.655, tileSize * 0.15);
     const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.56, tileSize * 0.175);
+    eyeR.position.set(tileSize * 0.058, yBase + tileSize * 0.655, tileSize * 0.15);
 
-    const swordGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.07, tileSize * 0.42, tileSize * 0.035));
-    const sword = new THREE.Mesh(swordGeo, ironMat);
-    sword.position.set(tileSize * 0.26, yBase + tileSize * 0.34, tileSize * 0.08);
-    sword.rotation.x = 0.25;
-    sword.castShadow = true;
+    // 右臂 + 精雕长剑
+    const armGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.02, tileSize * 0.018, tileSize * 0.18, 8));
+    const armR = new THREE.Mesh(armGeo, boneMat);
+    armR.position.set(tileSize * 0.2, yBase + tileSize * 0.41, tileSize * 0.06);
+    armR.rotation.set(0.35, 0, -0.35);
 
-    const shieldGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.18, tileSize * 0.18, tileSize * 0.05, 14));
-    shieldGeo.rotateX(Math.PI / 2);
-    const shield = new THREE.Mesh(shieldGeo, woodMat);
-    shield.position.set(-tileSize * 0.24, yBase + tileSize * 0.26, tileSize * 0.12);
-    shield.castShadow = true;
+    const swordGroup = new THREE.Group();
+    swordGroup.name = 'Skeleton_Sword';
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-tileSize * 0.026, 0);
+    bladeShape.lineTo(tileSize * 0.026, 0);
+    bladeShape.lineTo(tileSize * 0.02, tileSize * 0.34);
+    bladeShape.lineTo(0, tileSize * 0.42);
+    bladeShape.lineTo(-tileSize * 0.02, tileSize * 0.34);
+    bladeShape.closePath();
+    const bladeGeo = trackGeo(
+      new THREE.ExtrudeGeometry(bladeShape, {
+        depth: tileSize * 0.014,
+        bevelEnabled: true,
+        bevelThickness: tileSize * 0.005,
+        bevelSize: tileSize * 0.004,
+        bevelSegments: 2,
+      })
+    );
+    const swordBlade = new THREE.Mesh(bladeGeo, ironMat);
+    swordBlade.castShadow = true;
+    const guardGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.14, tileSize * 0.026, tileSize * 0.036));
+    const swordGuard = new THREE.Mesh(guardGeo, brassMat);
+    swordGuard.position.set(0, 0, tileSize * 0.007);
+    const gripGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.015, tileSize * 0.015, tileSize * 0.09, 8));
+    const swordGrip = new THREE.Mesh(gripGeo, woodMat);
+    swordGrip.position.set(0, -tileSize * 0.05, tileSize * 0.007);
+    const pommelGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.022, 8, 8));
+    const swordPommel = new THREE.Mesh(pommelGeo, brassMat);
+    swordPommel.position.set(0, -tileSize * 0.1, tileSize * 0.007);
+    swordGroup.add(swordBlade, swordGuard, swordGrip, swordPommel);
+    swordGroup.position.set(tileSize * 0.25, yBase + tileSize * 0.36, tileSize * 0.11);
+    swordGroup.rotation.set(0.32, -0.2, -0.15);
 
-    group.add(footL, footR, torso, skull, socketL, socketR, eyeL, eyeR, sword, shield);
+    // 左臂 + 铁箍木圆盾
+    const armL = new THREE.Mesh(armGeo, boneMat);
+    armL.position.set(-tileSize * 0.2, yBase + tileSize * 0.4, tileSize * 0.07);
+    armL.rotation.set(0.45, 0, 0.32);
+
+    const shieldGroup = new THREE.Group();
+    shieldGroup.name = 'Skeleton_Shield';
+    const shieldWoodGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.165, tileSize * 0.165, tileSize * 0.028, 18));
+    shieldWoodGeo.rotateX(Math.PI / 2);
+    const shieldWood = new THREE.Mesh(shieldWoodGeo, woodMat);
+    shieldWood.castShadow = true;
+    const shieldRimGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.165, tileSize * 0.016, 8, 20));
+    const shieldRim = new THREE.Mesh(shieldRimGeo, ironMat);
+    const bossGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.048, 10, 8));
+    const shieldBoss = new THREE.Mesh(bossGeo, ironMat);
+    shieldBoss.scale.set(1, 1, 0.55);
+    shieldBoss.position.set(0, 0, tileSize * 0.015);
+    shieldGroup.add(shieldWood, shieldRim, shieldBoss);
+    shieldGroup.position.set(-tileSize * 0.24, yBase + tileSize * 0.34, tileSize * 0.14);
+    shieldGroup.rotation.y = 0.42;
+
+    group.add(
+      pelvis,
+      spine,
+      sternum,
+      clavicle,
+      shoulderL,
+      shoulderR,
+      cranium,
+      brow,
+      jaw,
+      socketL,
+      socketR,
+      eyeL,
+      eyeR,
+      armR,
+      swordGroup,
+      armL,
+      shieldGroup
+    );
   } else if (modelId === 'guard') {
-    // Q版重甲守卫：大号肩甲 + 罐头重甲身 + 巨型十字盾 + 高冠红金羽盔
+    // 士兵：板甲胸铠 + 裙甲护腿 + 铆钉层叠肩甲 + 闭面骑士盔羽饰 + 十字鸢盾 + 重型战戟剑
     const steelMat = createTintMaterial(
       brush.tint_color,
       0xcbd5e1,
       textures,
-      { roughness: 0.26, metalness: 0.84, emissiveIntensity: rainbow ? 0.2 : 0 },
+      { roughness: 0.24, metalness: 0.86, emissiveIntensity: rainbow ? 0.2 : 0 },
       trackMat
     );
-    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.84 }));
-    const plumeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.5 }));
+    const darkSteelMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.82 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.88 }));
+    const plumeMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.52 }));
 
-    const bodyGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.24, tileSize * 0.28, tileSize * 0.38, 12));
-    const body = new THREE.Mesh(bodyGeo, steelMat);
-    body.position.set(0, yBase + tileSize * 0.2, 0);
-    body.castShadow = true;
+    // 护腿 + 铁靴
+    const sabatonGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.105, tileSize * 0.06, tileSize * 0.16));
+    const greaveGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.055, tileSize * 0.048, tileSize * 0.18, 10));
+    for (const side of [-1, 1]) {
+      const x = side * tileSize * 0.11;
+      const sabaton = new THREE.Mesh(sabatonGeo, darkSteelMat);
+      sabaton.position.set(x, yBase + tileSize * 0.03, tileSize * 0.02);
+      const greave = new THREE.Mesh(greaveGeo, steelMat);
+      greave.position.set(x, yBase + tileSize * 0.14, 0);
+      greave.castShadow = true;
+      group.add(sabaton, greave);
+    }
 
-    const pauldronGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.13, 10, 8));
-    const pauldronL = new THREE.Mesh(pauldronGeo, steelMat);
-    pauldronL.position.set(-tileSize * 0.24, yBase + tileSize * 0.34, 0);
-    const pauldronR = new THREE.Mesh(pauldronGeo, steelMat);
-    pauldronR.position.set(tileSize * 0.24, yBase + tileSize * 0.34, 0);
+    // 收腰板甲胸铠 + 下摆甲裙（LatheGeometry）
+    const armorPts = [
+      new THREE.Vector2(tileSize * 0.23, 0.0),
+      new THREE.Vector2(tileSize * 0.24, tileSize * 0.07),
+      new THREE.Vector2(tileSize * 0.18, tileSize * 0.15),
+      new THREE.Vector2(tileSize * 0.23, tileSize * 0.28),
+      new THREE.Vector2(tileSize * 0.19, tileSize * 0.36),
+      new THREE.Vector2(tileSize * 0.11, tileSize * 0.39),
+      new THREE.Vector2(0, tileSize * 0.39),
+    ];
+    const cuirassGeo = trackGeo(new THREE.LatheGeometry(armorPts, 16));
+    const cuirass = new THREE.Mesh(cuirassGeo, steelMat);
+    cuirass.name = 'Guard_Cuirass';
+    cuirass.scale.set(1.05, 1.0, 0.86);
+    cuirass.position.set(0, yBase + tileSize * 0.18, 0);
+    cuirass.castShadow = true;
 
-    const helmGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.21, tileSize * 0.22, tileSize * 0.32, 12));
+    // 金色腰带扣与领圈
+    const beltGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.195, tileSize * 0.195, tileSize * 0.045, 16));
+    const belt = new THREE.Mesh(beltGeo, goldMat);
+    belt.scale.set(1.05, 1.0, 0.88);
+    belt.position.set(0, yBase + tileSize * 0.32, 0);
+
+    const gorgetGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.125, tileSize * 0.024, 8, 16));
+    gorgetGeo.rotateX(Math.PI / 2);
+    const gorget = new THREE.Mesh(gorgetGeo, goldMat);
+    gorget.position.set(0, yBase + tileSize * 0.56, 0);
+
+    // 层叠肩甲
+    const pauldronCapGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.115, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6));
+    const pauldronRimGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.11, tileSize * 0.015, 6, 14));
+    pauldronRimGeo.rotateX(Math.PI / 2);
+    for (const side of [-1, 1]) {
+      const pCap = new THREE.Mesh(pauldronCapGeo, steelMat);
+      pCap.position.set(side * tileSize * 0.24, yBase + tileSize * 0.48, 0);
+      pCap.rotation.z = -side * 0.38;
+      pCap.castShadow = true;
+      const pRim = new THREE.Mesh(pauldronRimGeo, goldMat);
+      pRim.position.set(side * tileSize * 0.24, yBase + tileSize * 0.48, 0);
+      pRim.rotation.z = -side * 0.38;
+      group.add(pCap, pRim);
+    }
+
+    // 闭面骑士头盔 + 面甲 + 弧形红羽盔冠
+    const helmPts = [
+      new THREE.Vector2(tileSize * 0.155, 0),
+      new THREE.Vector2(tileSize * 0.165, tileSize * 0.12),
+      new THREE.Vector2(tileSize * 0.145, tileSize * 0.22),
+      new THREE.Vector2(tileSize * 0.08, tileSize * 0.28),
+      new THREE.Vector2(0, tileSize * 0.3),
+    ];
+    const helmGeo = trackGeo(new THREE.LatheGeometry(helmPts, 16));
     const helm = new THREE.Mesh(helmGeo, steelMat);
-    helm.position.set(0, yBase + tileSize * 0.56, 0);
+    helm.name = 'Guard_Helm';
+    helm.position.set(0, yBase + tileSize * 0.57, 0);
     helm.castShadow = true;
 
-    const visorGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.28, tileSize * 0.06, tileSize * 0.08));
-    const visor = new THREE.Mesh(visorGeo, darkEyeMat);
-    visor.position.set(0, yBase + tileSize * 0.56, tileSize * 0.18);
+    const faceplateGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.13, tileSize * 0.105, tileSize * 0.15, 6, 1, false, -Math.PI * 0.4, Math.PI * 0.8));
+    const faceplate = new THREE.Mesh(faceplateGeo, darkSteelMat);
+    faceplate.position.set(0, yBase + tileSize * 0.67, tileSize * 0.05);
 
-    const plumeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.18, tileSize * 0.26));
+    const visorSlitGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.17, tileSize * 0.025, tileSize * 0.06));
+    const visorSlit = new THREE.Mesh(visorSlitGeo, darkEyeMat);
+    visorSlit.position.set(0, yBase + tileSize * 0.71, tileSize * 0.145);
+
+    const plumeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, yBase + tileSize * 0.86, tileSize * 0.06),
+      new THREE.Vector3(0, yBase + tileSize * 0.94, -tileSize * 0.02),
+      new THREE.Vector3(0, yBase + tileSize * 0.88, -tileSize * 0.16),
+      new THREE.Vector3(0, yBase + tileSize * 0.72, -tileSize * 0.22),
+    ]);
+    const plumeGeo = trackGeo(new THREE.TubeGeometry(plumeCurve, 14, tileSize * 0.036, 8, false));
     const plume = new THREE.Mesh(plumeGeo, plumeMat);
-    plume.position.set(0, yBase + tileSize * 0.78, -tileSize * 0.02);
+    plume.name = 'Guard_Plume';
 
-    const shieldGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.07, tileSize * 0.44, tileSize * 0.32));
-    const shield = new THREE.Mesh(shieldGeo, steelMat);
-    shield.position.set(-tileSize * 0.32, yBase + tileSize * 0.28, tileSize * 0.1);
-    shield.castShadow = true;
+    // 左手：金边骑士鸢盾（ExtrudeGeometry）
+    const kiteShape = new THREE.Shape();
+    kiteShape.moveTo(0, tileSize * 0.22);
+    kiteShape.lineTo(tileSize * 0.15, tileSize * 0.18);
+    kiteShape.lineTo(tileSize * 0.13, -tileSize * 0.05);
+    kiteShape.lineTo(0, -tileSize * 0.24);
+    kiteShape.lineTo(-tileSize * 0.13, -tileSize * 0.05);
+    kiteShape.lineTo(-tileSize * 0.15, tileSize * 0.18);
+    kiteShape.closePath();
 
-    const bladeGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.08, tileSize * 0.58, tileSize * 0.06));
-    const blade = new THREE.Mesh(bladeGeo, goldMat);
-    blade.position.set(tileSize * 0.32, yBase + tileSize * 0.4, tileSize * 0.1);
-    blade.rotation.x = 0.22;
-    blade.castShadow = true;
+    const shieldGeo = trackGeo(
+      new THREE.ExtrudeGeometry(kiteShape, {
+        depth: tileSize * 0.032,
+        bevelEnabled: true,
+        bevelThickness: tileSize * 0.008,
+        bevelSize: tileSize * 0.008,
+        bevelSegments: 2,
+      })
+    );
+    const shieldGroup = new THREE.Group();
+    shieldGroup.name = 'Guard_KiteShield';
+    const shieldBody = new THREE.Mesh(shieldGeo, steelMat);
+    shieldBody.castShadow = true;
+    const crossV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tileSize * 0.035, tileSize * 0.34, tileSize * 0.018)), goldMat);
+    crossV.position.set(0, -tileSize * 0.01, tileSize * 0.038);
+    const crossH = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tileSize * 0.2, tileSize * 0.035, tileSize * 0.018)), goldMat);
+    crossH.position.set(0, tileSize * 0.06, tileSize * 0.038);
+    shieldGroup.add(shieldBody, crossV, crossH);
+    shieldGroup.position.set(-tileSize * 0.28, yBase + tileSize * 0.36, tileSize * 0.14);
+    shieldGroup.rotation.y = 0.55;
 
-    group.add(body, pauldronL, pauldronR, helm, visor, plume, shield, blade);
+    // 右手：重型战戟
+    const halberdGroup = new THREE.Group();
+    halberdGroup.name = 'Guard_Halberd';
+    const shaftGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.02, tileSize * 0.022, tileSize * 0.92, 8));
+    const shaft = new THREE.Mesh(shaftGeo, darkSteelMat);
+    shaft.castShadow = true;
+    const spearTipGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.042, tileSize * 0.18, 4));
+    const spearTip = new THREE.Mesh(spearTipGeo, steelMat);
+    spearTip.position.set(0, tileSize * 0.53, 0);
+    const axeShape = new THREE.Shape();
+    axeShape.moveTo(0, tileSize * 0.08);
+    axeShape.quadraticCurveTo(tileSize * 0.13, tileSize * 0.11, tileSize * 0.15, 0);
+    axeShape.quadraticCurveTo(tileSize * 0.12, -tileSize * 0.1, 0, -tileSize * 0.07);
+    axeShape.closePath();
+    const axeBladeGeo = trackGeo(
+      new THREE.ExtrudeGeometry(axeShape, {
+        depth: tileSize * 0.014,
+        bevelEnabled: true,
+        bevelThickness: tileSize * 0.004,
+        bevelSize: tileSize * 0.004,
+        bevelSegments: 2,
+      })
+    );
+    const axeBlade = new THREE.Mesh(axeBladeGeo, goldMat);
+    axeBlade.position.set(tileSize * 0.015, tileSize * 0.34, -tileSize * 0.007);
+    halberdGroup.add(shaft, spearTip, axeBlade);
+    halberdGroup.position.set(tileSize * 0.3, yBase + tileSize * 0.46, tileSize * 0.1);
+    halberdGroup.rotation.x = 0.16;
+
+    group.add(cuirass, belt, gorget, helm, faceplate, visorSlit, plume, shieldGroup, halberdGroup);
   } else {
-    // Q版暗黑巫师 Boss：大斗篷 + 黄金法帽环 + 弯尖巫师帽 + 发光魔杖水晶球
+    // 巫师：褶皱拖地长袍 + 金符文披肩 + 深邃兜帽荧光眼 + 弯尖巫师帽 + 扭曲星仪法杖 + 悬浮符文碎片
     const robeMat = createTintMaterial(
       brush.tint_color,
-      0xc084fc,
+      0x9333ea,
       textures,
-      { roughness: 0.58, metalness: 0.22, emissiveIntensity: rainbow ? 0.2 : 0 },
+      { roughness: 0.56, metalness: 0.18, emissiveIntensity: rainbow ? 0.2 : 0 },
       trackMat
     );
-    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.86 }));
+    const capeTrimMat = trackMat(new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.65, metalness: 0.15 }));
+    const goldMat = trackMat(new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.88 }));
     const orbMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xe879f9,
-        emissive: 0xc026d3,
-        emissiveIntensity: 0.95,
-        roughness: 0.15,
-        metalness: 0.2,
+        color: 0xf0abfc,
+        emissive: 0xd946ef,
+        emissiveIntensity: 1.05,
+        roughness: 0.12,
+        metalness: 0.18,
       })
     );
 
-    const robeGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.34, tileSize * 0.52, 14));
+    // Lathe 钟形法师长袍
+    const robePts = [
+      new THREE.Vector2(tileSize * 0.34, 0),
+      new THREE.Vector2(tileSize * 0.29, tileSize * 0.12),
+      new THREE.Vector2(tileSize * 0.22, tileSize * 0.28),
+      new THREE.Vector2(tileSize * 0.17, tileSize * 0.44),
+      new THREE.Vector2(tileSize * 0.13, tileSize * 0.54),
+      new THREE.Vector2(0, tileSize * 0.55),
+    ];
+    const robeGeo = trackGeo(new THREE.LatheGeometry(robePts, 20));
     const robe = new THREE.Mesh(robeGeo, robeMat);
-    robe.position.set(0, yBase + tileSize * 0.26, 0);
+    robe.name = 'Wizard_Robe';
+    robe.position.set(0, yBase, 0);
     robe.castShadow = true;
 
-    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.21, 14, 12));
+    // 披肩斗篷环 + 金线圣带
+    const mantleGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.24, tileSize * 0.2, 16, 1, true));
+    const mantle = new THREE.Mesh(mantleGeo, capeTrimMat);
+    mantle.position.set(0, yBase + tileSize * 0.47, 0);
+
+    const stoleGeo = trackGeo(new THREE.BoxGeometry(tileSize * 0.09, tileSize * 0.44, tileSize * 0.03));
+    const stole = new THREE.Mesh(stoleGeo, goldMat);
+    stole.position.set(0, yBase + tileSize * 0.26, tileSize * 0.2);
+    stole.rotation.x = -0.25;
+
+    // 兜帽深影头部 + 发光神秘双眸
+    const headGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.145, 16, 12));
     const head = new THREE.Mesh(headGeo, darkEyeMat);
-    head.position.set(0, yBase + tileSize * 0.54, 0);
+    head.position.set(0, yBase + tileSize * 0.6, tileSize * 0.01);
 
-    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.04, 8, 8));
+    const hoodGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.175, 16, 12, Math.PI * 0.2, Math.PI * 1.6));
+    const hood = new THREE.Mesh(hoodGeo, capeTrimMat);
+    hood.position.set(0, yBase + tileSize * 0.6, -tileSize * 0.02);
+
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(tileSize * 0.028, 10, 8));
     const eyeL = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeL.position.set(-tileSize * 0.08, yBase + tileSize * 0.55, tileSize * 0.18);
+    eyeL.position.set(-tileSize * 0.055, yBase + tileSize * 0.61, tileSize * 0.13);
     const eyeR = new THREE.Mesh(eyeGeo, glowEyeMat);
-    eyeR.position.set(tileSize * 0.08, yBase + tileSize * 0.55, tileSize * 0.18);
+    eyeR.position.set(tileSize * 0.055, yBase + tileSize * 0.61, tileSize * 0.13);
 
-    const brimGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.36, tileSize * 0.36, tileSize * 0.04, 16));
+    // 宽檐弯尖巫师帽（Brim + Gold Band + 弯曲尖锥）
+    const brimPts = [
+      new THREE.Vector2(tileSize * 0.14, tileSize * 0.02),
+      new THREE.Vector2(tileSize * 0.25, tileSize * 0.005),
+      new THREE.Vector2(tileSize * 0.34, 0.0),
+      new THREE.Vector2(tileSize * 0.36, tileSize * 0.02),
+      new THREE.Vector2(tileSize * 0.16, tileSize * 0.045),
+    ];
+    const brimGeo = trackGeo(new THREE.LatheGeometry(brimPts, 20));
     const brim = new THREE.Mesh(brimGeo, robeMat);
-    brim.position.set(0, yBase + tileSize * 0.68, 0);
+    brim.position.set(0, yBase + tileSize * 0.71, 0);
+    brim.rotation.x = -0.08;
+    brim.castShadow = true;
 
-    const bandGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.21, tileSize * 0.032, 8, 16));
+    const bandGeo = trackGeo(new THREE.TorusGeometry(tileSize * 0.16, tileSize * 0.022, 8, 20));
     bandGeo.rotateX(Math.PI / 2);
     const band = new THREE.Mesh(bandGeo, goldMat);
-    band.position.set(0, yBase + tileSize * 0.72, 0);
+    band.position.set(0, yBase + tileSize * 0.75, -tileSize * 0.01);
+    band.rotation.x = -0.08;
 
-    const coneGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.22, tileSize * 0.42, 12));
-    const hatCone = new THREE.Mesh(coneGeo, robeMat);
-    hatCone.position.set(0, yBase + tileSize * 0.9, -tileSize * 0.02);
-    hatCone.rotation.x = -0.15;
-    hatCone.castShadow = true;
+    const hatLowerGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.165, tileSize * 0.24, 16));
+    const hatLower = new THREE.Mesh(hatLowerGeo, robeMat);
+    hatLower.position.set(0, yBase + tileSize * 0.85, -tileSize * 0.02);
+    hatLower.rotation.x = -0.14;
+    hatLower.castShadow = true;
 
-    const staffGeo = trackGeo(new THREE.CylinderGeometry(tileSize * 0.032, tileSize * 0.032, tileSize * 0.88, 8));
+    const hatTipGeo = trackGeo(new THREE.ConeGeometry(tileSize * 0.09, tileSize * 0.24, 12));
+    const hatTip = new THREE.Mesh(hatTipGeo, robeMat);
+    hatTip.position.set(tileSize * 0.04, yBase + tileSize * 0.99, -tileSize * 0.09);
+    hatTip.rotation.set(-0.55, 0, -0.35);
+    hatTip.castShadow = true;
+
+    // 扭曲奥术法杖 + 嵌套星仪金环 + 悬浮紫晶
+    const staffCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(tileSize * 0.3, yBase, tileSize * 0.08),
+      new THREE.Vector3(tileSize * 0.32, yBase + tileSize * 0.34, tileSize * 0.11),
+      new THREE.Vector3(tileSize * 0.28, yBase + tileSize * 0.64, tileSize * 0.09),
+      new THREE.Vector3(tileSize * 0.31, yBase + tileSize * 0.84, tileSize * 0.12),
+    ]);
+    const staffGeo = trackGeo(new THREE.TubeGeometry(staffCurve, 16, tileSize * 0.022, 8, false));
     const staff = new THREE.Mesh(staffGeo, goldMat);
-    staff.position.set(tileSize * 0.32, yBase + tileSize * 0.44, tileSize * 0.1);
+    staff.name = 'Wizard_Staff';
+    staff.castShadow = true;
 
-    const orbGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.115, 0));
+    const astroRing1Geo = trackGeo(new THREE.TorusGeometry(tileSize * 0.105, tileSize * 0.013, 8, 20));
+    const astroRing1 = new THREE.Mesh(astroRing1Geo, goldMat);
+    astroRing1.position.set(tileSize * 0.31, yBase + tileSize * 0.95, tileSize * 0.12);
+    astroRing1.rotation.set(0.45, 0.3, 0);
+
+    const astroRing2Geo = trackGeo(new THREE.TorusGeometry(tileSize * 0.082, tileSize * 0.011, 8, 18));
+    const astroRing2 = new THREE.Mesh(astroRing2Geo, goldMat);
+    astroRing2.position.set(tileSize * 0.31, yBase + tileSize * 0.95, tileSize * 0.12);
+    astroRing2.rotation.set(-0.5, 0.85, 0.3);
+
+    const orbGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.062, 0));
     const orb = new THREE.Mesh(orbGeo, orbMat);
-    orb.position.set(tileSize * 0.32, yBase + tileSize * 0.94, tileSize * 0.1);
+    orb.name = 'Wizard_Orb';
+    orb.position.set(tileSize * 0.31, yBase + tileSize * 0.95, tileSize * 0.12);
 
-    group.add(robe, head, eyeL, eyeR, brim, band, hatCone, staff, orb);
+    // 左手悬浮奥术符文棱晶
+    const shardGeo = trackGeo(new THREE.OctahedronGeometry(tileSize * 0.045, 0));
+    const shard = new THREE.Mesh(shardGeo, orbMat);
+    shard.scale.set(0.75, 1.45, 0.75);
+    shard.position.set(-tileSize * 0.28, yBase + tileSize * 0.56, tileSize * 0.15);
+    shard.rotation.z = 0.2;
+
+    group.add(
+      robe,
+      mantle,
+      stole,
+      head,
+      hood,
+      eyeL,
+      eyeR,
+      brim,
+      band,
+      hatLower,
+      hatTip,
+      staff,
+      astroRing1,
+      astroRing2,
+      orb,
+      shard
+    );
   }
 
   const isBossMonster = Boolean(isBossOverride || brush.monster_props?.is_boss || modelId === 'wizard_boss');

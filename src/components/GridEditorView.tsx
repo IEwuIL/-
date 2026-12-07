@@ -11,6 +11,7 @@ import {
   Crosshair,
   Eraser,
   FolderOpen,
+  GripVertical,
   Hand,
   Info,
   Layers,
@@ -23,10 +24,12 @@ import {
   RotateCcw,
   Save,
   Scissors,
+  Search,
   SlidersHorizontal,
   Sparkles,
   SquareDashed,
   Trash2,
+  X,
   XCircle,
   Zap,
 } from 'lucide-react';
@@ -204,6 +207,47 @@ function getBrushCategory(b: CustomBrush): PaletteCategory {
   return 'altars_items';
 }
 
+function fuzzyMatchEntityQuery(
+  rawQuery: string,
+  brush: CustomBrush,
+  modelLabel: string
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const haystack = `${brush.name} ${brush.id} ${modelLabel} ${brush.object_type} ${brush.ref_id ?? ''}`.toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (tokens.every((t) => haystack.includes(t))) return true;
+  const compactTarget = `${brush.name}${brush.id}${modelLabel}`.toLowerCase();
+  const compactQuery = q.replace(/\s+/g, '');
+  if (!compactQuery) return true;
+  let qi = 0;
+  for (let i = 0; i < compactTarget.length && qi < compactQuery.length; i++) {
+    if (compactTarget[i] === compactQuery[qi]) qi++;
+  }
+  return qi === compactQuery.length;
+}
+
+function applyBrushZoneTagToMap(
+  nextZones: Record<string, CellZoneTag>,
+  ck: string,
+  targetBrush: CustomBrush | undefined
+) {
+  if (targetBrush?.model_id === 'floor_corridor') {
+    nextZones[ck] = 'corridor';
+  } else if (targetBrush?.model_id === 'floor_room') {
+    nextZones[ck] = 'room';
+  } else if (targetBrush?.model_id === 'terrain_special') {
+    nextZones[ck] = 'special_terrain';
+  } else if (targetBrush?.object_type === 'wall') {
+    delete nextZones[ck];
+  } else if (targetBrush?.object_type === 'floor') {
+    const existing = nextZones[ck];
+    if (existing === 'corridor' || existing === 'room' || existing === 'special_terrain') {
+      delete nextZones[ck];
+    }
+  }
+}
+
 function getCellGlyph(
   b: CustomBrush | undefined,
   resolved: ResolvedCellEffectiveData
@@ -295,6 +339,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   onNotice,
 }) => {
   const activeFloor = getActiveFloor(project);
+  const activeFloorIndex = useMemo(
+    () => Math.max(0, project.floors.findIndex((f) => f === activeFloor)),
+    [project.floors, activeFloor]
+  );
   const sortedFloorsDesc = useMemo(
     () => [...project.floors].sort((a, b) => b.floor_level - a.floor_level),
     [project.floors]
@@ -303,6 +351,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const [toolMode, setToolMode] = useState<EditorToolMode>('paint');
   const [roomStampKind, setRoomStampKind] = useState<'room' | 'corridor'>('room');
   const [paletteCategory, setPaletteCategory] = useState<PaletteCategory>('all');
+  const [brushSearchQuery, setBrushSearchQuery] = useState('');
+  const [draggingBrushId, setDraggingBrushId] = useState<string | null>(null);
+  const [dragOverBrushId, setDragOverBrushId] = useState<string | null>(null);
   const [activeBrushId, setActiveBrushId] = useState<string>('floor_slate');
   const [painting, setPainting] = useState(false);
   const [selectedCell, setSelectedCell] = useState<CellCoord | null>(null);
@@ -531,7 +582,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const paintStrokeIdRef = useRef<number>(1);
+  const paintStrokeModeRef = useRef<'paint' | 'toggle_erase'>('paint');
   const brushMap = useMemo(() => buildBrushLookup(project.brushes), [project.brushes]);
+  const modelLabelMap = useMemo(
+    () => new Map(MODEL_CATALOG.map((m) => [m.model_id, m.label])),
+    []
+  );
   const activeBrush = brushMap.get(activeBrushId) ?? project.brushes[0];
 
   const intentionalSet = useMemo(() => {
@@ -543,9 +599,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   }, [activeFloor.intentional_unreachable_cells, activeFloor.cell_overrides]);
 
   const filteredBrushes = useMemo(() => {
-    if (paletteCategory === 'all') return project.brushes;
-    return project.brushes.filter((b) => getBrushCategory(b) === paletteCategory);
-  }, [project.brushes, paletteCategory]);
+    return project.brushes.filter((b) => {
+      if (paletteCategory !== 'all' && getBrushCategory(b) !== paletteCategory) return false;
+      return fuzzyMatchEntityQuery(brushSearchQuery, b, modelLabelMap.get(b.model_id) ?? '');
+    });
+  }, [project.brushes, paletteCategory, brushSearchQuery, modelLabelMap]);
 
   const puzzleData = useMemo(() => getPuzzleDesignData(workbenchProject), [workbenchProject]);
   const floorGimmicks = activeFloor.gimmicks ?? [];
@@ -930,22 +988,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             delete nextExtras[ck];
           }
 
-          let nextZones = floor.zone_cells ? { ...floor.zone_cells } : undefined;
-          if (targetBrush?.model_id === 'floor_corridor') {
-            nextZones = { ...(nextZones ?? {}), [ck]: 'corridor' };
-          } else if (targetBrush?.model_id === 'floor_room') {
-            nextZones = { ...(nextZones ?? {}), [ck]: 'room' };
-          } else if (targetBrush?.model_id === 'terrain_special') {
-            nextZones = { ...(nextZones ?? {}), [ck]: 'special_terrain' };
-          } else if (targetBrush?.object_type === 'wall' && nextZones) {
-            delete nextZones[ck];
-          }
+          const nextZones = { ...(floor.zone_cells ?? {}) };
+          applyBrushZoneTagToMap(nextZones, ck, targetBrush);
 
           return {
             ...floor,
             cells: nextCells,
             cell_overrides: nextOverrides,
-            ...(nextZones ? { zone_cells: nextZones } : {}),
+            zone_cells: nextZones,
             ...(nextExtras ? { extra_placements: nextExtras } : {}),
           };
         }),
@@ -1028,14 +1078,18 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
           const nextCells = floor.cells.map((r) => [...r]);
           const nextOverrides = { ...floor.cell_overrides };
+          const nextZones = { ...(floor.zone_cells ?? {}) };
           for (const pt of targets) {
+            const ck = cellKey(pt.row, pt.col);
             nextCells[pt.row][pt.col] = activeBrushId;
-            delete nextOverrides[cellKey(pt.row, pt.col)];
+            delete nextOverrides[ck];
+            applyBrushZoneTagToMap(nextZones, ck, activeBrush);
           }
           return {
             ...floor,
             cells: nextCells,
             cell_overrides: nextOverrides,
+            zone_cells: nextZones,
           };
         }),
       { label: `区域填充 (${targets.length} 格)`, scope: 'map' }
@@ -1322,9 +1376,23 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     paintStrokeIdRef.current = nextStroke;
     setPainting(true);
     if (toolMode === 'erase') {
+      paintStrokeModeRef.current = 'toggle_erase';
       eraseCell(row, col, nextStroke);
     } else {
-      applyCellBrush(row, col, nextStroke);
+      const currentCellBrushId = activeFloor.cells[row]?.[col];
+      const currentOvRef = activeFloor.cell_overrides[ck]?.ref_id?.trim() ?? '';
+      const activeBrushRef = activeBrush?.ref_id?.trim() ?? '';
+      const isSameEntity =
+        currentCellBrushId === activeBrushId &&
+        activeBrushId !== 'floor_slate' &&
+        (!currentOvRef || currentOvRef === activeBrushRef);
+      if (isSameEntity) {
+        paintStrokeModeRef.current = 'toggle_erase';
+        eraseCell(row, col, nextStroke);
+      } else {
+        paintStrokeModeRef.current = 'paint';
+        applyCellBrush(row, col, nextStroke);
+      }
     }
   };
 
@@ -1347,7 +1415,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
       if (toolMode === 'erase') {
         eraseCell(row, col, paintStrokeIdRef.current);
       } else if (toolMode === 'paint') {
-        applyCellBrush(row, col, paintStrokeIdRef.current);
+        if (paintStrokeModeRef.current === 'toggle_erase') {
+          if (activeFloor.cells[row]?.[col] === activeBrushId) {
+            eraseCell(row, col, paintStrokeIdRef.current);
+          }
+        } else {
+          applyCellBrush(row, col, paintStrokeIdRef.current);
+        }
       }
     }
   };
@@ -1508,16 +1582,20 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         updateFloorInProject(prev, activeFloor.floor_id, (floor) => {
           const nextCells = floor.cells.map((r) => [...r]);
           const nextOverrides = { ...floor.cell_overrides };
+          const nextZones = { ...(floor.zone_cells ?? {}) };
           for (let r = minR; r <= maxR; r++) {
             for (let c = minC; c <= maxC; c++) {
+              const ck = cellKey(r, c);
               nextCells[r][c] = activeBrushId;
-              delete nextOverrides[cellKey(r, c)];
+              delete nextOverrides[ck];
+              applyBrushZoneTagToMap(nextZones, ck, activeBrush);
             }
           }
           return {
             ...floor,
             cells: nextCells,
             cell_overrides: nextOverrides,
+            zone_cells: nextZones,
           };
         }),
       { label: `批量放置「${activeBrush?.name || activeBrushId}」(${count} 格)`, scope: 'map' }
@@ -1629,7 +1707,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   const handleCreateBrush = () => {
     const trimmed = newBrushName.trim();
     if (!trimmed) {
-      onNotice('请先输入自定义画笔名称');
+      onNotice('请先输入自定义实体名称');
       return;
     }
     const modelItem = MODEL_CATALOG.find((m) => m.model_id === newBrushModel) ?? MODEL_CATALOG[0];
@@ -1719,13 +1797,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         brushes: [...prev.brushes, created],
         updated_at: new Date().toISOString(),
       }),
-      { label: `新建画笔「${created.name}」`, scope: 'map' }
+      { label: `新建实体「${created.name}」`, scope: 'map' }
     );
     setActiveBrushId(created.id);
     setToolMode('paint');
     setNewBrushName('');
     setShowNewBrush(false);
-    onNotice(`已创建自定义画笔「${created.name}」`);
+    onNotice(`已创建自定义实体「${created.name}」`);
   };
 
   const handleUpdateActiveBrush = (patch: Partial<CustomBrush>) => {
@@ -1736,10 +1814,30 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         updated_at: new Date().toISOString(),
       }),
       {
-        label: `编辑画笔「${activeBrush.name}」`,
+        label: `编辑实体「${activeBrush.name}」`,
         scope: 'map',
         coalesceKey: `brush_edit_${activeBrush.id}`,
       }
+    );
+  };
+
+  const handleReorderEntityCards = (fromBrushId: string, toBrushId: string) => {
+    if (!fromBrushId || !toBrushId || fromBrushId === toBrushId) return;
+    onUpdateProject(
+      (prev) => {
+        const fromIdx = prev.brushes.findIndex((b) => b.id === fromBrushId);
+        const toIdx = prev.brushes.findIndex((b) => b.id === toBrushId);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return prev;
+        const nextBrushes = [...prev.brushes];
+        const [moved] = nextBrushes.splice(fromIdx, 1);
+        nextBrushes.splice(toIdx, 0, moved);
+        return {
+          ...prev,
+          brushes: nextBrushes,
+          updated_at: new Date().toISOString(),
+        };
+      },
+      { label: '调整实体卡片位置', scope: 'map' }
     );
   };
 
@@ -1754,10 +1852,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         })),
         updated_at: new Date().toISOString(),
       }),
-      { label: '删除自定义画笔', scope: 'map' }
+      { label: '删除自定义实体', scope: 'map' }
     );
     if (activeBrushId === brushId) setActiveBrushId('floor_slate');
-    onNotice('已删除自定义画笔，所有楼层原格子已转为地板');
+    onNotice('已删除自定义实体，所有楼层原格子已转为地板');
   };
 
   const handleSelectDbEntityForPaint = (
@@ -1771,7 +1869,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         selectedBrushId = ensured.brush.id;
         return ensured.project;
       },
-      { label: `绑定数据库画笔「${record.name}」`, scope: 'map', coalesceKey: `ensure_db_brush_${record.id}` }
+      { label: `绑定数据库实体「${record.name}」`, scope: 'map', coalesceKey: `ensure_db_brush_${record.id}` }
     );
     if (selectedBrushId) {
       setActiveBrushId(selectedBrushId);
@@ -1837,7 +1935,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     }
     onNotice(
       isNew
-        ? `已创建「${record.name} (${record.id})」并同步至画笔库`
+        ? `已创建「${record.name} (${record.id})」并同步至实体库`
         : `已更新「${record.name} (${record.id})」，所有关联地图格已实时同步`
     );
   };
@@ -2218,32 +2316,83 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </label>
               </div>
 
-              <label className="block text-xs text-slate-400 space-y-1">
-                <span>楼层 ID (floor_id)</span>
-                <input
-                  type="text"
-                  value={activeFloor.floor_id}
-                  onChange={(e) => {
-                    const nextId = sanitizeIdentifier(e.target.value) || activeFloor.floor_id;
-                    onUpdateProject(
-                      (prev) => ({
-                        ...prev,
-                        active_floor_id: nextId,
-                        floors: prev.floors.map((fl) =>
-                          fl.floor_id === activeFloor.floor_id ? { ...fl, floor_id: nextId } : fl
-                        ),
-                        updated_at: new Date().toISOString(),
-                      }),
-                      {
-                        label: '修改楼层 ID',
-                        scope: 'map',
-                        coalesceKey: 'floor_id_edit',
-                      }
-                    );
-                  }}
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs font-mono-tabular text-slate-100"
-                />
-              </label>
+              <div className="space-y-1">
+                <label className="block text-xs text-slate-400 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>楼层 ID (floor_id)</span>
+                    {(!activeFloor.floor_id.trim() ||
+                      !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const suggested = `floor_${String(activeFloor.floor_level).padStart(2, '0')}`;
+                          onUpdateProject(
+                            (prev) => ({
+                              ...prev,
+                              active_floor_id: suggested,
+                              floors: prev.floors.map((fl, idx) =>
+                                idx === activeFloorIndex ? { ...fl, floor_id: suggested } : fl
+                              ),
+                              updated_at: new Date().toISOString(),
+                            }),
+                            {
+                              label: '按层号填入标准 floor_id',
+                              scope: 'map',
+                            }
+                          );
+                        }}
+                        className="text-[11px] text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                      >
+                        按层号填入 (floor_{String(activeFloor.floor_level).padStart(2, '0')})
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={activeFloor.floor_id}
+                    placeholder={`例如 floor_${String(activeFloor.floor_level).padStart(2, '0')}`}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const targetIdx = activeFloorIndex;
+                      onUpdateProject(
+                        (prev) => ({
+                          ...prev,
+                          active_floor_id: nextId,
+                          floors: prev.floors.map((fl, idx) =>
+                            idx === targetIdx ? { ...fl, floor_id: nextId } : fl
+                          ),
+                          updated_at: new Date().toISOString(),
+                        }),
+                        {
+                          label: '修改楼层 ID',
+                          scope: 'map',
+                          coalesceKey: `floor_id_edit_${targetIdx}`,
+                        }
+                      );
+                    }}
+                    className={`w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border text-xs font-mono-tabular text-slate-100 ${
+                      !activeFloor.floor_id.trim() ||
+                      !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ||
+                      project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1
+                        ? 'border-amber-500/60'
+                        : 'border-white/12'
+                    }`}
+                  />
+                </label>
+                {!activeFloor.floor_id.trim() ? (
+                  <p className="text-[11px] text-amber-300">
+                    尚未填写楼层 ID；保存或切换其他模块时会提示确认。
+                  </p>
+                ) : project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1 ? (
+                  <p className="text-[11px] text-rose-300">
+                    当前楼层 ID 与其他楼层重复，保存或切换模块时会弹出提醒。
+                  </p>
+                ) : !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ? (
+                  <p className="text-[11px] text-amber-300/90">
+                    建议使用小写字母、数字和下划线（如 floor_01）；保存或切换模块时会提示。
+                  </p>
+                ) : null}
+              </div>
 
               <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -2254,7 +2403,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </div>
 
                 <div className="flex flex-wrap gap-1">
-                  {[15, 21, 30, 40, 50].map((dim) => (
+                  {[12, 21, 31, 41, 50].map((dim) => (
                     <button
                       key={dim}
                       type="button"
@@ -2420,18 +2569,39 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               )}
             </div>
 
-            {/* Brush List + Custom Brush Creator */}
+            {/* Entity List + Custom Entity Creator */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">03. 地形与基础画笔库</h2>
+                <h2 className="text-sm font-semibold text-white">03. 地形与实体</h2>
                 <button
                   type="button"
                   onClick={() => setShowNewBrush((v) => !v)}
                   className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>新建画笔</span>
+                  <span>新建实体</span>
                 </button>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={brushSearchQuery}
+                  onChange={(e) => setBrushSearchQuery(e.target.value)}
+                  placeholder="模糊搜索实体名称 / ID / 模型..."
+                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#0a0d14] border border-white/10 focus:border-amber-400/60 outline-none text-xs text-slate-100 placeholder:text-slate-500"
+                />
+                {brushSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setBrushSearchQuery('')}
+                    title="清空搜索"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
@@ -2462,9 +2632,9 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
               {showNewBrush && (
                 <div className="bg-[#0a0d14] border border-amber-500/35 rounded-lg p-3 space-y-2.5">
-                  <div className="text-xs font-semibold text-amber-300">新建自定义画笔</div>
+                  <div className="text-xs font-semibold text-amber-300">新建自定义实体</div>
                   <label className="block text-xs text-slate-400 space-y-1">
-                    <span>自定义画笔名称</span>
+                    <span>自定义实体名称</span>
                     <input
                       type="text"
                       placeholder="例如：黄金史莱姆 / 二层彩门"
@@ -2498,7 +2668,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     </label>
 
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-slate-400">画笔与模型色调</span>
+                      <span className="text-xs text-slate-400">实体与模型色调</span>
                       <div className="flex items-center gap-1.5">
                         <input
                           type="color"
@@ -2614,50 +2784,110 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       onClick={handleCreateBrush}
                       className="px-3 py-1 rounded bg-amber-500 text-slate-950 text-xs font-semibold cursor-pointer"
                     >
-                      添加到画笔库
+                      添加到实体库
                     </button>
                   </div>
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto pr-1">
-                {filteredBrushes.map((b) => {
-                  const isSelected = b.id === activeBrushId;
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveBrushId(b.id);
-                        if (toolMode !== 'fill' && toolMode !== 'paint') {
-                          setToolMode('paint');
-                        }
-                      }}
-                      className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs border transition-colors cursor-pointer ${
-                        isSelected && (toolMode === 'paint' || toolMode === 'fill')
-                          ? 'bg-amber-500/20 border-amber-400 text-amber-100 font-semibold'
-                          : 'bg-[#0b0e14] border-white/8 text-slate-300 hover:border-white/20'
-                      }`}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-sm shrink-0 border border-white/20"
-                        style={getSwatchBackgroundStyle(b.tint_color)}
-                      />
-                      <span className="truncate flex-1">{b.name}</span>
-                      {b.ref_id && (
-                        <span className="text-[9px] font-mono-tabular text-sky-300 shrink-0">
-                          DB
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+              <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+                <span>拖拽卡片可自定义摆放顺序（{filteredBrushes.length} 项）</span>
+                {brushSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setBrushSearchQuery('')}
+                    className="text-amber-300 hover:text-amber-200 cursor-pointer"
+                  >
+                    重置搜索
+                  </button>
+                )}
               </div>
+
+              {filteredBrushes.length === 0 ? (
+                <div className="rounded-lg border border-white/8 bg-[#0a0d14] px-3 py-4 text-center text-xs text-slate-400">
+                  没有匹配的实体，请更换关键词或切换分类。
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-1.5 max-h-[240px] overflow-y-auto pr-1">
+                  {filteredBrushes.map((b) => {
+                    const isSelected = b.id === activeBrushId;
+                    const isDragging = draggingBrushId === b.id;
+                    const isDragTarget = dragOverBrushId === b.id && draggingBrushId !== b.id;
+                    return (
+                      <div
+                        key={b.id}
+                        role="button"
+                        tabIndex={0}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggingBrushId(b.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', b.id);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverBrushId !== b.id) setDragOverBrushId(b.id);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverBrushId === b.id) setDragOverBrushId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const sourceId = e.dataTransfer.getData('text/plain') || draggingBrushId;
+                          if (sourceId) handleReorderEntityCards(sourceId, b.id);
+                          setDraggingBrushId(null);
+                          setDragOverBrushId(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingBrushId(null);
+                          setDragOverBrushId(null);
+                        }}
+                        onClick={() => {
+                          setActiveBrushId(b.id);
+                          if (toolMode !== 'fill' && toolMode !== 'paint') {
+                            setToolMode('paint');
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setActiveBrushId(b.id);
+                            if (toolMode !== 'fill' && toolMode !== 'paint') {
+                              setToolMode('paint');
+                            }
+                          }
+                        }}
+                        title={`${b.name} (${b.id}) · 可拖拽卡片调整位置`}
+                        className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left text-xs border transition-all cursor-pointer select-none ${
+                          isSelected && (toolMode === 'paint' || toolMode === 'fill')
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-100 font-semibold'
+                            : 'bg-[#0b0e14] border-white/8 text-slate-300 hover:border-white/20'
+                        } ${isDragging ? 'opacity-45 scale-[0.98]' : ''} ${
+                          isDragTarget ? 'ring-2 ring-sky-400 bg-sky-500/15' : ''
+                        }`}
+                      >
+                        <GripVertical className="w-3 h-3 text-slate-500 shrink-0 cursor-grab" />
+                        <span
+                          className="w-3 h-3 rounded-sm shrink-0 border border-white/20"
+                          style={getSwatchBackgroundStyle(b.tint_color)}
+                        />
+                        <span className="truncate flex-1">{b.name}</span>
+                        {b.ref_id && (
+                          <span className="text-[9px] font-mono-tabular text-sky-300 shrink-0">
+                            DB
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {activeBrush && (
                 <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
                   <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <span>当前画笔属性</span>
+                    <span>当前实体属性</span>
                     <span className="font-mono-tabular">{activeBrush.model_id}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -2701,7 +2931,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteCustomBrush(activeBrush.id)}
-                        title="删除此自定义画笔"
+                        title="删除此自定义实体"
                         className="p-1.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-300 cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3034,7 +3264,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           onClick={batchPaintSelection}
                           className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 cursor-pointer whitespace-nowrap"
                         >
-                          批量放置当前画笔
+                          批量放置当前实体
                         </button>
                         <button
                           type="button"
@@ -3566,7 +3796,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             }}
                             className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
                           >
-                            <option value="">（未绑定数据库 · 使用画笔本地属性）</option>
+                            <option value="">（未绑定数据库 · 使用实体本地属性）</option>
                             {compatibleDbCandidates.map((c) => (
                               <option key={c.record.id} value={c.record.id}>
                                 {c.record.name} ({c.record.id})
