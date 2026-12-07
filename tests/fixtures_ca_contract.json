@@ -1,0 +1,1103 @@
+{
+  "meta": {
+    "schema_version": "0.1.1",
+    "project_id": "clthulhu-abyss",
+    "official_version": null,
+    "source": "CA设定集.xlsx + CA怪物.txt + CA祭坛和宝箱.txt（2026-12-04 桌面快照）",
+    "source_snapshot_hash": "sha256:b5729d9f3fe8ead6440d256588ab79abc532e9f3a0031a7fc3e4a347219a190e",
+    "exported_at": "2026-12-04T14:16:07+08:00",
+    "generator": "convert_xlsx.py v0.1"
+  },
+  "collections": {
+    "characters": [
+      {
+        "id": "char_canyue",
+        "display_name": "残月",
+        "class_id": "warrior",
+        "role": "melee_dps",
+        "weapon_type": "blade",
+        "artifact_id": "weapon_xinyue",
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "冒险家：提高10%获得的经验值。"
+        ]
+      },
+      {
+        "id": "char_wujiaoniao",
+        "display_name": "无脚鸟",
+        "class_id": "ranger",
+        "role": "ranged_dps",
+        "weapon_type": "bow",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "先机：进入战斗必定[先攻]"
+        ]
+      },
+      {
+        "id": "char_mingyan",
+        "display_name": "冥眼",
+        "class_id": "saint",
+        "role": "magic_melee",
+        "weapon_type": "holy_weapon",
+        "artifact_id": "weapon_poxiao",
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": []
+      },
+      {
+        "id": "char_leiyu",
+        "display_name": "泪雨",
+        "class_id": "shadowblade",
+        "role": "control",
+        "weapon_type": "blade",
+        "artifact_id": "weapon_xueyu",
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "藏匿：第一回合获得[偷袭]"
+        ]
+      },
+      {
+        "id": "char_muse",
+        "display_name": "暮色",
+        "class_id": "hunter",
+        "role": "control",
+        "weapon_type": "bow",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "鹰眼：在队伍中，视野距离+1"
+        ]
+      },
+      {
+        "id": "char_zuiquan",
+        "display_name": "罪犬",
+        "class_id": "dark_warrior",
+        "role": "control",
+        "weapon_type": "holy_weapon",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "神意特质：赐予力："
+        ]
+      },
+      {
+        "id": "char_wuxin",
+        "display_name": "无心",
+        "class_id": "curse_ghost",
+        "role": "control",
+        "weapon_type": "holy_tome",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "噩梦：施加[梦魇]时，额外施加1层[梦魇]。",
+          "神意特质：谎言：施加的所有异常Buff额外持续2回合"
+        ]
+      },
+      {
+        "id": "char_jiasuo",
+        "display_name": "枷锁",
+        "class_id": "knight",
+        "role": "tank",
+        "weapon_type": "blade",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "坚韧：生命值低于30%时，全防御提高30%，持续3回合。",
+          "神意特质：否死：生命值只能降至1，当生命为1时，获得[嘲讽]，该回合每受到1段攻击，立即回复自身10%最大生命值。当场战斗永久移除[不屈]。"
+        ]
+      },
+      {
+        "id": "char_gufang",
+        "display_name": "孤芳",
+        "class_id": "priest",
+        "role": "healer",
+        "weapon_type": "holy_tome",
+        "artifact_id": null,
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "自残/自赏：造成任意伤害时，提高下回合的4%治疗效果。造成任意治疗时，提高下回合8%伤害。"
+        ]
+      }
+    ],
+    "classes": [
+      {
+        "id": "warrior",
+        "display_name": "战士",
+        "role": "melee_dps",
+        "weapon_types": [
+          "blade"
+        ]
+      },
+      {
+        "id": "ranger",
+        "display_name": "游侠",
+        "role": "ranged_dps",
+        "weapon_types": [
+          "bow"
+        ]
+      },
+      {
+        "id": "saint",
+        "display_name": "圣者",
+        "role": "magic_melee",
+        "weapon_types": [
+          "holy_weapon"
+        ]
+      },
+      {
+        "id": "shadowblade",
+        "display_name": "影杀",
+        "role": "control",
+        "weapon_types": [
+          "blade"
+        ]
+      },
+      {
+        "id": "hunter",
+        "display_name": "追猎",
+        "role": "control",
+        "weapon_types": [
+          "bow"
+        ]
+      },
+      {
+        "id": "dark_warrior",
+        "display_name": "暗战士",
+        "role": "control",
+        "weapon_types": [
+          "holy_weapon"
+        ]
+      },
+      {
+        "id": "curse_ghost",
+        "display_name": "咒鬼",
+        "role": "control",
+        "weapon_types": [
+          "holy_tome"
+        ]
+      },
+      {
+        "id": "knight",
+        "display_name": "骑士",
+        "role": "tank",
+        "weapon_types": [
+          "blade"
+        ]
+      },
+      {
+        "id": "priest",
+        "display_name": "牧师",
+        "role": "healer",
+        "weapon_types": [
+          "holy_tome"
+        ]
+      }
+    ],
+    "monsters": [
+      {
+        "id": "mob_sand_worm",
+        "display_name": "沙噬蠕虫",
+        "region": 1,
+        "difficulty_band": 4,
+        "hp_grade": 1,
+        "patk_grade": 1,
+        "pdef_grade": 1,
+        "mdef_grade": 1,
+        "speed": 110,
+        "accuracy": 90,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "resistance": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "traits": [],
+        "drops": [],
+        "notes": "默认x3；难度4分；收获：极低金币；范围：第一区域；（埋伏/地底钻出，怪物模型埋入地面之下，如果只紧盯前方或远处，那可能就发现不了的那种，无法被锁定显示出名称，常态隐藏）"
+      },
+      {
+        "id": "mob_ash_walker",
+        "display_name": "灰烬行尸",
+        "region": 1,
+        "difficulty_band": 6,
+        "hp_grade": 2,
+        "patk_grade": 2,
+        "pdef_grade": 1,
+        "mdef_grade": 1,
+        "speed": 95,
+        "accuracy": 90,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "resistance": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度6分；收获：极低金币；范围：第一区域；（常见）"
+      },
+      {
+        "id": "mob_etched_gargoyle",
+        "display_name": "蚀刻石像鬼",
+        "region": 1,
+        "difficulty_band": 10,
+        "hp_grade": 2,
+        "patk_grade": 2,
+        "pdef_grade": 4,
+        "mdef_grade": 2,
+        "speed": 80,
+        "accuracy": 95,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "resistance": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "traits": [
+          "免疫吸血"
+        ],
+        "drops": [],
+        "notes": "默认x1；难度10分；收获：低金币、低级钢；范围：第一区域；（静止时伪装成走廊两侧的普通雕塑，靠近正面1格触发战斗；物理防御极高，蓄力一回合后释放单体【石化凝视】，属于典型的“观察特征后用魔法或破甲技能低耗解决”的普通怪）"
+      },
+      {
+        "id": "mob_whisperer",
+        "display_name": "低语者",
+        "region": 1,
+        "difficulty_band": 8,
+        "hp_grade": 2,
+        "patk_grade": 1,
+        "pdef_grade": 1,
+        "mdef_grade": 4,
+        "speed": 105,
+        "accuracy": 100,
+        "evasion": 5,
+        "tier": null,
+        "affinity": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "resistance": {
+          "fire": 0,
+          "ice": 0,
+          "thunder": 0,
+          "wind": 0,
+          "light": 0,
+          "dark": 0
+        },
+        "traits": [],
+        "drops": [],
+        "notes": "默认x2；难度8分；收获：低金币、星火石；范围：第一区域；（游荡在昏暗拐角，隔墙就能听到呓语；花费1回合释放精神波，附加【PP流失】）"
+      },
+      {
+        "id": "mob_salt_colossus",
+        "display_name": "盐晶巨像",
+        "region": 2,
+        "difficulty_band": 24,
+        "hp_grade": 7,
+        "patk_grade": 5,
+        "pdef_grade": 9,
+        "mdef_grade": 1,
+        "speed": 60,
+        "accuracy": 90,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度24分；收获：中金币、中级钢；亲和0（源未标元素）；抗性3（源未标元素）；范围：第二区域·罗斯陶沙海；（堵在窄路或资源点前的路障型怪；物理减伤极高且反震近战攻击，但对魔法伤害几乎无抵抗，用来检验玩家是否保留了法术槽位或携带了元素武器）"
+      },
+      {
+        "id": "mob_thousand_eye_moss_beast",
+        "display_name": "千眼苔藓兽",
+        "region": 2,
+        "difficulty_band": 28,
+        "hp_grade": 6,
+        "patk_grade": 4,
+        "pdef_grade": 3,
+        "mdef_grade": 8,
+        "speed": 75,
+        "accuracy": 100,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度28分；收获：中金币、星灵石、草药；亲和4（源未标元素）；抗性4（源未标元素）；范围：第二区域·森林；（完美融入森林地表的厚苔藓中，只有携带火把或具备侦察能力的角色才能提前看破其眼珠轮廓；魔防极高，每回合剥夺我方 1 点视野或施加【致盲】，适合纯物理队高爆发速杀）"
+      },
+      {
+        "id": "mob_faceless_night_watch",
+        "display_name": "无面巡夜人",
+        "region": 2,
+        "difficulty_band": 32,
+        "hp_grade": 5,
+        "patk_grade": 7,
+        "pdef_grade": 4,
+        "mdef_grade": 4,
+        "speed": 145,
+        "accuracy": 105,
+        "evasion": 20,
+        "tier": "elite",
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度32分；源标注：精英；收获：高金币、银宝箱级杂物/装备；亲和2（源未标元素）；抗性3（源未标元素）；范围：第二区域·全境巡逻；（高机动巡逻精英，固定路径移动；极高速度必先手，专门点杀后排脆皮。需要盾角色堆高速度先手【嘲讽】，或提前利用转角背刺抢占先机）"
+      },
+      {
+        "id": "mob_skull_split_priest",
+        "display_name": "裂颅祭司",
+        "region": 2,
+        "difficulty_band": 30,
+        "hp_grade": 4,
+        "patk_grade": 1,
+        "pdef_grade": 2,
+        "mdef_grade": 7,
+        "speed": 95,
+        "accuracy": 100,
+        "evasion": 5,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1 + 灰烬行尸x2；难度30分；收获：中金币、星灵石、卷轴；亲和6（源未标元素）；抗性5（源未标元素）；范围：第二区域·罗斯陶沙海；（后排施法核心，自身脆弱但被前排杂兵保护；每两回合吟唱一次全体恶咒，或献祭己方小怪回血并强化自身，考验我方的穿透打击或控制链）"
+      },
+      {
+        "id": "mob_slag_dwarf",
+        "display_name": "炉渣畸变矮人",
+        "region": 3,
+        "difficulty_band": 42,
+        "hp_grade": 6,
+        "patk_grade": 5,
+        "pdef_grade": 6,
+        "mdef_grade": 3,
+        "speed": 75,
+        "accuracy": 95,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x2；难度42分；收获：中金币、中级钢/高级钢；亲和1（源未标元素）；抗性3（源未标元素）；范围：第三区域·被遗忘的王国废墟；（皮肤与熔化的矿渣长在一起的昔日矿工；死亡时会发生【炉渣爆裂】，对全场造成固定火属性伤害，逼迫玩家错开击杀节奏或提前开减伤）"
+      },
+      {
+        "id": "mob_molten_heart_golem",
+        "display_name": "熔心铸铁傀儡",
+        "region": 3,
+        "difficulty_band": 52,
+        "hp_grade": 9,
+        "patk_grade": 7,
+        "pdef_grade": 7,
+        "mdef_grade": 4,
+        "speed": 55,
+        "accuracy": 90,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度52分；收获：高金币、高级钢、合金碎片（低概率）；亲和2（源未标元素）；抗性5（源未标元素）；范围：第三区域·王城内城；（核心镶嵌着深渊黑曜石的矮人重型构装体；存在【过热】与【冷却】双状态切换——受火/物理重击进入过热，攻击翻倍但防御骤降；受冰/水系攻击则冷却减速，提供明确的战术解谜空间）"
+      },
+      {
+        "id": "mob_abyss_rune_smith",
+        "display_name": "深渊符文铁匠",
+        "region": 3,
+        "difficulty_band": 55,
+        "hp_grade": 7,
+        "patk_grade": 6,
+        "pdef_grade": 5,
+        "mdef_grade": 6,
+        "speed": 90,
+        "accuracy": 100,
+        "evasion": 0,
+        "tier": "elite",
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1 + 炉渣畸变矮人x1；难度55分；源标注：精英；收获：高金币、高级钢、锻造图纸残页；亲和5（源未标元素）；抗性5（源未标元素）；范围：第三区域·王城内城；（背着暗红铁砧的狂热矮人；战斗中会主动给友方单位【敲打强化】永久提升双攻，并对我方武器施加【崩铁】（暂时降低装备提供的攻击力），需要优先打断其敲砧动作）"
+      },
+      {
+        "id": "mob_black_blood_driller",
+        "display_name": "黑血钻探者",
+        "region": 3,
+        "difficulty_band": 46,
+        "hp_grade": 5,
+        "patk_grade": 8,
+        "pdef_grade": 4,
+        "mdef_grade": 2,
+        "speed": 100,
+        "accuracy": 95,
+        "evasion": 5,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x2；难度46分；收获：中金币、高级钢；亲和0（源未标元素）；抗性2（源未标元素）；范围：第三区域·王城内城；（手臂改造成旋转黑曜石钻头的深渊矮人；普通攻击附带【破甲】叠加，且无视前排一定比例防御，专门惩罚拖回合的乌龟阵型，要求快速击杀或硬控）"
+      },
+      {
+        "id": "mob_rusted_temple_knight",
+        "display_name": "锈蚀圣殿骑士",
+        "region": 3,
+        "difficulty_band": 58,
+        "hp_grade": 8,
+        "patk_grade": 6,
+        "pdef_grade": 8,
+        "mdef_grade": 5,
+        "speed": 70,
+        "accuracy": 95,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度58分；收获：高金币、高级钢、盾牌强化材料；亲和3（源未标元素）；抗性6（源未标元素）；范围：第三区域·王城大厅外围；（盔甲缝隙渗出黑色泥浆的堕落骑士；拥有【守护姿态】会替同场敌人承伤，且免疫常规嘲讽，必须先解除其姿态或使用穿透/真实伤害处理）"
+      },
+      {
+        "id": "mob_void_griffin_skeleton",
+        "display_name": "虚空狮鹫骸",
+        "region": 4,
+        "difficulty_band": 62,
+        "hp_grade": 7,
+        "patk_grade": 8,
+        "pdef_grade": 4,
+        "mdef_grade": 4,
+        "speed": 135,
+        "accuracy": 105,
+        "evasion": 15,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度62分；收获：高金币、稀有饰品/羽翼材料；亲和2（源未标元素）；抗性4（源未标元素）；范围：第四区域·杜阿特冥河；（半边身躯化为星云空洞的西幻猛兽；拥有【相位闪烁】，每受到两次直接攻击便闪避下一次单体攻击，适合用多段攻击破除相位后再打爆发）"
+      },
+      {
+        "id": "mob_starfall_mutant",
+        "display_name": "星落畸变体",
+        "region": 4,
+        "difficulty_band": 78,
+        "hp_grade": 8,
+        "patk_grade": 5,
+        "pdef_grade": 5,
+        "mdef_grade": 9,
+        "speed": 105,
+        "accuracy": 105,
+        "evasion": 10,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度78分；收获：极高金币、陨铁碎芯；亲和9（源未标元素）；抗性7（源未标元素）；范围：第四区域·杜阿特冥河；（呼应观星者主题；每次行动随机切换星象【赤星/蓝星/死星】，分别对应高物理爆发、高法术 AOE 与全体异常状态，需观察头顶星象标记切换应对策略）"
+      },
+      {
+        "id": "mob_stitched_relic",
+        "display_name": "缝合圣骸",
+        "region": 4,
+        "difficulty_band": 82,
+        "hp_grade": 10,
+        "patk_grade": 7,
+        "pdef_grade": 6,
+        "mdef_grade": 6,
+        "speed": 65,
+        "accuracy": 95,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度82分；收获：极高金币、龙血精华（低概率）、浓缩药剂；亲和5（源未标元素）；抗性8（源未标元素）；范围：第四区域·杜阿特冥河；（呼应女医师主题；由数具古埃及祭司与矮人战士残躯强行缝合而成，每回合结束自动恢复已损生命值的 15%，必须依靠【禁疗/沙蚀/火属性】或单回合高爆发斩杀，否则会耗光全队资源）"
+      },
+      {
+        "id": "mob_nameless_inscriber",
+        "display_name": "无名刻碑者",
+        "region": 4,
+        "difficulty_band": 85,
+        "hp_grade": 8,
+        "patk_grade": 7,
+        "pdef_grade": 7,
+        "mdef_grade": 7,
+        "speed": 100,
+        "accuracy": 105,
+        "evasion": 5,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度85分；源标注：高危精英；收获：极高金币、合金碎片/陨铁碎芯、金钥匙（固定守卫）；亲和8（源未标元素）；抗性8（源未标元素）；范围：第四区域·杜阿特冥河；（呼应抹名者主题；攻击会随机封印我方一个技能栏 2 回合，并清除目标所有正面状态；但每次封印技能都会暴露自身【铭文破绽】，下一次针对该属性的攻击必定暴击）"
+      },
+      {
+        "id": "mob_abyss_surveyor",
+        "display_name": "深渊测绘者",
+        "region": 4,
+        "difficulty_band": 88,
+        "hp_grade": 7,
+        "patk_grade": 4,
+        "pdef_grade": 5,
+        "mdef_grade": 9,
+        "speed": 130,
+        "accuracy": 110,
+        "evasion": 20,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度88分；收获：极高金币、陨铁碎芯；亲和9（源未标元素）；抗性7（源未标元素）；范围：第四区域·杜阿特冥河；（漂浮在冥河上方的多面体几何生物；每两回合扭曲一次战场秩序，将敌我双方的行动条完全反转——低速单位变先手，高速单位变垫底，直接颠覆常规战斗节奏）"
+      },
+      {
+        "id": "mob_unnamable_scale",
+        "display_name": "不可名状之秤",
+        "region": 4,
+        "difficulty_band": 95,
+        "hp_grade": 9,
+        "patk_grade": 8,
+        "pdef_grade": 8,
+        "mdef_grade": 8,
+        "speed": 95,
+        "accuracy": 110,
+        "evasion": 0,
+        "tier": null,
+        "affinity": {},
+        "resistance": {},
+        "traits": [],
+        "drops": [],
+        "notes": "默认x1；难度95分；源标注：区域顶级守卫；收获：极高金币、龙血精华、神器碎片/高级锻造主体；亲和10（源未标元素）；抗性9（源未标元素）；范围：第四区域·太阳船泊位前哨；（双盘不断倾斜的巨大青铜与血肉天秤；每 3 回合进行一次【审判称重】：若我方当前总血量百分比高于它，则平分双方百分比；若低于它，则对我方全体造成基于差值的真实伤害——逼迫玩家精准控制血线与治疗时机，而不是无脑满血硬推）"
+      }
+    ],
+    "weapons": [
+      {
+        "id": "weapon_xinyue",
+        "display_name": "新月",
+        "quality": "artifact",
+        "slot": "weapon",
+        "weapon_type": "blade",
+        "effects": []
+      },
+      {
+        "id": "weapon_poxiao",
+        "display_name": "破晓",
+        "quality": "artifact",
+        "slot": "weapon",
+        "weapon_type": "holy_weapon",
+        "effects": []
+      },
+      {
+        "id": "weapon_xueyu",
+        "display_name": "血雨",
+        "quality": "artifact",
+        "slot": "weapon",
+        "weapon_type": "blade",
+        "effects": [
+          "攻击施加「流血」。若已存在「流血」，则连同本次层数一并转化为「黑血」。"
+        ]
+      }
+    ],
+    "armors": [],
+    "accessories": [],
+    "skills": [],
+    "buffs": [],
+    "items": [],
+    "materials": [],
+    "chests": [
+      {
+        "id": "chest_normal",
+        "tier": "normal",
+        "fixed": false,
+        "contents": [],
+        "notes": "迷宫中任意位置摆放。【各级锻造材料】【金币】【药】【卖金币的杂物】"
+      },
+      {
+        "id": "chest_silver",
+        "tier": "silver",
+        "fixed": false,
+        "contents": [],
+        "notes": "迷宫中任意位置摆放，数量略少于普通宝箱。【基础、优秀装备】【各级锻造材料、金币、药、卖金币的杂物——数量略多于普通宝箱】"
+      },
+      {
+        "id": "chest_gold",
+        "tier": "gold",
+        "fixed": false,
+        "contents": [],
+        "notes": "在金门内或剧情点生成、存放【精良、史诗装备】【饰品】【传说锻造材料】。"
+      },
+      {
+        "id": "chest_rainbow",
+        "tier": "rainbow",
+        "fixed": false,
+        "contents": [],
+        "notes": "仅在彩门内生成，存放【关键剧情道具】【神器碎片】。"
+      },
+      {
+        "id": "chest_red",
+        "tier": "red",
+        "fixed": false,
+        "contents": [],
+        "notes": "并非宝箱，而是战胜BOSS后，将奖励洒满地块，有金币，有药，有属性石等。"
+      }
+    ],
+    "altars": [
+      {
+        "id": "altar_ren",
+        "type": "ren",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：禁用怪物图鉴与怪物实力感知，无法查看新获得的物品名称和效果，但金字塔能收益+1，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：禁用怪物图鉴与怪物实力感知，无法查看新获得的物品名称和效果，但金字塔能收益+1，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：禁用怪物图鉴与怪物实力感知，无法查看新获得的物品名称和效果，但金字塔能收益+2，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：禁用怪物图鉴与怪物实力感知，无法查看新获得的物品名称和效果，但金字塔能收益+3，直到脱离金字塔。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_ka",
+        "type": "ka",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：无法使用任何道具，祝福无法降临至你身上，但提高30%经验值加成，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：无法使用任何道具，祝福无法降临至你身上，但提高28%经验值加成，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：无法使用任何道具，祝福无法降临至你身上，但提高26%经验值加成，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：无法使用任何道具，祝福无法降临至你身上，但提高20%经验值加成，直到脱离金字塔。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_isfet",
+        "type": "isfet",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：常驻（每回合被施加）易伤buff，反转受到的治疗(药剂\\持续恢复\\吸血\\被动\\转移\\圣泉)效果，但提高你30%的攻击力，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：常驻（每回合被施加）易伤buff，反转受到的治疗(药剂\\持续恢复\\吸血\\被动\\转移\\圣泉)效果，但提高你28%的攻击力，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：常驻（每回合被施加）易伤buff，反转受到的治疗(药剂\\持续恢复\\吸血\\被动\\转移\\圣泉)效果，但提高你26%的攻击力，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：常驻（每回合被施加）易伤buff，反转受到的治疗(药剂\\持续恢复\\吸血\\被动\\转移\\圣泉)效果，但提高你20%的攻击力，直到脱离金字塔。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_apep",
+        "type": "apep",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：全队视野-1、降低你的7%命中率、光系增益无法被你享用，但凝滞本场战斗获得的Buff回合，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：全队视野-1、降低你的8%命中率、光系增益无法被你享用，但凝滞本场战斗获得的Buff回合，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：全队视野-1、降低你的9%命中率、光系增益无法被你享用，但凝滞本场战斗获得的Buff回合，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：全队视野-2、降低你的15%命中率、光系增益无法被你享用，但凝滞本场战斗获得的Buff回合，直到脱离金字塔。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_texts",
+        "type": "texts",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：选择身上一件装备记录在祭坛之上，该装备属性清0且无法卸下，每经历一场战斗，基础属性永久+2%，离开金字塔结算。"
+            ],
+            "cost": [
+              "选定装备属性清0且无法卸下"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：选择身上一件装备记录在祭坛之上，该装备属性清0且无法卸下，每经历一场战斗，基础属性永久+2%，离开金字塔结算。"
+            ],
+            "cost": [
+              "选定装备属性清0且无法卸下"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：选择身上一件装备记录在祭坛之上，该装备属性清0且无法卸下，每经历一场战斗，基础属性永久+1%，离开金字塔结算。"
+            ],
+            "cost": [
+              "选定装备属性清0且无法卸下"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：选择身上一件装备记录在祭坛之上，该装备属性清0且无法卸下，每经历一场战斗，基础属性永久+1%，离开金字塔结算。"
+            ],
+            "cost": [
+              "选定装备属性清0且无法卸下"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_maat",
+        "type": "maat",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：获得【专注】，但降低全队5%金币收益，持续12回合。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：获得【专注】，但降低全队15%金币收益，持续12回合。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：获得【专注】，但降低全队20%金币收益，持续12回合。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：获得【专注】，但降低全队30%金币收益，持续12回合。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_hapi",
+        "type": "hapi",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：药剂效果增加33%，每个未枯竭的圣泉额外允许饮用一次，但全队攻击力降低10%，持续12回合。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：药剂效果增加28%，每个未枯竭的圣泉额外允许饮用一次，但全队攻击力降低12%，持续12回合。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：药剂效果增加23%，每个未枯竭的圣泉额外允许饮用一次，但全队攻击力降低14%，持续12回合。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：药剂效果增加10%，每个未枯竭的圣泉额外允许饮用一次，但全队攻击力降低20%，持续12回合。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_khepri",
+        "type": "khepri",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：清除你所受的诅咒，但也无法获得相应的回报。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：清除你所受的诅咒，但也无法获得相应的回报。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：清除你所受的诅咒，但也无法获得相应的回报。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：清除你所受的诅咒，但也无法获得相应的回报。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      },
+      {
+        "id": "altar_bastet",
+        "type": "bastet",
+        "region": null,
+        "effects_by_tier": [
+          {
+            "tier": 1,
+            "effects": [
+              "第1档：每回合开始获得【芭丝特的守护】，DEBUFF持续−1回合，但装备全属性降低10%，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 2,
+            "effects": [
+              "第2档：每回合开始获得【芭丝特的守护】，DEBUFF持续−1回合，但装备全属性降低12%，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 3,
+            "effects": [
+              "第3档：每回合开始获得【芭丝特的守护】，DEBUFF持续−1回合，但装备全属性降低14%，直到脱离金字塔。"
+            ]
+          },
+          {
+            "tier": 4,
+            "effects": [
+              "第4档：每回合开始获得【芭丝特的守护】，DEBUFF持续−1回合，但装备全属性降低20%，直到脱离金字塔。"
+            ]
+          }
+        ],
+        "rules": [
+          "所有祭坛的数量为1，且位置固定，每次使用会获得更极端的数值，在第4次达到满值。",
+          "所有祭坛都需要安排一个宽敞的区域，允许玩家绕行。",
+          "一个角色接受了祭坛赐予，就不能再接受其他祭坛祝福或诅咒。",
+          "所有祭坛效果在离开金字塔后立即结算并移除。"
+        ]
+      }
+    ],
+    "quests": [],
+    "encounters": [],
+    "shops": [],
+    "floors": []
+  }
+}

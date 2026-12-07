@@ -1,0 +1,58 @@
+{
+  "package_type": "cthulhu_abyss_dsh_proposal",
+  "proposal_version": "1.0.0",
+  "schema_version": "0.1.1",
+  "project_id": "clthulhu-abyss",
+  "base_fingerprint": "sha256:b5729d9f3fe8ead6440d256588ab79abc532e9f3a0031a7fc3e4a347219a190e",
+  "source": "DSH-CA-Test",
+  "submitted_at": "2026-12-04T15:00:00+08:00",
+  "summary": "TEST_ONLY：修改残月 display_name 为 残月·蚀（显式 modify）",
+  "operations": [
+    {
+      "operation_id": "op_canyue_display_name_test",
+      "scope": "database",
+      "collection": "characters",
+      "target_id": "char_canyue",
+      "op": "modify",
+      "original_value": {
+        "id": "char_canyue",
+        "display_name": "残月",
+        "class_id": "warrior",
+        "role": "melee_dps",
+        "weapon_type": "blade",
+        "artifact_id": "weapon_xinyue",
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "冒险家：提高10%获得的经验值。"
+        ]
+      },
+      "candidate_value": {
+        "id": "char_canyue",
+        "display_name": "残月·蚀",
+        "class_id": "warrior",
+        "role": "melee_dps",
+        "weapon_type": "blade",
+        "artifact_id": "weapon_xinyue",
+        "stats": {
+          "strength": null,
+          "constitution": null,
+          "intelligence": null,
+          "agility": null,
+          "perception": null,
+          "divinity": null
+        },
+        "traits": [
+          "冒险家：提高10%获得的经验值。"
+        ]
+      },
+      "reason": "CA 契约端到端联调测试：显式 modify 残月 display_name"
+    }
+  ]
+}

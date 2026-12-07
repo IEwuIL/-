@@ -220,10 +220,14 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
       return true;
     }
 
+    const combinedWarnings = [
+      ...res.warnings,
+      ...(res.batch.unsupported_or_extra_notices ?? []),
+    ];
     const nextBatches = [res.batch, ...batches];
     onUpdateBatches(nextBatches);
     setImportIssues(
-      res.warnings.length > 0 ? { errors: [], warnings: res.warnings } : null
+      combinedWarnings.length > 0 ? { errors: [], warnings: combinedWarnings } : null
     );
     setSection('queue');
     if (res.batch.items[0]) {
@@ -291,12 +295,19 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
     onNotice('已清空 DSH 候选队列');
   };
 
-  const handleToggleFieldPick = (item: DshCandidateItem, fieldKey: string, allDiffKeys: string[]) => {
-    const currentSet = new Set(
-      item.accepted_fields && item.accepted_fields.length > 0
+  const handleToggleFieldPick = (
+    item: DshCandidateItem,
+    fieldKey: string,
+    allDiffKeys: string[],
+    resolvedCurrentKeys?: string[]
+  ) => {
+    const basePicked =
+      resolvedCurrentKeys && resolvedCurrentKeys.length > 0
+        ? resolvedCurrentKeys
+        : item.accepted_fields && item.accepted_fields.length > 0
         ? item.accepted_fields
-        : allDiffKeys
-    );
+        : allDiffKeys;
+    const currentSet = new Set(basePicked);
     if (currentSet.has(fieldKey)) {
       currentSet.delete(fieldKey);
     } else {
@@ -564,6 +575,14 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                       哈希: {log.base_fingerprint_before} →{' '}
                       <strong className="text-sky-300">{log.resulting_fingerprint}</strong>
                     </span>
+                    {log.proposal_base_fingerprints && log.proposal_base_fingerprints.length > 0 && (
+                      <>
+                        <span className="text-slate-600">|</span>
+                        <span className="text-amber-300/90">
+                          提案基线指纹: {log.proposal_base_fingerprints.join(', ')}
+                        </span>
+                      </>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -575,11 +594,21 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                         <div>
                           <div className="font-medium text-slate-100">
                             [{getOpLabel(dec.op)}] {dec.target_label}
+                            {dec.source_collection && dec.collection && (
+                              <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">
+                                已按契约域映射 {dec.source_collection} → {dec.collection}
+                              </span>
+                            )}
                           </div>
                           <div className="text-[11px] text-slate-400 mt-0.5">{dec.reason}</div>
                           {dec.accepted_fields && (
                             <div className="text-[11px] text-amber-300/90 mt-0.5 font-mono-tabular">
                               仅采纳字段: {dec.accepted_fields.join(', ')}
+                            </div>
+                          )}
+                          {dec.unknown_accepted_fields && dec.unknown_accepted_fields.length > 0 && (
+                            <div className="text-[11px] text-rose-300/90 mt-0.5 font-mono-tabular">
+                              未识别 accepted_fields: {dec.unknown_accepted_fields.join(', ')}
                             </div>
                           )}
                         </div>
@@ -663,15 +692,21 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
             </div>
 
             {batches.some((b) => b.unsupported_or_extra_notices.length > 0) && (
-              <div className="px-3 py-2 bg-amber-950/35 border-b border-amber-500/25 text-[11px] text-amber-200 space-y-0.5">
+              <div className="px-3 py-2 bg-amber-950/35 border-b border-amber-500/25 text-[11px] text-amber-200 space-y-0.5 max-h-36 overflow-y-auto">
+                <div className="font-semibold text-amber-300 mb-0.5">
+                  映射与扩展字段提示（无静默丢弃）：
+                </div>
                 {batches
                   .flatMap((b) => b.unsupported_or_extra_notices)
-                  .slice(0, 4)
                   .map((n, idx) => (
                     <div key={idx}>• {n}</div>
                   ))}
               </div>
             )}
+
+            <div className="px-3 py-1.5 bg-sky-950/25 border-b border-sky-500/20 text-[11px] text-sky-200/90">
+              CA 契约提示：支持 15 类数据库集合（自动按契约域映射 weapons/armors/accessories → equipments、chests → chests_and_nodes）；暂不支持 floors 增量提案，<strong>楼层变更请用整份工程导入</strong>。
+            </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
               {filteredItems.length === 0 ? (
@@ -700,15 +735,27 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${getOpBadgeClass(
-                            item.op
-                          )}`}
-                        >
-                          {getOpLabel(item.op)}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${getOpBadgeClass(
+                              item.op
+                            )}`}
+                          >
+                            {getOpLabel(item.op)}
+                          </span>
+                          {(item.source_collection || item.is_ca_contract) && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px]">
+                              {item.source_collection
+                                ? `已按契约域映射 (${item.source_collection})`
+                                : 'CA契约'}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-1.5 text-[10px] font-mono-tabular">
-                          {ev?.staleConflict && (
+                          {ev?.missingTarget && (
+                            <span className="text-rose-300 font-semibold">目标ID不存在</span>
+                          )}
+                          {ev?.staleConflict && !ev?.missingTarget && (
                             <span className="text-amber-300 font-semibold">基线已过期</span>
                           )}
                           {errCount > 0 && (
@@ -769,7 +816,8 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                   </div>
                   <p className="leading-relaxed">
                     所有来自 DSH 的候选提案或修改版 <code className="text-sky-300">.abyss.json</code>{' '}
-                    都不会直接改写当前正式版本，而是先进入左侧候选队列逐项审查。您可以按整条或按字段勾选接受、拒绝或手工二次编辑后再合并提交。
+                    都不会直接改写当前正式版本，而是先进入左侧候选队列逐项审查。支持按整条或按字段（兼容契约字段名与工作台字段名）勾选接受；涉及 CA 契约{' '}
+                    <code className="text-amber-300">floors</code> 的<strong>楼层变更请用整份工程导入</strong>。
                   </p>
                 </div>
               ) : (
@@ -789,6 +837,16 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                           <h3 className="text-base font-bold text-white">
                             {activeItem.target_label}
                           </h3>
+                          {activeItem.source_collection && activeItem.collection && (
+                            <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[11px] font-medium">
+                              已按契约域映射：{activeItem.source_collection} → {activeItem.collection}
+                            </span>
+                          )}
+                          {!activeItem.source_collection && activeItem.is_ca_contract && (
+                            <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 text-[11px] font-medium">
+                              CA 契约提案
+                            </span>
+                          )}
                           <span className="text-xs font-mono-tabular text-slate-400">
                             {activeItem.target_id}
                           </span>
@@ -887,12 +945,50 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                       </div>
                     </div>
 
+                    {/* Mapping notices, preserved extra fields & accepted_fields warnings */}
+                    {activeItem.mapping_notices && activeItem.mapping_notices.length > 0 && (
+                      <div className="rounded-lg border border-sky-500/35 bg-sky-950/35 px-3.5 py-2 text-xs text-sky-100 space-y-1">
+                        <div className="font-semibold text-sky-300 flex items-center gap-1.5">
+                          <Info className="w-3.5 h-3.5 shrink-0" />
+                          <span>契约映射与保留字段说明</span>
+                        </div>
+                        {activeItem.mapping_notices.map((notice, nIdx) => (
+                          <div key={nIdx} className="text-[11px] text-sky-100/90 pl-5">
+                            • {notice}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Unknown accepted_fields explicit alert */}
+                    {activeEval.acceptedFieldResolution &&
+                      activeEval.acceptedFieldResolution.unknownFields.length > 0 && (
+                        <div className="rounded-lg border border-rose-500/40 bg-rose-950/45 px-3.5 py-2 text-xs text-rose-100 space-y-1">
+                          <div className="font-semibold text-rose-300 flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              accepted_fields 包含未知字段（未做静默忽略）：
+                              {activeEval.acceptedFieldResolution.unknownFields.join(', ')}
+                            </span>
+                          </div>
+                          {activeEval.acceptedFieldResolution.warnings.map((w, wIdx) => (
+                            <div key={wIdx} className="text-[11px] text-rose-200/90 pl-5">
+                              • {w}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
                     {/* Stale conflict alert */}
                     {activeEval.staleConflict && (
                       <div className="rounded-lg border border-amber-500/45 bg-amber-950/50 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-100">
                         <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                         <div>
-                          <div className="font-semibold">检测到基线冲突（正式数据已变化）</div>
+                          <div className="font-semibold">
+                            {activeEval.missingTarget
+                              ? '目标 ID 不存在（已阻断提交）'
+                              : '检测到基线冲突（正式数据已变化 / 原值已过期）'}
+                          </div>
                           <div className="text-amber-200/90 mt-0.5">{activeEval.staleReason}</div>
                         </div>
                       </div>
@@ -967,7 +1063,14 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                               {activeItem.op === 'modify' && (
                                 <th className="py-2 px-3 w-10 text-center">采纳</th>
                               )}
-                              <th className="py-2 px-3">字段键</th>
+                              <th className="py-2 px-3">
+                                字段键
+                                {activeEval.fieldDiffs.some((d) => d.contractKey) && (
+                                  <span className="ml-1 text-[10px] text-sky-300 font-normal">
+                                    （契约字段名 ↔ 工作台字段名）
+                                  </span>
+                                )}
+                              </th>
                               <th className="py-2 px-3">DSH 基线 (Original)</th>
                               <th className="py-2 px-3">当前正式值 (Official)</th>
                               <th className="py-2 px-3">候选新值 (Candidate)</th>
@@ -976,9 +1079,13 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                           <tbody className="divide-y divide-white/6 font-mono-tabular">
                             {activeEval.fieldDiffs.map((diff) => {
                               const allDiffKeys = activeEval.fieldDiffs.map((d) => d.key);
+                              const resolvedPicked =
+                                activeEval.acceptedFieldResolution?.resolvedWorkbenchFields;
                               const isPicked =
                                 !activeItem.accepted_fields ||
-                                activeItem.accepted_fields.includes(diff.key);
+                                (resolvedPicked
+                                  ? resolvedPicked.includes(diff.key)
+                                  : activeItem.accepted_fields.includes(diff.key));
 
                               return (
                                 <tr key={diff.key} className="hover:bg-white/[0.02] align-top">
@@ -989,7 +1096,12 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                                         checked={isPicked}
                                         disabled={diff.key === 'id'}
                                         onChange={() =>
-                                          handleToggleFieldPick(activeItem, diff.key, allDiffKeys)
+                                          handleToggleFieldPick(
+                                            activeItem,
+                                            diff.key,
+                                            allDiffKeys,
+                                            resolvedPicked
+                                          )
                                         }
                                         className="accent-amber-500 cursor-pointer"
                                       />
@@ -997,10 +1109,27 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
                                   )}
                                   <td className="py-2 px-3 text-slate-200">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span>{diff.key}</span>
+                                      {diff.contractKey && diff.contractKey !== diff.key ? (
+                                        <span className="inline-flex items-center gap-1">
+                                          <span className="text-sky-300 font-semibold">
+                                            {diff.contractKey}
+                                          </span>
+                                          <span className="text-slate-500">↔</span>
+                                          <span className="text-slate-100">
+                                            {diff.workbenchKey ?? diff.key}
+                                          </span>
+                                        </span>
+                                      ) : (
+                                        <span>{diff.key}</span>
+                                      )}
+                                      {diff.contractKey && diff.contractKey !== diff.key && (
+                                        <span className="px-1 py-0.5 rounded bg-sky-500/12 border border-sky-500/25 text-sky-300 text-[10px]">
+                                          契约对照
+                                        </span>
+                                      )}
                                       {diff.isUnknownField && (
                                         <span className="px-1 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">
-                                          扩展字段
+                                          扩展字段（保留）
                                         </span>
                                       )}
                                       {diff.officialDrifted && (
@@ -1204,9 +1333,14 @@ export const DshCollaborationView: React.FC<DshCollaborationViewProps> = ({
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <div className="w-full max-w-2xl rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-white">
-                粘贴 DSH 候选提案包 (cthulhu_abyss_dsh_proposal) 或修改版 .abyss.json
-              </h3>
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  粘贴 DSH 候选提案包 (cthulhu_abyss_dsh_proposal) 或修改版 .abyss.json
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  兼容 CA 契约 Schema 0.1.1 与工作台 Schema 2.0.0；暂不支持 CA 契约 floors 增量提案，楼层变更请用整份工程导入。
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setPasteModalOpen(false)}

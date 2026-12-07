@@ -178,6 +178,10 @@ export interface CaContractEnvelopeMeta {
   imported_design_digest?: string;
   /** Preserved explicit presence flags for optional empty arrays/objects when imported */
   optional_presence?: Record<string, Record<string, boolean>>;
+  /** Preserved DSH proposal base_fingerprint traceability across approved commits */
+  dsh_base_fingerprints?: string[];
+  /** Latest DSH approval audit ID applied to this CA contract project */
+  last_dsh_audit_id?: string;
 }
 
 export interface CharacterSixStats {

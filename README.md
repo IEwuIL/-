@@ -29,6 +29,9 @@ npm run dev
 # 3. TypeScript 类型检查与生产构建
 npm run lint
 npm run build
+
+# 4. CA 契约 × DSH 协同端到端与拒绝场景测试
+npm run test:dsh-ca
 ```
 
 ---
@@ -42,7 +45,7 @@ npm run build
 | **第三批：地图编辑器接入统一模型** | 已完成 | `00~50` 层独立尺寸画板、画笔与单格引用数据库 ID (`ref_id`)、通道/房间/特殊地形/Boss 区域、5 种宝箱/双圣泉/祭坛/金门彩门、实时 Q 版 3D 预览 |
 | **第四批：游戏数据库可视化编辑器** | 已完成 | 角色、职业、怪物、装备/武器、技能、Buff、道具、锻造材料、宝箱资源点、祭坛、任务、战斗遭遇、商店共 13 个集合的增删改查、复制、搜索筛选排序、引用检查、装备对比、批量导入导出 |
 | **第五批：战斗遭遇与资源系统编辑器** | 已完成 | 固定遭遇编队与设计参考统计（含地图触发点分离、怪物掉落复用）、9 座祭坛 4 阶/8 规则编辑器（含可绕行 BFS 路径校验）、5 阶宝箱与随机奖池、伊西斯/努特圣泉与雪花石膏瓶规则引用、商店配置与双向资源经济溯源分析 |
-| **第七批：DSH 双向协作与 Godot 接入** | 已完成 | `.abyss.json` 与 `cthulhu_abyss_dsh_proposal` 双模式导入、基线过期冲突检测、字段级差异对比与局部采纳、候选人工修订、审批审计日志、数据库 Godot JSON 转换与阶段 4/5 隔离接入 |
+| **第七批：DSH 双向协作与 Godot 接入** | 已完成 | `.abyss.json` 与 `cthulhu_abyss_dsh_proposal` 双模式导入（兼容 Schema `2.0.0` 与 CA 契约 `0.1.1`，自动映射 `weapons/armors/accessories → equipments`、`chests → chests_and_nodes` 与成对字段名 `display_name ↔ name` 等，`accepted_fields` 双名兼容、未知字段显式提示不静默丢弃）、基线过期冲突检测、字段级差异对比、候选人工修订、审批审计日志、数据库 Godot JSON 转换与阶段 4/5 隔离接入 |
 | **第六批：任务剧情与 50 层全局总览** | 暂未开发 | 按用户指令暂缓 |
 
 ---
@@ -57,8 +60,11 @@ npm run build
    - DSH 读取工作台导出的 `.abyss.json` 后提交候选修改时，**绝不直接写入正式数据**。
    - 支持两种输入格式：
      - 结构化提案包：`package_type: "cthulhu_abyss_dsh_proposal"`（包含 `operations[]` 的 `add` / `modify` / `remove`）。
+       - **CA 契约 v0.1.1 提案域映射**：自动识别 `project_id = "clthulhu-abyss"` 与 `schema_version = "0.1.x"`，并将 `weapons`/`armors`/`accessories` 映射至 `equipments`、`chests` 映射至 `chests_and_nodes`，在队列与详情中显式提示“已按契约域映射”。
+       - **字段名成对对照与 `accepted_fields` 双名兼容**：差异表按 `契约字段名 ↔ 工作台字段名`（如 `display_name ↔ name`、`drops ↔ drop_item_ids`、`contents ↔ loot_item_ids`、`prerequisites ↔ prerequisite_quest_ids`）只读对照展示；`accepted_fields` 同时接受契约字段名与工作台字段名，未知字段名会给出明确告警，绝不静默忽略。
+       - **CA `floors` 限制说明（P3 排期）**：当前版本暂不支持通过 CA 契约 DSH 提案增量修改 `floors`（单个格位/实体），遇到此类提案会显式拒绝并提示：**楼层变更请用整份工程导入**（`.abyss.json` 或完整 CA 契约 JSON）；`floors` 格位/实体级增量提案已纳入下一期 P3 排期。
      - 修改后的完整 `.abyss.json` 快照（自动对比当前正式项目生成差异队列）。
-   - 系统自动检测基线是否过期（正式端是否在 DSH 读取后发生过人工修改）、识别未知扩展字段、展示受影响引用，并可在审查时手工修订候选 JSON 或按字段勾选部分接受。
+   - 系统自动检测基线是否过期（正式端是否在 DSH 读取后发生过人工修改）、识别目标 ID 不存在或候选 ID 与目标 ID 不一致、识别未知扩展字段并原样保留、展示受影响引用，并可在审查时手工修订候选 JSON 或按字段勾选部分接受。
 3. **阶段 3 · 已批准的正式设计变更（Approval Audit）**
    - 仅当用户在「DSH 协作」页核对完毕（且组合校验 0 阻断错误）并显式点击 **「批准并写入正式版本」** 后，所选变更才合并进正式项目、递增正式版本号、进入统一撤销/重做栈，并永久记入版本审批日志。
    - **批准写入正式版本后，不会自动覆盖或改写外部 Godot 工程目录。**
@@ -99,6 +105,8 @@ npm run build
     │   ├── historyManager.ts                   # 统一撤销/重做历史栈与连续操作合并
     │   ├── projectStorage.ts                   # IndexedDB + 自动保存草稿 + dsh_state 持久化与本地文件写入
     │   ├── dshCollaboration.ts                 # DSH 提案/快照解析、字段级 diff、过期冲突、部分接受提交引擎
+    │   ├── caDshMapping.ts                     # CA 契约 ↔ 工作台集合域映射、成对字段对照、accepted_fields 双名兼容解析
+    │   ├── caContractCodec.ts                  # CA 设定契约 v0.1.1（16 集合）无损导入/导出与完整校验器
     │   ├── godotExporter.ts                    # 数据库 Godot runtime 导出、阶段 4/5 隔离构建与目录直写封装
     │   └── index.ts                            # 工作台模块统一出口
     ├── three
