@@ -739,7 +739,12 @@ export function normalizeCaRecordToWorkbench(
         int: (st.intelligence as number | null | undefined) ?? null,
         dex: (st.agility as number | null | undefined) ?? null,
         wis: (st.perception as number | null | undefined) ?? null,
-        cha: (st.divinity as number | null | undefined) ?? null,
+        div:
+          ((st.divinity !== undefined
+            ? st.divinity
+            : st.div !== undefined
+            ? st.div
+            : st.cha) as number | null | undefined) ?? null,
       };
       handledRawKeys.add('stats');
       recordMapping('stats', 'six_stats');
@@ -803,7 +808,9 @@ export function normalizeCaRecordToWorkbench(
     }
     if ('quality' in raw && typeof raw.quality === 'string') {
       out.quality = raw.quality;
-      out.rarity = qualityToCnLabel(raw.quality);
+      if (!('rarity' in raw)) {
+        out.rarity = qualityToCnLabel(raw.quality);
+      }
       handledRawKeys.add('quality');
     }
     if ('weapon_type' in raw && typeof raw.weapon_type === 'string') {
@@ -875,7 +882,9 @@ export function normalizeCaRecordToWorkbench(
   } else if (collection === 'items' || collection === 'materials') {
     if ('quality' in raw && typeof raw.quality === 'string') {
       out.quality = raw.quality;
-      out.rarity = qualityToCnLabel(raw.quality);
+      if (!('rarity' in raw)) {
+        out.rarity = qualityToCnLabel(raw.quality);
+      }
       handledRawKeys.add('quality');
     }
     if ('effects' in raw && Array.isArray(raw.effects)) {

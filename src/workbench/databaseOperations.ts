@@ -83,7 +83,7 @@ export function createBlankRecordTemplate(
               divine_traits: [],
               starting_buff_ids: [],
             }),
-        six_stats: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
+        six_stats: { str: null, dex: null, con: null, int: null, wis: null, div: null },
       } as CharacterRecord;
     case 'classes':
       return {

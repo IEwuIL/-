@@ -539,6 +539,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
       const ch = record as CharacterRecord;
       const stats = ch.six_stats ?? {};
       const patchSixStat = (key: string, val: number | null) => {
+        const currentDiv = stats.div ?? stats.cha ?? null;
         onPatch({
           six_stats: {
             str: stats.str ?? null,
@@ -546,8 +547,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             con: stats.con ?? null,
             int: stats.int ?? null,
             wis: stats.wis ?? null,
-            cha: stats.cha ?? null,
             ...stats,
+            div: currentDiv,
             [key]: val,
           },
         });
@@ -640,16 +641,38 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   ['int', '智力 (INT / Intelligence)'],
                   ['dex', '敏捷 (DEX / Dexterity)'],
                   ['wis', '智慧 (WIS / Wisdom)'],
-                  ['cha', '神眷 (DIV / Divinity)'],
+                  ['div', '神眷 (DIV / Divinity)'],
                 ] as const
               ).map(([k, label]) => (
                 <NullableNumberInput
                   key={k}
                   label={label}
-                  value={typeof stats[k] === 'number' ? (stats[k] as number) : null}
+                  value={
+                    k === 'div'
+                      ? typeof stats.div === 'number'
+                        ? stats.div
+                        : typeof stats.cha === 'number'
+                        ? stats.cha
+                        : null
+                      : typeof stats[k] === 'number'
+                      ? (stats[k] as number)
+                      : null
+                  }
                   onChange={(v) => patchSixStat(k, v)}
                 />
               ))}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-2 border-t border-white/8">
+              <NullableNumberInput
+                label="升级点数 (Attribute Points)"
+                value={typeof ch.attribute_points === 'number' ? ch.attribute_points : null}
+                onChange={(v) => onPatch({ attribute_points: v })}
+              />
+              <NullableNumberInput
+                label="分配点数 (Flexible Points)"
+                value={typeof ch.flexible_points === 'number' ? ch.flexible_points : null}
+                onChange={(v) => onPatch({ flexible_points: v })}
+              />
             </div>
           </div>
 
@@ -666,9 +689,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {(
                 [
+                  ['hp', '生命 (HP / Hit Points)'],
+                  ['pp', '池量 (PP / Power Points)'],
                   ['physical_attack', '物理攻击 (Weapon Attack)'],
                   ['physical_defense', '物理防御 (Weapon Defense)'],
                   ['magic_attack', '魔法攻击 (Magic Attack)'],
@@ -678,6 +703,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   ['accuracy', '命中 (Hit Rate)'],
                   ['evasion', '闪避 (Agility)'],
                   ['speed', '速度 (Speed)'],
+                  ['sacred_scarab', '圣甲虫 (Sacred Scarab)'],
+                  ['pyramid_energy', '金字塔能 (Pyramid Energy)'],
+                  ['soul_penetration', '穿透伤害 (Soul Penetration)'],
+                  ['damage_reduction', '伤害减免 (Damage Reduction)'],
+                  ['critical_damage', '暴击伤害 (Critical Damage)'],
                 ] as const
               ).map(([k, label]) => (
                 <NullableNumberInput
@@ -1102,11 +1132,14 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2.5">
             <div className="text-xs font-medium text-slate-300">旧版直填战斗数值 (可选，留空 = 待定)</div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <NullableNumberInput label="等级 (Lv)" value={mon.level} onChange={(v) => onPatch({ level: v })} />
               <NullableNumberInput label="生命 (HP / Hit Points)" value={mon.hp} onChange={(v) => onPatch({ hp: v })} />
+              <NullableNumberInput label="池量 (PP)" value={mon.pp} onChange={(v) => onPatch({ pp: v })} />
               <NullableNumberInput label="物理攻击 (Weapon Attack)" value={mon.atk} onChange={(v) => onPatch({ atk: v })} />
               <NullableNumberInput label="物理防御 (Weapon Defense)" value={mon.def} onChange={(v) => onPatch({ def: v })} />
+              <NullableNumberInput label="魔法攻击 (Magic Attack)" value={mon.magic_attack} onChange={(v) => onPatch({ magic_attack: v })} />
+              <NullableNumberInput label="魔法防御 (Magic Defense)" value={mon.magic_defense} onChange={(v) => onPatch({ magic_defense: v })} />
               <NullableNumberInput label="金币 (Gold)" value={mon.gold} onChange={(v) => onPatch({ gold: v })} />
             </div>
           </div>
@@ -1291,7 +1324,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
             <label className="space-y-1 block">
               <span className="text-slate-400">装备大类 (equipment_kind)</span>
               <select
@@ -1313,9 +1346,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                         : kind === 'accessory'
                         ? 'ring'
                         : 'top',
-                    ...(nextQuality
-                      ? { quality: nextQuality, rarity: nextQuality }
-                      : {}),
+                    ...(nextQuality ? { quality: nextQuality } : {}),
                   });
                 }}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
@@ -1347,9 +1378,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   onPatch({
                     slot: sl,
                     equipment_kind: nextKind,
-                    ...(nextQuality
-                      ? { quality: nextQuality, rarity: nextQuality }
-                      : {}),
+                    ...(nextQuality ? { quality: nextQuality } : {}),
                   });
                 }}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
@@ -1391,7 +1420,6 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 onChange={(e) =>
                   onPatch({
                     quality: e.target.value as CaQualityType,
-                    rarity: e.target.value,
                   })
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
@@ -1405,6 +1433,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-slate-400">颜色稀有度 (rarity)</span>
+              <input
+                type="text"
+                value={eq.rarity ?? ''}
+                placeholder="如 灰/绿/蓝/紫/金/彩"
+                onChange={(e) => onPatch({ rarity: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+              />
             </label>
           </div>
 
@@ -2002,7 +2040,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
             <label className="space-y-1 block">
               <span className="text-slate-400">统一分类 (category)</span>
               <select
@@ -2028,7 +2066,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               <select
                 value={(isItem ? it.quality : mat.quality) || 'common'}
                 onChange={(e) =>
-                  onPatch({ quality: e.target.value as CaQualityType, rarity: e.target.value })
+                  onPatch({ quality: e.target.value as CaQualityType })
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
@@ -2038,6 +2076,17 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   </option>
                 ))}
               </select>
+            </label>
+
+            <label className="space-y-1 block">
+              <span className="text-slate-400">颜色稀有度 (rarity)</span>
+              <input
+                type="text"
+                value={(isItem ? it.rarity : mat.rarity) ?? ''}
+                placeholder="如 灰/绿/蓝/紫/金/彩"
+                onChange={(e) => onPatch({ rarity: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+              />
             </label>
 
             <NullableNumberInput

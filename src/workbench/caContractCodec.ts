@@ -467,7 +467,7 @@ export function importCaContractToWorkbench(rawObj: Record<string, unknown>): {
           int: (st.intelligence as number | null | undefined) ?? null,
           dex: (st.agility as number | null | undefined) ?? null,
           wis: (st.perception as number | null | undefined) ?? null,
-          cha: (st.divinity as number | null | undefined) ?? null,
+          div: (st.divinity as number | null | undefined) ?? null,
         },
         traits: Array.isArray(c.traits) ? c.traits.map((t) => String(t)) : [],
         draft_status: 'confirmed',
@@ -1186,7 +1186,7 @@ export function exportWorkbenchToCaContract(project: CthulhuAbyssProject): {
         intelligence: ch.six_stats?.int ?? null,
         agility: ch.six_stats?.dex ?? null,
         perception: ch.six_stats?.wis ?? null,
-        divinity: ch.six_stats?.cha ?? null,
+        divinity: ch.six_stats?.div ?? ch.six_stats?.cha ?? null,
       },
       traits: Array.isArray(ch.traits) ? [...ch.traits] : [],
     };

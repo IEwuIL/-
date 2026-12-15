@@ -167,6 +167,8 @@ export type CaFloorEntityType =
   | 'marker';
 
 export interface CaDerivedStats {
+  hp?: number | null;
+  pp?: number | null;
   physical_attack?: number | null;
   physical_defense?: number | null;
   magic_attack?: number | null;
@@ -176,6 +178,11 @@ export interface CaDerivedStats {
   accuracy?: number | null;
   evasion?: number | null;
   speed?: number | null;
+  sacred_scarab?: number | null;
+  pyramid_energy?: number | null;
+  soul_penetration?: number | null;
+  damage_reduction?: number | null;
+  critical_damage?: number | null;
 }
 
 export interface CaStartEquipmentEntry {
@@ -209,6 +216,8 @@ export interface CharacterSixStats {
   con?: number | null;
   int?: number | null;
   wis?: number | null;
+  div?: number | null;
+  /** Legacy read-compatibility field for divinity; new writes go to `div`. */
   cha?: number | null;
   [statKey: string]: number | string | null | undefined;
 }
@@ -219,6 +228,8 @@ export interface CharacterRecord extends WorkbenchRecordBase {
   weapon_type?: CaWeaponType;
   artifact_id?: string | null;
   six_stats?: CharacterSixStats;
+  attribute_points?: number | null;
+  flexible_points?: number | null;
   affinity?: Partial<Record<CaElementType, number | null>>;
   resistance?: Partial<Record<CaElementType, number | null>>;
   traits?: string[];
@@ -276,6 +287,9 @@ export interface MonsterRecord extends WorkbenchRecordBase {
   hp?: number | null;
   atk?: number | null;
   def?: number | null;
+  magic_attack?: number | null;
+  magic_defense?: number | null;
+  pp?: number | null;
   speed?: number | null;
   gold?: number | null;
   is_boss?: boolean;
