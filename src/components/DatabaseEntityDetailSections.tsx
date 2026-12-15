@@ -17,6 +17,7 @@ import {
   CaStartEquipmentEntry,
   CaWeaponType,
   CharacterRecord,
+  ClassRecord,
   CthulhuAbyssProject,
   EncounterRecord,
   ENTITY_KNOWN_KEYS,
@@ -539,7 +540,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
       const ch = record as CharacterRecord;
       const stats = ch.six_stats ?? {};
       const patchSixStat = (key: string, val: number | null) => {
-        const currentDiv = stats.div ?? stats.cha ?? null;
+        const { cha: legacyCha, ...restStats } = stats;
+        const currentDiv = stats.div ?? legacyCha ?? null;
         onPatch({
           six_stats: {
             str: stats.str ?? null,
@@ -547,7 +549,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             con: stats.con ?? null,
             int: stats.int ?? null,
             wis: stats.wis ?? null,
-            ...stats,
+            ...restStats,
             div: currentDiv,
             [key]: val,
           },
@@ -918,8 +920,133 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
       );
     }
 
-    case 'classes':
-      return null;
+    case 'classes': {
+      const cls = record as ClassRecord;
+      const roleVal = cls.role || 'ad_melee';
+      const isLegacyRole = Boolean(cls.role && LEGACY_CA_ROLE_LABELS[cls.role]);
+      const weaponTypes = Array.isArray(cls.weapon_types) ? cls.weapon_types : [];
+      const knownWeaponValues = new Set(CA_WEAPON_TYPE_OPTIONS.map((o) => o.value));
+      const legacyWeapons = weaponTypes.filter((wt) => !knownWeaponValues.has(wt));
+
+      const toggleWeaponType = (wt: CaWeaponType) => {
+        const exists = weaponTypes.includes(wt);
+        const next = exists ? weaponTypes.filter((x) => x !== wt) : [...weaponTypes, wt];
+        onPatch({
+          weapon_types: next,
+          allowed_equipment_tags: [...next],
+        });
+      };
+
+      return (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs items-start">
+            <label className="space-y-1 block">
+              <span className="text-slate-400">职能定位 (role)</span>
+              <select
+                value={roleVal}
+                onChange={(e) => {
+                  const nextRole = e.target.value as CaRoleType;
+                  onPatch({
+                    role: nextRole,
+                    role_positioning: nextRole,
+                  });
+                }}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+              >
+                {isLegacyRole && cls.role && (
+                  <option value={cls.role}>{LEGACY_CA_ROLE_LABELS[cls.role]}</option>
+                )}
+                {CA_ROLE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-slate-400">职业定位标识 (role_positioning)</span>
+              <input
+                type="text"
+                value={cls.role_positioning ?? ''}
+                placeholder="例如：物理近战 / 前排承伤"
+                onChange={(e) => onPatch({ role_positioning: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+              />
+            </label>
+          </div>
+
+          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-300 font-medium">
+                可用武器类型 (weapon_types，至少 1 项)
+              </span>
+              <span className="text-[11px] font-mono-tabular text-slate-500">
+                已选 {weaponTypes.length} 项
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {CA_WEAPON_TYPE_OPTIONS.map((opt) => {
+                const active = weaponTypes.includes(opt.value);
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => toggleWeaponType(opt.value)}
+                    className={`px-3 py-1.5 rounded-lg border text-xs transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 font-medium'
+                        : 'bg-[#0a0d14] border-white/12 text-slate-300 hover:border-white/25'
+                    }`}
+                  >
+                    {opt.label} ({opt.value})
+                  </button>
+                );
+              })}
+              {legacyWeapons.map((wt) => (
+                <button
+                  key={wt}
+                  type="button"
+                  onClick={() => toggleWeaponType(wt)}
+                  className="px-3 py-1.5 rounded-lg border border-amber-500/35 bg-amber-950/30 text-amber-200 text-xs cursor-pointer"
+                  title="点击移除旧版武器类型标记"
+                >
+                  {LEGACY_CA_WEAPON_LABELS[wt] ?? wt} ({wt}) ×
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <IdReferencePicker
+              label="职业技能 (skill_ids)"
+              project={project}
+              allowedCollections={['skills']}
+              multiple
+              value={cls.skill_ids}
+              onChange={(v) => onPatch({ skill_ids: Array.isArray(v) ? v : [] })}
+              onJumpToEntity={onJumpToEntity}
+            />
+            <StringListInput
+              label="武器限制补充说明 (weapon_restrictions)"
+              values={cls.weapon_restrictions}
+              placeholder="输入限制说明后按回车添加"
+              onChange={(vals) => onPatch({ weapon_restrictions: vals })}
+            />
+          </div>
+
+          <label className="block space-y-1 text-xs">
+            <span className="text-slate-400">职业描述 (description)</span>
+            <textarea
+              rows={3}
+              value={cls.description ?? ''}
+              placeholder="填写职业特性、战斗定位与玩法说明..."
+              onChange={(e) => onPatch({ description: e.target.value })}
+              className="w-full px-3 py-2 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 resize-y"
+            />
+          </label>
+        </div>
+      );
+    }
 
     case 'monsters': {
       const mon = record as MonsterRecord;

@@ -18,7 +18,9 @@ import {
   allocateNextEntityId,
   AltarRecord,
   BuffRecord,
+  CaWeaponType,
   CharacterRecord,
+  ClassRecord,
   createBlankRecordTemplate,
   CthulhuAbyssProject,
   DATABASE_COLLECTIONS,
@@ -409,10 +411,11 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
   const [itemSubtype, setItemSubtype] = useState('potion');
   const [keyColor, setKeyColor] = useState<KeyColor>('none');
 
-  // Generic DB starter fields (characters / equipments / skills / buffs / materials / encounters / shops / quests)
+  // Generic DB starter fields (characters / classes / equipments / skills / buffs / materials / encounters / shops / quests)
   const [genericRole, setGenericRole] = useState('ad_melee');
   const [genericSecondary, setGenericSecondary] = useState('');
   const [genericTertiary, setGenericTertiary] = useState('melee_weapons');
+  const [classWeaponTypes, setClassWeaponTypes] = useState<CaWeaponType[]>(['melee_weapons']);
   const [genericNumber, setGenericNumber] = useState<number>(1);
   const [genericBool, setGenericBool] = useState<boolean>(false);
 
@@ -498,6 +501,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
       setGenericRole(c?.role || 'ad_melee');
       setGenericSecondary('');
       setGenericTertiary(c?.weapon_type || 'melee_weapons');
+    } else if (col === 'classes') {
+      const cls = rec as ClassRecord | null;
+      setGenericRole(cls?.role || 'ad_melee');
+      setClassWeaponTypes(
+        Array.isArray(cls?.weapon_types) && cls.weapon_types.length > 0
+          ? cls.weapon_types
+          : ['melee_weapons']
+      );
     } else if (col === 'equipments') {
       const eq = rec as EquipmentRecord | null;
       setGenericRole(eq?.equipment_kind || 'weapon');
@@ -848,6 +859,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         Object.assign(rec, {
           role: genericRole,
           weapon_type: genericTertiary,
+        });
+      } else if (col === 'classes') {
+        const wtypes = classWeaponTypes.length > 0 ? classWeaponTypes : (['melee_weapons'] as CaWeaponType[]);
+        Object.assign(rec, {
+          role: genericRole,
+          role_positioning: genericRole,
+          weapon_types: wtypes,
+          allowed_equipment_tags: [...wtypes],
         });
       } else if (col === 'equipments') {
         Object.assign(rec, {
@@ -1684,6 +1703,53 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
+                </div>
+              )}
+
+              {effectiveDbCollection === 'classes' && (
+                <div className="space-y-3">
+                  <label className="text-slate-300 space-y-1 block">
+                    <span>职能定位 (role)</span>
+                    <select
+                      value={genericRole}
+                      onChange={(e) => setGenericRole(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    >
+                      {CA_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="space-y-1.5">
+                    <span className="text-slate-300 block">可用武器类型 (weapon_types)</span>
+                    <div className="flex flex-wrap gap-2">
+                      {CA_WEAPON_TYPE_OPTIONS.map((opt) => {
+                        const active = classWeaponTypes.includes(opt.value);
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() =>
+                              setClassWeaponTypes((prev) =>
+                                prev.includes(opt.value)
+                                  ? prev.filter((x) => x !== opt.value)
+                                  : [...prev, opt.value]
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
+                              active
+                                ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 font-medium'
+                                : 'bg-[#0a0d14] border-white/12 text-slate-300'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 

@@ -524,16 +524,21 @@ export function parseDshSubmission(
           candidateVal = null;
         }
       } else {
-        originalVal = rawOrigObj
+        const rawOrigNorm = rawOrigObj
           ? (deepClone(rawOrigObj) as Record<string, unknown>)
           : rawOp.original_value === null
           ? null
           : currentOfficial;
-
-        candidateVal =
+        const rawCandNorm =
           rawCandObj && op !== 'remove'
             ? (deepClone(rawCandObj) as Record<string, unknown>)
             : null;
+        if (collection === 'characters') {
+          stripLegacyChaFromCharacter(rawOrigNorm);
+          stripLegacyChaFromCharacter(rawCandNorm);
+        }
+        originalVal = rawOrigNorm;
+        candidateVal = rawCandNorm;
       }
 
       if ((op === 'add' || op === 'modify') && !candidateVal) {
@@ -1012,6 +1017,19 @@ export function computeFieldDiffs(
 /**
  * 将单条候选操作合并到项目副本上（保留未知字段、支持 modify 的部分字段选取与 accepted_fields 双名兼容）。
  */
+function stripLegacyChaFromCharacter(rec: Record<string, unknown> | null | undefined): void {
+  if (!rec || !isPlainObject(rec.six_stats)) return;
+  const st = rec.six_stats as Record<string, unknown>;
+  if (!('cha' in st)) return;
+  const { cha, ...rest } = st;
+  const div =
+    rest.div !== undefined && rest.div !== null ? rest.div : cha !== undefined ? cha : null;
+  rec.six_stats = {
+    ...rest,
+    div,
+  };
+}
+
 export function applyCandidateItemToProject(
   project: CthulhuAbyssProject,
   item: DshCandidateItem
@@ -1176,6 +1194,10 @@ export function applyCandidateItemToProject(
     } else {
       // op === 'modify' on a non-existent target_id must NOT silently insert a new record
       return next;
+    }
+
+    if (savedRecord && item.collection === 'characters') {
+      stripLegacyChaFromCharacter(savedRecord as Record<string, unknown>);
     }
 
     (next.databases[item.collection] as WorkbenchRecordBase[]) = arr;

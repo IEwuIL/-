@@ -88,11 +88,13 @@ export function createBlankRecordTemplate(
     case 'classes':
       return {
         ...base,
+        role: 'ad_melee',
+        weapon_types: ['melee_weapons'],
         ...(isCaProject
-          ? { role: 'melee_dps', weapon_types: ['blade'] }
+          ? {}
           : {
-              role_positioning: '',
-              allowed_equipment_tags: [],
+              role_positioning: 'ad_melee',
+              allowed_equipment_tags: ['melee_weapons'],
               weapon_restrictions: [],
               skill_ids: [],
               class_attributes: {},

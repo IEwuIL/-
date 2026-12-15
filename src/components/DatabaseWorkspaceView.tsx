@@ -65,7 +65,7 @@ const COLLECTION_GROUPS: Array<{
 }> = [
   {
     title: '核心数值与构筑',
-    keys: ['monsters', 'characters', 'equipments', 'skills', 'buffs'],
+    keys: ['monsters', 'characters', 'classes', 'equipments', 'skills', 'buffs'],
   },
   {
     title: '道具与材料',
@@ -100,6 +100,21 @@ const SUB_FILTER_LABELS: Record<string, string> = {
   normal: '普通',
   elite: '精英',
   boss: '首领',
+  ad_melee: '物理近战',
+  ap_melee: '法术近战',
+  ad_ranged: '物理远程',
+  ap_ranged: '法术远程',
+  ad_tank: '物理坦克',
+  ap_healer: '魔法治疗',
+  ad_control: '物理控场',
+  ap_control: '魔法控场',
+  melee_dps: '物理近战（旧）',
+  magic_melee: '法术近战（旧）',
+  ranged_dps: '物理远程（旧）',
+  magic_ranged: '法术远程（旧）',
+  tank: '物理坦克（旧）',
+  healer: '魔法治疗（旧）',
+  control: '物理控场（旧）',
   ...Object.fromEntries(ITEM_MATERIAL_CATEGORIES.map((c) => [c.value, c.label])),
 };
 
@@ -332,6 +347,8 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
     records.forEach((r) => {
       if (activeCollection === 'equipments' && typeof r.equipment_kind === 'string' && r.equipment_kind) {
         opts.add(r.equipment_kind);
+      } else if (activeCollection === 'classes' && typeof r.role === 'string' && r.role) {
+        opts.add(r.role);
       } else if (activeCollection === 'buffs' && typeof r.polarity === 'string' && r.polarity) {
         opts.add(r.polarity);
       } else if (typeof r.category === 'string' && r.category) {
@@ -356,6 +373,8 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
         const val =
           activeCollection === 'equipments'
             ? rec.equipment_kind
+            : activeCollection === 'classes'
+            ? rec.role
             : activeCollection === 'buffs'
             ? rec.polarity
             : rec.category ?? rec.node_kind ?? rec.altar_kind;

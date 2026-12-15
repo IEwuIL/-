@@ -1172,8 +1172,8 @@ export function exportWorkbenchToCaContract(project: CthulhuAbyssProject): {
       display_name: ch.name?.trim() || ch.id,
       ...(ch.name_en?.trim() ? { name_en: ch.name_en.trim() } : {}),
       class_id: ch.class_id || 'warrior',
-      role: ch.role || 'melee_dps',
-      weapon_type: ch.weapon_type || ch.allowed_weapon_types?.[0] || 'blade',
+      role: ch.role || 'ad_melee',
+      weapon_type: ch.weapon_type || ch.allowed_weapon_types?.[0] || 'melee_weapons',
       artifact_id:
         ch.artifact_id !== undefined
           ? ch.artifact_id || null
@@ -1214,12 +1214,12 @@ export function exportWorkbenchToCaContract(project: CthulhuAbyssProject): {
         ? cls.weapon_types
         : Array.isArray(cls.allowed_equipment_tags) && cls.allowed_equipment_tags.length > 0
         ? (cls.allowed_equipment_tags.filter((t) => CA_WEAPON_TYPES.has(t)) as CaWeaponType[])
-        : (['blade'] as CaWeaponType[]);
+        : (['melee_weapons'] as CaWeaponType[]);
     const out: Record<string, unknown> = {
       id: cls.id,
       display_name: cls.name?.trim() || cls.id,
-      role: cls.role && CA_ROLES.has(cls.role) ? cls.role : 'melee_dps',
-      weapon_types: wt.length > 0 ? wt : ['blade'],
+      role: cls.role && CA_ROLES.has(cls.role) ? cls.role : 'ad_melee',
+      weapon_types: wt.length > 0 ? wt : ['melee_weapons'],
     };
     if (cls.description?.trim()) out.description = cls.description.trim();
     return out;

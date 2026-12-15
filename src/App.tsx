@@ -1541,9 +1541,9 @@ export default function App() {
           {(
             [
               ['editor', '地图编辑'],
+              ['database', '数据库'],
               ['puzzle', '迷宫谜题'],
               ['viewport3d', '3D 预览'],
-              ['database', '数据库'],
               ['systems', '遭遇与资源'],
               [
                 'dsh',

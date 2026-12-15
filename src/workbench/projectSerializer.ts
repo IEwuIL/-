@@ -400,6 +400,25 @@ function migrateLegacyMapToWorkbench(
   return { ok: true, project: migrated, unknownFields };
 }
 
+function migrateLegacyCharacterSixStats(ch: unknown): unknown {
+  if (!isPlainObject(ch) || !isPlainObject(ch.six_stats)) return ch;
+  if (!('cha' in ch.six_stats)) return ch;
+  const { cha, ...restStats } = ch.six_stats;
+  const div =
+    restStats.div !== undefined && restStats.div !== null
+      ? restStats.div
+      : cha !== undefined
+      ? cha
+      : null;
+  return {
+    ...ch,
+    six_stats: {
+      ...restStats,
+      div,
+    },
+  };
+}
+
 /**
  * 统一项目数据导入入口：
  * 1. 严格解析 JSON 与 Schema 版本，绝不通过静默回退掩盖错误；
@@ -576,6 +595,11 @@ export function importWorkbenchProject(rawJson: string): ImportWorkbenchResult {
     if (preservedDatabases[desc.key] === undefined) {
       preservedDatabases[desc.key] = [];
     }
+  }
+  if (Array.isArray(preservedDatabases.characters)) {
+    preservedDatabases.characters = preservedDatabases.characters.map(
+      migrateLegacyCharacterSixStats
+    ) as WorkbenchDatabases['characters'];
   }
 
   const rawMap = workingObj.map as Record<string, unknown>;
