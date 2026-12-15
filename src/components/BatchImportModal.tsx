@@ -214,7 +214,7 @@ export const BatchImportModal: React.FC<BatchImportModalProps> = ({
                 <span>缺失 ID 时自动按 {collectionInfo?.defaultPrefix}-001 顺延分配</span>
               </label>
               <label className="flex items-center gap-1.5">
-                <span>同 ID 冲突策略：</span>
+                <span>同标识冲突策略 (ID)：</span>
                 <select
                   value={duplicateIdPolicy}
                   onChange={(e) => setDuplicateIdPolicy(e.target.value as 'error' | 'overwrite')}
@@ -288,12 +288,12 @@ export const BatchImportModal: React.FC<BatchImportModalProps> = ({
                         onChange={(e) => handleMappingChange(header, e.target.value)}
                         className="max-w-[190px] px-2 py-1 rounded bg-[#151c2c] border border-white/12 text-[11px] text-slate-100"
                       >
-                        <option value={`__custom__:${header}`}>保留为扩展字段 ({header})</option>
+                        <option value={`__custom__:${header}`}>保留为扩展字段</option>
                         <option value="__skip__">忽略该列</option>
                         <optgroup label="标准模型字段">
                           {fieldSpecs.map((sp) => (
                             <option key={sp.key} value={sp.key}>
-                              {sp.label} ({sp.key})
+                              {sp.label}
                             </option>
                           ))}
                         </optgroup>

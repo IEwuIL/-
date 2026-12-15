@@ -19,7 +19,6 @@ import {
   AltarRecord,
   BuffRecord,
   CharacterRecord,
-  ClassRecord,
   createBlankRecordTemplate,
   CthulhuAbyssProject,
   DATABASE_COLLECTIONS,
@@ -36,6 +35,15 @@ import {
   WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
 } from '../workbench';
+import {
+  ACCESSORY_QUALITY_OPTIONS,
+  CA_MATERIAL_LINE_OPTIONS,
+  CA_QUALITY_OPTIONS,
+  CA_ROLE_OPTIONS,
+  CA_SLOT_OPTIONS,
+  CA_WEAPON_TYPE_OPTIONS,
+  EQUIPMENT_QUALITY_OPTIONS,
+} from './DatabaseEntityDetailSections';
 import {
   defaultModelForAltarKind,
   defaultTintForAltarKind,
@@ -401,10 +409,10 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
   const [itemSubtype, setItemSubtype] = useState('potion');
   const [keyColor, setKeyColor] = useState<KeyColor>('none');
 
-  // Generic DB starter fields (characters / classes / equipments / skills / buffs / materials / encounters / shops / quests)
-  const [genericRole, setGenericRole] = useState('melee_dps');
+  // Generic DB starter fields (characters / equipments / skills / buffs / materials / encounters / shops / quests)
+  const [genericRole, setGenericRole] = useState('ad_melee');
   const [genericSecondary, setGenericSecondary] = useState('');
-  const [genericTertiary, setGenericTertiary] = useState('common');
+  const [genericTertiary, setGenericTertiary] = useState('melee_weapons');
   const [genericNumber, setGenericNumber] = useState<number>(1);
   const [genericBool, setGenericBool] = useState<boolean>(false);
 
@@ -415,7 +423,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
   ) => {
     setName(rec?.name ?? '');
     setNameEn(typeof rec?.name_en === 'string' ? rec.name_en : '');
-    setDescription(rec?.description ?? '');
+    setDescription(rec?.notes ?? rec?.description ?? '');
     setDraftStatus(rec?.draft_status === 'confirmed' ? 'confirmed' : 'draft');
 
     if (col === 'monsters') {
@@ -487,13 +495,9 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
       setValue(typeof it?.value === 'number' ? it.value : 1);
     } else if (col === 'characters') {
       const c = rec as CharacterRecord | null;
-      setGenericRole(c?.role || 'melee_dps');
-      setGenericSecondary(c?.class_id || project.databases.classes[0]?.id || '');
-      setGenericTertiary(c?.weapon_type || 'blade');
-    } else if (col === 'classes') {
-      const cl = rec as ClassRecord | null;
-      setGenericRole(cl?.role || 'melee_dps');
-      setGenericSecondary(cl?.role_positioning || '');
+      setGenericRole(c?.role || 'ad_melee');
+      setGenericSecondary('');
+      setGenericTertiary(c?.weapon_type || 'melee_weapons');
     } else if (col === 'equipments') {
       const eq = rec as EquipmentRecord | null;
       setGenericRole(eq?.equipment_kind || 'weapon');
@@ -504,6 +508,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
       setGenericSecondary(sk?.owner_character_id || project.databases.characters[0]?.id || '');
       setGenericNumber(typeof sk?.learn_level === 'number' ? sk.learn_level : 1);
       setGenericRole(sk?.target || 'enemy_single');
+      setGenericTertiary(sk?.skill_kind || 'active');
     } else if (col === 'buffs') {
       const bf = rec as BuffRecord | null;
       setGenericRole(bf?.polarity || 'buff');
@@ -740,7 +745,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         id: autoPreviewId,
         name: finalName,
         ...(nameEn.trim() ? { name_en: nameEn.trim() } : {}),
-        description: description.trim() || undefined,
+        notes: description.trim() || undefined,
         category: isBoss ? 'boss' : monCategory,
         model_id: modelId,
         tint_color: tintColor,
@@ -776,7 +781,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         id: autoPreviewId,
         name: finalName,
         ...(nameEn.trim() ? { name_en: nameEn.trim() } : {}),
-        description: description.trim() || undefined,
+        notes: description.trim() || undefined,
         node_kind: nodeKind,
         model_id: resolvedModel,
         tint_color: tintColor,
@@ -800,7 +805,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         id: autoPreviewId,
         name: finalName,
         ...(nameEn.trim() ? { name_en: nameEn.trim() } : {}),
-        description: description.trim() || undefined,
+        notes: description.trim() || undefined,
         altar_kind: altarKind,
         model_id: defaultModelForAltarKind(altarKind),
         tint_color: tintColor,
@@ -819,7 +824,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         id: autoPreviewId,
         name: finalName,
         ...(nameEn.trim() ? { name_en: nameEn.trim() } : {}),
-        description: description.trim() || undefined,
+        notes: description.trim() || undefined,
         item_subtype: itemSubtype,
         key_color: itemSubtype === 'key' ? keyColor : 'none',
         model_id: modelId,
@@ -829,26 +834,20 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
       };
       onSave(col, rec, isNew);
     } else {
-      // Remaining 9 DB collections (characters, classes, equipments, skills, buffs, materials, encounters, shops, quests)
+      // Remaining DB collections (characters, equipments, skills, buffs, materials, encounters, shops, quests)
       const rec: WorkbenchRecordBase = {
         ...baseTemplate,
         id: autoPreviewId,
         name: finalName,
         name_en: nameEn.trim() || undefined,
-        description: description.trim() || undefined,
+        notes: description.trim() || undefined,
         draft_status: draftStatus,
       };
 
       if (col === 'characters') {
         Object.assign(rec, {
           role: genericRole,
-          class_id: genericSecondary,
           weapon_type: genericTertiary,
-        });
-      } else if (col === 'classes') {
-        Object.assign(rec, {
-          role: genericRole,
-          role_positioning: genericSecondary,
         });
       } else if (col === 'equipments') {
         Object.assign(rec, {
@@ -858,6 +857,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
         });
       } else if (col === 'skills') {
         Object.assign(rec, {
+          skill_kind: genericTertiary || 'active',
           owner_character_id: genericSecondary,
           learn_level: genericNumber,
           target: genericRole,
@@ -942,7 +942,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             <p className="text-[11px] font-mono-tabular text-slate-400 mt-0.5">
               {isBrushMode
                 ? `实体标识: ${autoPreviewId}`
-                : `自动稳定 ID: ${autoPreviewId}`}
+                : `自动稳定标识 (ID): ${autoPreviewId}`}
             </p>
           </div>
           <button
@@ -1054,7 +1054,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             }
           >
             <label className="text-slate-300 space-y-1 block">
-              <span>{isBrushMode ? '实体名称' : '中文名称 (name)'}</span>
+              <span>{isBrushMode ? '实体名称' : '中文名 (name_zh)'}</span>
               <input
                 ref={nameInputRef}
                 type="text"
@@ -1135,13 +1135,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     onChange={(e) => setDoorLockType(e.target.value as LockType)}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                   >
-                    <option value="yellow">黄锁 (yellow)</option>
-                    <option value="blue">蓝锁 (blue)</option>
-                    <option value="red">红锁 (red)</option>
-                    <option value="gold">金锁 (gold)</option>
-                    <option value="rainbow">彩锁 (rainbow)</option>
-                    <option value="iron">铁栅门 (iron)</option>
-                    <option value="none">无锁 (none)</option>
+                    <option value="yellow">黄锁</option>
+                    <option value="blue">蓝锁</option>
+                    <option value="red">红锁</option>
+                    <option value="gold">金锁</option>
+                    <option value="rainbow">彩锁</option>
+                    <option value="iron">铁栅门</option>
+                    <option value="none">无锁</option>
                   </select>
                 </label>
               )}
@@ -1149,18 +1149,18 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               {activeEditingModelMeta?.object_type === 'stairs' && (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-slate-300 space-y-1 block">
-                    <span>楼梯方向</span>
+                    <span>楼梯方向 (direction)</span>
                     <select
                       value={stairDirection}
                       onChange={(e) => setStairDirection(e.target.value as 'up' | 'down')}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="up">上楼 (up)</option>
-                      <option value="down">下楼 (down)</option>
+                      <option value="up">上楼</option>
+                      <option value="down">下楼</option>
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>目标楼层 ID</span>
+                    <span>目标楼层标识 (ID)</span>
                     <input
                       type="text"
                       list="modal-floor-id-list"
@@ -1187,12 +1187,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     onChange={(e) => setKeyColor(e.target.value as KeyColor)}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                   >
-                    <option value="yellow">黄钥匙 (yellow)</option>
-                    <option value="blue">蓝钥匙 (blue)</option>
-                    <option value="red">红钥匙 (red)</option>
-                    <option value="gold">金钥匙 (gold)</option>
-                    <option value="rainbow">彩钥匙 (rainbow)</option>
-                    <option value="none">通用 (none)</option>
+                    <option value="yellow">黄钥匙</option>
+                    <option value="blue">蓝钥匙</option>
+                    <option value="red">红钥匙</option>
+                    <option value="gold">金钥匙</option>
+                    <option value="rainbow">彩钥匙</option>
+                    <option value="none">通用</option>
                   </select>
                 </label>
               )}
@@ -1204,7 +1204,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             <>
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-slate-300 space-y-1 block">
-                  <span>3D 模型</span>
+                  <span>三维模型 (3D 模型)</span>
                   <select
                     value={modelId}
                     onChange={(e) => {
@@ -1237,13 +1237,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   >
                     <option value="minion">普通怪物</option>
                     <option value="elite">精英怪物</option>
-                    <option value="boss">区域 Boss</option>
+                    <option value="boss">区域首领</option>
                   </select>
                 </label>
               </div>
               <div className="grid grid-cols-4 gap-2">
                 <label className="text-slate-400 space-y-1">
-                  <span>HP</span>
+                  <span>生命 (HP)</span>
                   <input
                     type="number"
                     value={hp}
@@ -1309,8 +1309,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     }}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                   >
-                    <option value="chest">宝箱 (普通/白银/黄金/彩虹/Boss红)</option>
-                    <option value="spring">圣泉 (伊西斯 / 努特)</option>
+                    <option value="chest">宝箱（普通/白银/黄金/彩虹/首领红）</option>
+                    <option value="spring">圣泉（伊西斯 / 努特）</option>
                     <option value="corpse">冒险者遗骸 / 尸体</option>
                     <option value="resource">通用资源袋</option>
                   </select>
@@ -1332,7 +1332,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       <option value="silver">白银宝箱</option>
                       <option value="gold">黄金宝箱</option>
                       <option value="rainbow">彩虹宝箱</option>
-                      <option value="boss_red">Boss 红色宝箱</option>
+                      <option value="boss_red">首领红色宝箱</option>
                     </select>
                   </label>
                 ) : nodeKind === 'spring' ? (
@@ -1348,8 +1348,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       }}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="isis">伊西斯圣泉 (Isis)</option>
-                      <option value="nut">努特圣泉 (Nut)</option>
+                      <option value="isis">伊西斯圣泉</option>
+                      <option value="nut">努特圣泉</option>
                     </select>
                   </label>
                 ) : (
@@ -1377,7 +1377,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       <option value="">无需钥匙</option>
                       {project.databases.items.map((it) => (
                         <option key={it.id} value={it.id}>
-                          {it.name} ({it.id})
+                          {it.name || '未命名道具'}
                         </option>
                       ))}
                     </select>
@@ -1440,10 +1440,10 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   }}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                 >
-                  <option value="curse">诅咒祭坛 (Curse Altar)</option>
-                  <option value="blessing">祝福祭坛 (Blessing Altar)</option>
-                  <option value="demon">恶魔祭坛 (Demon Altar)</option>
-                  <option value="goddess">女神祭坛 (Goddess Altar)</option>
+                  <option value="curse">诅咒祭坛</option>
+                  <option value="blessing">祝福祭坛</option>
+                  <option value="demon">恶魔祭坛</option>
+                  <option value="goddess">女神祭坛</option>
                 </select>
               </label>
               <div className="grid grid-cols-3 gap-2">
@@ -1502,12 +1502,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   onChange={(e) => setItemSubtype(e.target.value)}
                   className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
                 >
-                  <option value="key">钥匙 (key)</option>
-                  <option value="potion">药水 (potion)</option>
-                  <option value="gem">宝石 (gem)</option>
-                  <option value="weapon">武器 (weapon)</option>
-                  <option value="shield">防具 (shield)</option>
-                  <option value="pouch">杂物袋 (pouch)</option>
+                  <option value="key">钥匙</option>
+                  <option value="potion">药水</option>
+                  <option value="gem">宝石</option>
+                  <option value="weapon">武器</option>
+                  <option value="shield">防具</option>
+                  <option value="pouch">杂物袋</option>
                 </select>
               </label>
               {itemSubtype === 'key' ? (
@@ -1540,12 +1540,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             </div>
           )}
 
-          {/* DB Entity: Generic 9 collections */}
+          {/* DB Entity: Generic collections */}
           {!isBrushMode && !is3DEntityCollection(effectiveDbCollection) && (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-slate-300 space-y-1 block">
-                  <span>英文名 / 代码名 (name_en)</span>
+                  <span>英文名 (name_en)</span>
                   <input
                     type="text"
                     value={nameEn}
@@ -1555,14 +1555,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   />
                 </label>
                 <label className="text-slate-300 space-y-1 block">
-                  <span>草稿状态</span>
+                  <span>草稿状态 (draft_status)</span>
                   <select
                     value={draftStatus}
                     onChange={(e) => setDraftStatus(e.target.value as RecordDraftStatus)}
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                   >
-                    <option value="draft">设计草稿 (draft)</option>
-                    <option value="confirmed">已定稿 (confirmed)</option>
+                    <option value="draft">设计草稿</option>
+                    <option value="confirmed">已定稿</option>
                   </select>
                 </label>
               </div>
@@ -1570,42 +1570,85 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               {effectiveDbCollection === 'equipments' && (
                 <div className="grid grid-cols-3 gap-2">
                   <label className="text-slate-300 space-y-1 block">
-                    <span>装备类型</span>
+                    <span>装备类型 (equipment_kind)</span>
                     <select
                       value={genericRole}
-                      onChange={(e) => setGenericRole(e.target.value)}
+                      onChange={(e) => {
+                        const kind = e.target.value;
+                        setGenericRole(kind);
+                        setGenericSecondary(
+                          kind === 'weapon' ? 'weapon' : kind === 'accessory' ? 'ring' : 'top'
+                        );
+                        if (
+                          kind === 'accessory' &&
+                          genericTertiary !== 'excellent' &&
+                          genericTertiary !== 'epic' &&
+                          genericTertiary !== 'artifact'
+                        ) {
+                          setGenericTertiary('excellent');
+                        }
+                      }}
                       className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="weapon">武器 (weapon)</option>
-                      <option value="armor">护甲 (armor)</option>
-                      <option value="accessory">饰品 (accessory)</option>
-                      <option value="artifact">神器 (artifact)</option>
+                      <option value="weapon">武器</option>
+                      <option value="armor">防具</option>
+                      <option value="accessory">饰品</option>
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>装备槽位</span>
+                    <span>装备槽位 (slot)</span>
                     <select
                       value={genericSecondary || 'weapon'}
-                      onChange={(e) => setGenericSecondary(e.target.value)}
+                      onChange={(e) => {
+                        const sl = e.target.value;
+                        setGenericSecondary(sl);
+                        const nextKind =
+                          sl === 'weapon'
+                            ? 'weapon'
+                            : sl === 'ring' || sl === 'amulet' || sl === 'collar'
+                            ? 'accessory'
+                            : 'armor';
+                        setGenericRole(nextKind);
+                        if (
+                          nextKind === 'accessory' &&
+                          genericTertiary !== 'excellent' &&
+                          genericTertiary !== 'epic' &&
+                          genericTertiary !== 'artifact'
+                        ) {
+                          setGenericTertiary('excellent');
+                        }
+                      }}
                       className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="weapon">主手 (weapon)</option>
-                      <option value="armor">护甲 (armor)</option>
-                      <option value="accessory_1">饰品 (accessory_1)</option>
-                      <option value="artifact">神器 (artifact)</option>
+                      {CA_SLOT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>品质</span>
+                    <span>品质 (quality)</span>
                     <select
-                      value={genericTertiary}
+                      value={
+                        genericRole === 'accessory' &&
+                        genericTertiary !== 'excellent' &&
+                        genericTertiary !== 'epic' &&
+                        genericTertiary !== 'artifact'
+                          ? 'excellent'
+                          : genericTertiary || 'common'
+                      }
                       onChange={(e) => setGenericTertiary(e.target.value)}
                       className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="common">普通 (common)</option>
-                      <option value="rare">稀有 (rare)</option>
-                      <option value="epic">史诗 (epic)</option>
-                      <option value="legendary">传说 (legendary)</option>
+                      {(genericRole === 'accessory'
+                        ? ACCESSORY_QUALITY_OPTIONS
+                        : EQUIPMENT_QUALITY_OPTIONS
+                      ).map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -1614,30 +1657,29 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               {effectiveDbCollection === 'characters' && (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-slate-300 space-y-1 block">
-                    <span>战斗定位 (role)</span>
+                    <span>职能定位 (role)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="melee_dps">近战输出 (melee_dps)</option>
-                      <option value="ranged_dps">远程输出 (ranged_dps)</option>
-                      <option value="tank">前排承伤 (tank)</option>
-                      <option value="healer">治疗支援 (healer)</option>
-                      <option value="control">控制辅助 (control)</option>
+                      {CA_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>所属职业 (class_id)</span>
+                    <span>武器类型 (weapon_type)</span>
                     <select
-                      value={genericSecondary}
-                      onChange={(e) => setGenericSecondary(e.target.value)}
+                      value={genericTertiary || 'melee_weapons'}
+                      onChange={(e) => setGenericTertiary(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="">（待定）</option>
-                      {project.databases.classes.map((cl) => (
-                        <option key={cl.id} value={cl.id}>
-                          {cl.name || cl.id}
+                      {CA_WEAPON_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
                         </option>
                       ))}
                     </select>
@@ -1646,30 +1688,42 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               )}
 
               {effectiveDbCollection === 'skills' && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
                   <label className="text-slate-300 space-y-1 block">
-                    <span>归属角色</span>
+                    <span>技能分类 (skill_kind)</span>
+                    <select
+                      value={genericTertiary || 'active'}
+                      onChange={(e) => setGenericTertiary(e.target.value)}
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    >
+                      <option value="active">常规技能</option>
+                      <option value="trait">特性</option>
+                      <option value="divine_trait">神性</option>
+                    </select>
+                  </label>
+                  <label className="text-slate-300 space-y-1 block">
+                    <span>归属角色 (owner_character_id)</span>
                     <select
                       value={genericSecondary}
                       onChange={(e) => setGenericSecondary(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
                       <option value="">（通用 / 待定）</option>
                       {project.databases.characters.map((ch) => (
                         <option key={ch.id} value={ch.id}>
-                          {ch.name || ch.id}
+                          {ch.name || '未命名角色'}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>习得等级</span>
+                    <span>习得等级 (learn_level)</span>
                     <input
                       type="number"
                       min={1}
                       value={genericNumber}
                       onChange={(e) => setGenericNumber(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
                     />
                   </label>
                 </div>
@@ -1684,13 +1738,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       onChange={(e) => setGenericRole(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="buff">正面增益 (buff)</option>
-                      <option value="debuff">负面减益 (debuff)</option>
-                      <option value="curse">深渊诅咒 (curse)</option>
+                      <option value="buff">正面增益</option>
+                      <option value="debuff">负面减益</option>
+                      <option value="curse">深渊诅咒</option>
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>持续规则</span>
+                    <span>持续规则 (duration)</span>
                     <input
                       type="text"
                       value={genericSecondary}
@@ -1705,27 +1759,31 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               {effectiveDbCollection === 'materials' && (
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-slate-300 space-y-1 block">
-                    <span>锻造材料线</span>
+                    <span>锻造材料线 (material_line)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="weapon">武器锻造线</option>
-                      <option value="armor">防具锻造线</option>
-                      <option value="common">通用材料</option>
+                      {CA_MATERIAL_LINE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <label className="text-slate-300 space-y-1 block">
-                    <span>品质</span>
+                    <span>品质 (quality)</span>
                     <select
-                      value={genericTertiary}
+                      value={genericTertiary || 'common'}
                       onChange={(e) => setGenericTertiary(e.target.value)}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
                     >
-                      <option value="common">普通 (common)</option>
-                      <option value="rare">稀有 (rare)</option>
-                      <option value="epic">史诗 (epic)</option>
+                      {CA_QUALITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -1735,13 +1793,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
           {!isBrushMode && (
             <label className="text-slate-300 space-y-1 block">
-              <span>设计备注（可选）</span>
+              <span>内部备注 (notes)</span>
               <textarea
-                rows={2}
+                rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="记录触发剧情、数值意图或 Godot 4 脚本挂载提示..."
-                className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white resize-none"
+                placeholder="填写内部备注、标签、条目设定说明或协作注释..."
+                className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white resize-y"
               />
             </label>
           )}

@@ -65,7 +65,7 @@ const COLLECTION_GROUPS: Array<{
 }> = [
   {
     title: '核心数值与构筑',
-    keys: ['monsters', 'characters', 'classes', 'equipments', 'skills', 'buffs'],
+    keys: ['monsters', 'characters', 'equipments', 'skills', 'buffs'],
   },
   {
     title: '道具与材料',
@@ -76,6 +76,32 @@ const COLLECTION_GROUPS: Array<{
     keys: ['encounters', 'chests_and_nodes', 'altars', 'shops', 'quests'],
   },
 ];
+
+const SUB_FILTER_LABELS: Record<string, string> = {
+  weapon: '武器',
+  armor: '防具',
+  accessory: '饰品',
+  buff: '增益',
+  debuff: '减益',
+  neutral: '中性机制',
+  abnormal_buff: '异常增益',
+  abnormal_state: '异常状态',
+  trait: '特质/常驻特性',
+  artifact_state: '神器状态',
+  chest: '宝箱',
+  spring: '圣泉',
+  corpse: '遗骸',
+  resource: '资源点',
+  blessing: '祝福祭坛',
+  curse: '诅咒祭坛',
+  demon: '恶魔祭坛',
+  goddess: '女神祭坛',
+  minion: '普通',
+  normal: '普通',
+  elite: '精英',
+  boss: '首领',
+  ...Object.fromEntries(ITEM_MATERIAL_CATEGORIES.map((c) => [c.value, c.label])),
+};
 
 function triggerCsvDownload(filename: string, csvText: string) {
   const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
@@ -121,7 +147,6 @@ function summarizeRecord(
       break;
     }
     case 'characters': {
-      if (typeof rec.class_id === 'string' && rec.class_id) parts.push(`职业 ${rec.class_id}`);
       if (typeof rec.role === 'string' && rec.role) parts.push(rec.role);
       if (typeof rec.weapon_type === 'string' && rec.weapon_type) parts.push(rec.weapon_type);
       const art = typeof rec.artifact_id === 'string' ? rec.artifact_id : rec.exclusive_artifact_id;
@@ -680,7 +705,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 </span>
               </h2>
               <div className="text-[11px] font-mono-tabular text-slate-500">
-                ID 前缀: {activeColDesc.defaultPrefix}-001
+                标识前缀 (ID): {activeColDesc.defaultPrefix}-001
               </div>
             </div>
             <button
@@ -724,7 +749,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <option value="all">全部分类</option>
                 {subFilterOptions.map((opt) => (
                   <option key={opt} value={opt}>
-                    {opt}
+                    {SUB_FILTER_LABELS[opt] ?? '自定义分类'}
                   </option>
                 ))}
               </select>
@@ -735,7 +760,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               onChange={(e) => setSortBy(e.target.value as 'id' | 'name' | 'status')}
               className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-200"
             >
-              <option value="id">按 ID 排序</option>
+              <option value="id">按编号排序</option>
               <option value="name">按名称排序</option>
               <option value="status">草稿优先</option>
             </select>
@@ -1037,7 +1062,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">中文名称 (name)</span>
+                    <span className="text-slate-400">中文名 (name_zh)</span>
                     <input
                       ref={nameInputRef}
                       type="text"
@@ -1048,7 +1073,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">英文名称 / 代码名 (name_en)</span>
+                    <span className="text-slate-400">英文名 (name_en)</span>
                     <input
                       type="text"
                       value={typeof activeRecord.name_en === 'string' ? activeRecord.name_en : ''}
@@ -1059,34 +1084,29 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   </label>
                 </div>
 
-                <StringListInput
-                  label="标签 (tags)"
-                  values={activeRecord.tags}
-                  onChange={(next) => handlePatchActiveRecord({ tags: next })}
-                />
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <label className="space-y-1 block">
-                    <span className="text-slate-400">条目描述 (description)</span>
-                    <textarea
-                      rows={2}
-                      value={activeRecord.description ?? ''}
-                      placeholder="设定说明或策划描述..."
-                      onChange={(e) => handlePatchActiveRecord({ description: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-                    />
-                  </label>
-                  <label className="space-y-1 block">
-                    <span className="text-slate-400">内部设计备注 (notes)</span>
-                    <textarea
-                      rows={2}
-                      value={activeRecord.notes ?? ''}
-                      placeholder="待办记录、数值调整理由或 DSH 协作注释..."
-                      onChange={(e) => handlePatchActiveRecord({ notes: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-                    />
-                  </label>
-                </div>
+                <label className="space-y-1 block">
+                  <span className="text-slate-400">内部备注 (notes)</span>
+                  <textarea
+                    rows={4}
+                    value={
+                      activeRecord.notes !== undefined
+                        ? activeRecord.notes
+                        : [
+                            typeof activeRecord.description === 'string'
+                              ? activeRecord.description.trim()
+                              : '',
+                            Array.isArray(activeRecord.tags) && activeRecord.tags.length > 0
+                              ? activeRecord.tags.join('、')
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join('\n')
+                    }
+                    placeholder="填写内部备注、标签、条目设定说明或协作注释..."
+                    onChange={(e) => handlePatchActiveRecord({ notes: e.target.value })}
+                    className="w-full px-3 py-2 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 resize-y"
+                  />
+                </label>
               </div>
 
               {/* Collection-specific detail section */}
@@ -1302,7 +1322,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">草稿状态</span>
+                  <span className="text-slate-400">草稿状态 (draft_status)</span>
                   <select
                     value={batchDraftStatus}
                     onChange={(e) =>
@@ -1311,8 +1331,8 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
                   >
                     <option value="">（保持原值）</option>
-                    <option value="confirmed">已定稿 (confirmed)</option>
-                    <option value="draft">设计草稿 (draft)</option>
+                    <option value="confirmed">已定稿</option>
+                    <option value="draft">设计草稿</option>
                   </select>
                 </label>
 
@@ -1401,7 +1421,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <input
                   type="text"
                   value={batchCustomKey}
-                  placeholder="自定义扩展字段 key（可选）"
+                  placeholder="自定义扩展字段键名 (key，可选)"
                   onChange={(e) => setBatchCustomKey(e.target.value)}
                   className="px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
                 />

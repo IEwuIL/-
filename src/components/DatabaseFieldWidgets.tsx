@@ -4,6 +4,7 @@ import {
   buildProjectIdIndex,
   CthulhuAbyssProject,
   DATABASE_COLLECTIONS,
+  EquipmentForgingBonusRow,
   EquipmentStatModifier,
   WorkbenchDatabaseCollectionKey,
   WorkbenchRecordBase,
@@ -196,12 +197,12 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
           <option value="">（待定 / 未引用）</option>
           {isMissing && (
             <option value={strVal}>
-              {strVal} [缺失引用 - 请重新选择或清理]
+              缺失引用（请重新选择或清理）
             </option>
           )}
           {candidates.map(({ collection, record }) => (
             <option key={record.id} value={record.id}>
-              [{colLabelMap.get(collection)}] {record.name || '未命名'} ({record.id})
+              [{colLabelMap.get(collection)}] {record.name || '未命名对象'}
             </option>
           ))}
         </select>
@@ -226,7 +227,7 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
           </option>
           {availableToAdd.map(({ collection, record }) => (
             <option key={record.id} value={record.id}>
-              [{colLabelMap.get(collection)}] {record.name || '未命名'} ({record.id})
+              [{colLabelMap.get(collection)}] {record.name || '未命名对象'}
             </option>
           ))}
         </select>
@@ -317,7 +318,7 @@ export const FloorReferencePicker: React.FC<FloorReferencePickerProps> = ({
           <option value="">选择楼层关联...</option>
           {available.map((fl) => (
             <option key={fl.floor_id} value={fl.floor_id}>
-              {String(fl.floor_level).padStart(2, '0')}层 · {fl.floor_name} ({fl.floor_id})
+              {String(fl.floor_level).padStart(2, '0')}层 · {fl.floor_name}
             </option>
           ))}
         </select>
@@ -512,32 +513,84 @@ export const EQUIPMENT_STAT_OPTIONS = [
   '物防',
   '魔攻',
   '魔防',
+  '元素亲和',
+  '元素抗性',
   '命中',
   '闪避',
   '速度',
-  '元素',
+  '穿透伤害',
+  '伤害减免',
+  '暴击伤害',
 ] as const;
+
+export const EQUIPMENT_STAT_DISPLAY_LABELS: Record<
+  string,
+  { zh: string; short: string; full: string }
+> = {
+  hp: { zh: '生命', short: '生命 (HP)', full: '生命 (HP / Hit Points)' },
+  pp: { zh: '池量', short: '池量 (PP)', full: '池量 (PP / Power Points)' },
+  物攻: { zh: '物理攻击', short: '物理攻击', full: '物理攻击 (Weapon Attack)' },
+  物防: { zh: '物理防御', short: '物理防御', full: '物理防御 (Weapon Defense)' },
+  魔攻: { zh: '魔法攻击', short: '魔法攻击', full: '魔法攻击 (Magic Attack)' },
+  魔防: { zh: '魔法防御', short: '魔法防御', full: '魔法防御 (Magic Defense)' },
+  元素: { zh: '元素亲和', short: '元素亲和', full: '元素亲和 (Element Affinity)' },
+  元素亲和: { zh: '元素亲和', short: '元素亲和', full: '元素亲和 (Element Affinity)' },
+  元素抗性: { zh: '元素抗性', short: '元素抗性', full: '元素抗性 (Element Resistance)' },
+  命中: { zh: '命中', short: '命中', full: '命中 (Hit Rate)' },
+  闪避: { zh: '闪避', short: '闪避', full: '闪避 (Agility)' },
+  速度: { zh: '速度', short: '速度', full: '速度 (Speed)' },
+  穿透伤害: { zh: '穿透伤害', short: '穿透伤害', full: '穿透伤害 (Soul Penetration)' },
+  伤害减免: { zh: '伤害减免', short: '伤害减免', full: '伤害减免 (Damage Reduction)' },
+  暴击伤害: { zh: '暴击伤害', short: '暴击伤害', full: '暴击伤害 (Critical Damage)' },
+};
 
 const LEGACY_STAT_KEY_ALIAS: Record<string, string> = {
   hp: 'hp',
+  hit_points: 'hp',
   pp: 'pp',
+  power_points: 'pp',
   atk: '物攻',
   patk: '物攻',
   physical_attack: '物攻',
+  weapon_attack: '物攻',
   def: '物防',
   pdef: '物防',
   physical_defense: '物防',
+  weapon_defense: '物防',
   matk: '魔攻',
   magic_attack: '魔攻',
   mdef: '魔防',
   magic_defense: '魔防',
+  element: '元素亲和',
+  element_affinity: '元素亲和',
+  element_resistance: '元素抗性',
   accuracy: '命中',
+  hit_rate: '命中',
   evasion: '闪避',
+  agility: '闪避',
   speed: '速度',
-  element: '元素',
+  soul_penetration: '穿透伤害',
+  damage_reduction: '伤害减免',
+  critical_damage: '暴击伤害',
 };
 
-function sanitizeStatMagnitudeInput(raw: string): string {
+export function getEquipmentMaxBaseStatCount(quality?: string): number {
+  switch (quality) {
+    case 'artifact':
+      return 5;
+    case 'epic':
+      return 4;
+    case 'excellent':
+      return 3;
+    case 'fine':
+      return 2;
+    case 'common':
+    default:
+      return 1;
+  }
+}
+
+export function sanitizeStatMagnitudeInput(raw: string): string {
   const trimmed = raw.replace(/\s+/g, '').replace(/^[+-]/, '');
   const hasPercent = trimmed.endsWith('%');
   const numeric = trimmed.replace(/[^0-9.]/g, '');
@@ -550,12 +603,14 @@ function sanitizeStatMagnitudeInput(raw: string): string {
   return hasPercent ? `${cleanNum}%` : cleanNum;
 }
 
-function modifiersFromLegacyBaseStats(
-  baseStats: Record<string, number | string | null> | undefined
+export function resolveEquipmentStatRows(
+  modifiers: EquipmentStatModifier[] | undefined,
+  legacyBaseStats: Record<string, number | string | null> | undefined
 ): EquipmentStatModifier[] {
-  if (!baseStats || typeof baseStats !== 'object') return [];
+  if (Array.isArray(modifiers)) return modifiers;
+  if (!legacyBaseStats || typeof legacyBaseStats !== 'object') return [];
   const rows: EquipmentStatModifier[] = [];
-  for (const [rawKey, rawVal] of Object.entries(baseStats)) {
+  for (const [rawKey, rawVal] of Object.entries(legacyBaseStats)) {
     const stat = LEGACY_STAT_KEY_ALIAS[rawKey.toLowerCase()] ?? rawKey;
     if (rawVal === null || rawVal === undefined || rawVal === '') {
       rows.push({ stat, op: 'add', value: '' });
@@ -629,6 +684,8 @@ interface EquipmentBaseStatsEditorProps {
   title?: string;
   modifiers: EquipmentStatModifier[] | undefined;
   legacyBaseStats: Record<string, number | string | null> | undefined;
+  maxRows?: number;
+  externalUsedStats?: string[];
   onChange: (
     nextModifiers: EquipmentStatModifier[],
     nextBaseStats: Record<string, number | string | null>
@@ -636,38 +693,46 @@ interface EquipmentBaseStatsEditorProps {
 }
 
 export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> = ({
-  title = '基础属性加成 (base_stats)',
+  title = '基础属性 (Base_Stats)',
   modifiers,
   legacyBaseStats,
+  maxRows,
+  externalUsedStats = [],
   onChange,
 }) => {
-  const [newStat, setNewStat] = useState<string>('物攻');
-  const [newOp, setNewOp] = useState<'add' | 'sub'>('add');
-  const [newValue, setNewValue] = useState<string>('');
+  const [limitHint, setLimitHint] = useState<string | null>(null);
 
-  const rows: EquipmentStatModifier[] = Array.isArray(modifiers)
-    ? modifiers
-    : modifiersFromLegacyBaseStats(legacyBaseStats);
+  const rows: EquipmentStatModifier[] = resolveEquipmentStatRows(modifiers, legacyBaseStats);
+  const usedStats = new Set([
+    ...rows.map((r) => r.stat),
+    ...externalUsedStats.filter(Boolean),
+  ]);
 
   const commitRows = (nextRows: EquipmentStatModifier[]) => {
+    setLimitHint(null);
     onChange(nextRows, summarizeModifiersToBaseStats(nextRows));
   };
 
   const handleQuickAddStat = (stat: string) => {
+    if (typeof maxRows === 'number' && rows.length >= maxRows) {
+      setLimitHint('该物品品质不支持添加更多词条');
+      return;
+    }
+    if (usedStats.has(stat)) return;
     commitRows([...rows, { stat, op: 'add', value: '' }]);
   };
 
-  const handleAddRow = () => {
-    const cleanVal = sanitizeStatMagnitudeInput(newValue);
-    commitRows([
-      ...rows,
-      {
-        stat: newStat,
-        op: newOp,
-        value: cleanVal === '%' ? '' : cleanVal,
-      },
-    ]);
-    setNewValue('');
+  const handleAddButtonClick = () => {
+    if (typeof maxRows === 'number' && rows.length >= maxRows) {
+      setLimitHint('该物品品质不支持添加更多词条');
+      return;
+    }
+    const nextStat = EQUIPMENT_STAT_OPTIONS.find((stat) => !usedStats.has(stat));
+    if (!nextStat) {
+      setLimitHint('所有属性词条均已添加');
+      return;
+    }
+    commitRows([...rows, { stat: nextStat, op: 'add', value: '' }]);
   };
 
   const handleMove = (index: number, delta: -1 | 1) => {
@@ -679,32 +744,40 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
     commitRows(next);
   };
 
+  const availableQuickStats = EQUIPMENT_STAT_OPTIONS.filter((stat) => !usedStats.has(stat));
+
   return (
     <div className="space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-slate-300 font-medium">{title}</span>
         <div className="flex flex-wrap gap-1">
-          {EQUIPMENT_STAT_OPTIONS.map((stat) => (
-            <button
-              key={stat}
-              type="button"
-              onClick={() => handleQuickAddStat(stat)}
-              title={`追加一条「${stat}」属性修正（支持同属性重复叠加）`}
-              className="px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 hover:text-amber-200 border border-white/10 text-[11px] text-slate-200 cursor-pointer"
-            >
-              {stat}
-            </button>
-          ))}
+          {availableQuickStats.map((stat) => {
+            const labelInfo = EQUIPMENT_STAT_DISPLAY_LABELS[stat];
+            return (
+              <button
+                key={stat}
+                type="button"
+                onClick={() => handleQuickAddStat(stat)}
+                title={`添加「${labelInfo?.full ?? stat}」`}
+                className="px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 hover:text-amber-200 border border-white/10 text-[11px] text-slate-200 cursor-pointer"
+              >
+                {labelInfo?.short ?? stat}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {rows.length === 0 ? (
-        <div className="text-[11px] text-slate-500 py-1">
-          暂无属性条目，可点击上方属性标签快速追加，或在下方选择属性、增减方向与数值/百分比后添加。
-        </div>
-      ) : (
+      {rows.length > 0 && (
         <div className="space-y-1.5">
           {rows.map((row, idx) => {
+            const otherUsed = new Set([
+              ...rows.filter((_, i) => i !== idx).map((r) => r.stat),
+              ...externalUsedStats.filter(Boolean),
+            ]);
+            const selectableStats = EQUIPMENT_STAT_OPTIONS.filter(
+              (stat) => stat === row.stat || !otherUsed.has(stat)
+            );
             const isKnownStat = (EQUIPMENT_STAT_OPTIONS as readonly string[]).includes(row.stat);
             return (
               <div
@@ -723,12 +796,16 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     );
                     commitRows(next);
                   }}
-                  className="w-24 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
+                  className="w-40 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
                 >
-                  {!isKnownStat && <option value={row.stat}>{row.stat}</option>}
-                  {EQUIPMENT_STAT_OPTIONS.map((stat) => (
+                  {!isKnownStat && (
+                    <option value={row.stat}>
+                      {EQUIPMENT_STAT_DISPLAY_LABELS[row.stat]?.zh ?? row.stat}
+                    </option>
+                  )}
+                  {selectableStats.map((stat) => (
                     <option key={stat} value={stat}>
-                      {stat}
+                      {EQUIPMENT_STAT_DISPLAY_LABELS[stat]?.zh ?? stat}
                     </option>
                   ))}
                 </select>
@@ -769,7 +846,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     type="button"
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, -1)}
-                    title="上移（提前计算顺序）"
+                    title="上移"
                     className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
@@ -778,7 +855,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     type="button"
                     disabled={idx === rows.length - 1}
                     onClick={() => handleMove(idx, 1)}
-                    title="下移（延后计算顺序）"
+                    title="下移"
                     className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
@@ -798,61 +875,191 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
         </div>
       )}
 
-      {/* 3-input add row: 新建属性键名 + 正负(增加/减少) + 值 */}
-      <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 pt-1">
-        <select
-          value={newStat}
-          onChange={(e) => setNewStat(e.target.value)}
-          aria-label="新建属性键名"
-          className="w-28 shrink-0 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-amber-300"
-        >
-          {EQUIPMENT_STAT_OPTIONS.map((stat) => (
-            <option key={stat} value={stat}>
-              {stat}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={newOp}
-          onChange={(e) => setNewOp(e.target.value === 'sub' ? 'sub' : 'add')}
-          aria-label="正负"
-          className={`w-20 shrink-0 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 ${
-            newOp === 'sub' ? 'text-rose-300' : 'text-emerald-300'
-          }`}
-        >
-          <option value="add">增加</option>
-          <option value="sub">减少</option>
-        </select>
-
-        <input
-          type="text"
-          value={newValue}
-          placeholder="自然数或百分比（如 45 或 5%）"
-          onChange={(e) => setNewValue(sanitizeStatMagnitudeInput(e.target.value))}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              handleAddRow();
-            }
-          }}
-          className="flex-1 min-w-[130px] px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular focus:outline-none focus:border-amber-400"
-        />
-
+      <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <button
           type="button"
-          onClick={handleAddRow}
-          className="flex items-center gap-1 px-2.5 py-1 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer whitespace-nowrap shrink-0"
+          onClick={handleAddButtonClick}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-3 h-3" />
           <span>添加</span>
         </button>
+        {limitHint && (
+          <span className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded px-2.5 py-0.5">
+            {limitHint}
+          </span>
+        )}
       </div>
 
       <p className="text-[11px] text-slate-400 leading-relaxed bg-[#0a0d14]/70 border border-white/8 rounded px-2.5 py-1.5">
-        计算顺序提示：数值的改变顺序是谁在前面，先算谁；同一属性支持重复添加多条（例如先「物攻 增加 35」，再「物攻 增加 5%」，则先 +35 后再按 +5% 结算）。
+        同一个词条仅允许出现一次
       </p>
     </div>
   );
 };
+
+interface EquipmentForgingBonusesEditorProps {
+  quality?: string;
+  baseStatRows: EquipmentStatModifier[];
+  forgingBonuses: EquipmentForgingBonusRow[] | undefined;
+  onChange: (next: EquipmentForgingBonusRow[]) => void;
+}
+
+export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEditorProps> = ({
+  quality,
+  baseStatRows,
+  forgingBonuses,
+  onChange,
+}) => {
+  const [noticeText, setNoticeText] = useState<string | null>(null);
+  const rows: EquipmentForgingBonusRow[] = Array.isArray(forgingBonuses) ? forgingBonuses : [];
+
+  const handleAddPerLevelBonuses = () => {
+    if (baseStatRows.length === 0) {
+      setNoticeText('该物品还没有设定基础属性');
+      return;
+    }
+    const expectedCount = getEquipmentMaxBaseStatCount(quality);
+    if (baseStatRows.length !== expectedCount) {
+      setNoticeText(
+        '该物品品质与词条量不符\n神器5条、史诗4条、精良3条、优秀2条、凡品1条'
+      );
+      return;
+    }
+
+    setNoticeText(null);
+    const existingByStat = new Map(rows.map((r) => [r.stat, r]));
+    const synced: EquipmentForgingBonusRow[] = baseStatRows.map((base) => {
+      const prev = existingByStat.get(base.stat);
+      if (prev) {
+        const paddedLevels = Array.from({ length: 10 }, (_, i) => prev.levels?.[i] ?? '');
+        return {
+          stat: base.stat,
+          op: prev.op ?? base.op,
+          levels: paddedLevels,
+        };
+      }
+      return {
+        stat: base.stat,
+        op: base.op,
+        levels: Array.from({ length: 10 }, () => ''),
+      };
+    });
+    onChange(synced);
+  };
+
+  return (
+    <div className="space-y-2.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-slate-300 font-medium">锻造加成 (forging_bonuses)</span>
+        <button
+          type="button"
+          onClick={handleAddPerLevelBonuses}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 hover:bg-amber-500/20 hover:text-amber-200 border border-white/12 text-slate-200 cursor-pointer"
+        >
+          <Plus className="w-3 h-3" />
+          <span>每级加成</span>
+        </button>
+      </div>
+
+      {noticeText && (
+        <div className="px-3 py-2 rounded-lg bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px] whitespace-pre-line">
+          {noticeText}
+        </div>
+      )}
+
+      {rows.length === 0 ? (
+        <div className="text-[11px] text-slate-500">暂无锻造加成配置</div>
+      ) : (
+        <div className="space-y-2">
+          {rows.map((row, idx) => {
+            const otherUsed = new Set(rows.filter((_, i) => i !== idx).map((r) => r.stat));
+            const selectableStats = EQUIPMENT_STAT_OPTIONS.filter(
+              (stat) => stat === row.stat || !otherUsed.has(stat)
+            );
+            const isKnownStat = (EQUIPMENT_STAT_OPTIONS as readonly string[]).includes(row.stat);
+            const levels = Array.from({ length: 10 }, (_, i) => row.levels?.[i] ?? '');
+
+            return (
+              <div
+                key={`${idx}-${row.stat}`}
+                className="overflow-x-auto p-1.5 rounded-lg bg-[#0a0d14] border border-white/10"
+              >
+                <div className="flex items-center gap-1.5 min-w-max">
+                  <select
+                    value={row.stat}
+                    onChange={(e) => {
+                      const next = rows.map((item, i) =>
+                        i === idx ? { ...item, stat: e.target.value } : item
+                      );
+                      onChange(next);
+                    }}
+                    className="w-28 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
+                  >
+                    {!isKnownStat && (
+                      <option value={row.stat}>
+                        {EQUIPMENT_STAT_DISPLAY_LABELS[row.stat]?.zh ?? row.stat}
+                      </option>
+                    )}
+                    {selectableStats.map((stat) => (
+                      <option key={stat} value={stat}>
+                        {EQUIPMENT_STAT_DISPLAY_LABELS[stat]?.zh ?? stat}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={row.op}
+                    onChange={(e) => {
+                      const nextOp: 'add' | 'sub' = e.target.value === 'sub' ? 'sub' : 'add';
+                      const next = rows.map((item, i) =>
+                        i === idx ? { ...item, op: nextOp } : item
+                      );
+                      onChange(next);
+                    }}
+                    className={`w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 font-medium ${
+                      row.op === 'sub' ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    <option value="add">增加</option>
+                    <option value="sub">减少</option>
+                  </select>
+
+                  {levels.map((val, lvlIdx) => (
+                    <input
+                      key={lvlIdx}
+                      type="text"
+                      value={val}
+                      placeholder={`+${lvlIdx + 1}`}
+                      title={`+${lvlIdx + 1} 级加成`}
+                      onChange={(e) => {
+                        const clean = sanitizeStatMagnitudeInput(e.target.value);
+                        const nextLevels = levels.map((lv, li) => (li === lvlIdx ? clean : lv));
+                        const next = rows.map((item, i) =>
+                          i === idx ? { ...item, levels: nextLevels } : item
+                        );
+                        onChange(next);
+                      }}
+                      className="w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-slate-100 font-mono-tabular text-center focus:outline-none focus:border-amber-400"
+                    />
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => onChange(rows.filter((_, i) => i !== idx))}
+                    title="移除该锻造加成条目"
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 

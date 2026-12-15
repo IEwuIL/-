@@ -66,9 +66,10 @@ export function createBlankRecordTemplate(
     case 'characters':
       return {
         ...base,
-        class_id: '',
+        role: 'ad_melee',
+        weapon_type: 'melee_weapons',
         ...(isCaProject
-          ? { role: 'melee_dps', weapon_type: 'blade', artifact_id: null, traits: [] }
+          ? { artifact_id: null, traits: [] }
           : {
               growth_data: {},
               allowed_weapon_types: [],
@@ -76,6 +77,10 @@ export function createBlankRecordTemplate(
               background: '',
               starting_equipment_ids: [],
               skill_ids: [],
+              trait_skill_ids: [],
+              divine_trait_skill_ids: [],
+              traits: [],
+              divine_traits: [],
               starting_buff_ids: [],
             }),
         six_stats: { str: null, dex: null, con: null, int: null, wis: null, cha: null },
@@ -140,7 +145,7 @@ export function createBlankRecordTemplate(
             equipment_kind: 'weapon',
             quality: 'common',
             slot: 'weapon',
-            weapon_type: 'blade',
+            weapon_type: 'melee_weapons',
             effects: [],
           } as EquipmentRecord)
         : ({
@@ -151,7 +156,6 @@ export function createBlankRecordTemplate(
             rarity: '',
             base_stats: {},
             special_effects: [],
-            required_class_ids: [],
             allowed_weapon_tags: [],
             skill_ids: [],
             buff_ids: [],
@@ -811,11 +815,11 @@ export interface ImportFieldSpec {
 
 const COMMON_IMPORT_FIELDS: ImportFieldSpec[] = [
   { key: 'id', label: '唯一 ID', type: 'string', aliases: ['id', '唯一id', '编号', '编码'] },
-  { key: 'name', label: '中文名称', type: 'string', aliases: ['name', '名称', '中文名', '中文名称'] },
-  { key: 'name_en', label: '英文名称', type: 'string', aliases: ['name_en', 'en', 'english', '英文名', '英文名称'] },
+  { key: 'name', label: '中文名', type: 'string', aliases: ['name', 'name_zh', '名称', '中文名', '中文名称'] },
+  { key: 'name_en', label: '英文名', type: 'string', aliases: ['name_en', 'en', 'english', '英文名', '英文名称'] },
   { key: 'description', label: '描述', type: 'string', aliases: ['description', 'desc', '描述', '说明'] },
   { key: 'tags', label: '标签 (|分隔)', type: 'string_array', aliases: ['tags', 'tag', '标签'] },
-  { key: 'notes', label: '设计备注', type: 'string', aliases: ['notes', 'note', '备注'] },
+  { key: 'notes', label: '内部备注', type: 'string', aliases: ['notes', 'note', '备注', '内部备注'] },
   { key: 'draft_status', label: '状态 (confirmed/draft)', type: 'string', aliases: ['draft_status', '状态', '草稿状态'] },
 ];
 

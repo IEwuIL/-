@@ -6,6 +6,7 @@ import {
   EquipmentRecord,
   getEquippableActorsForEquipment,
 } from '../workbench';
+import { EQUIPMENT_STAT_DISPLAY_LABELS } from './DatabaseFieldWidgets';
 
 interface EquipmentCompareModalProps {
   open: boolean;
@@ -50,7 +51,7 @@ export const EquipmentCompareModal: React.FC<EquipmentCompareModalProps> = ({
                 装备属性与配方横向对比（{equipments.length} 件）
               </h3>
               <p className="text-[11px] text-slate-400">
-                对比基础属性、特殊效果、锻造材料与可装备职业/角色范围；未填字段显示待定，不做自动补值。
+                对比基础属性、特殊效果、锻造材料与可装备角色范围；未填字段显示待定，不做自动补值。
               </p>
             </div>
           </div>
@@ -109,9 +110,9 @@ export const EquipmentCompareModal: React.FC<EquipmentCompareModalProps> = ({
 
               {statKeys.length === 0 ? (
                 <tr>
-                  <td className="py-2 px-3 text-slate-400">基础属性</td>
+                  <td className="py-2 px-3 text-slate-400">基础属性 (Base_Stats)</td>
                   <td colSpan={equipments.length} className="py-2 px-3 text-slate-500">
-                    所选装备暂未配置 base_stats 属性键
+                    所选装备暂未配置基础属性 (base_stats) 键
                   </td>
                 </tr>
               ) : (
@@ -122,7 +123,9 @@ export const EquipmentCompareModal: React.FC<EquipmentCompareModalProps> = ({
                   const maxVal = numericVals.length > 0 ? Math.max(...numericVals) : null;
                   return (
                     <tr key={sk}>
-                      <td className="py-2 px-3 text-slate-400 font-mono-tabular">属性 · {sk}</td>
+                      <td className="py-2 px-3 text-slate-400 font-mono-tabular">
+                        属性 · {EQUIPMENT_STAT_DISPLAY_LABELS[sk]?.full ?? sk}
+                      </td>
                       {equipments.map((eq) => {
                         const val = eq.base_stats?.[sk];
                         const isBest = typeof val === 'number' && maxVal !== null && numericVals.length > 1 && val === maxVal;
@@ -194,17 +197,11 @@ export const EquipmentCompareModal: React.FC<EquipmentCompareModalProps> = ({
               </tr>
 
               <tr>
-                <td className="py-2 px-3 text-slate-400 align-top">可装备职业与角色</td>
+                <td className="py-2 px-3 text-slate-400 align-top">可装备角色</td>
                 {equipments.map((eq) => {
                   const actors = getEquippableActorsForEquipment(project, eq);
                   return (
                     <td key={eq.id} className="py-2 px-3 align-top space-y-1 text-[11px]">
-                      <div>
-                        <span className="text-slate-400">职业：</span>
-                        {actors.classes.length > 0
-                          ? actors.classes.map((c) => c.name || c.id).join('、')
-                          : '无匹配或未限制'}
-                      </div>
                       <div>
                         <span className="text-slate-400">角色：</span>
                         {actors.characters.length > 0

@@ -74,6 +74,20 @@ export const WORKBENCH_REFERENCE_RULES: ReferenceRule[] = [
   },
   {
     sourceCollection: 'characters',
+    field: 'trait_skill_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['skills'],
+  },
+  {
+    sourceCollection: 'characters',
+    field: 'divine_trait_skill_ids',
+    isArray: true,
+    targetType: 'database',
+    allowedTargetCollections: ['skills'],
+  },
+  {
+    sourceCollection: 'characters',
     field: 'starting_buff_ids',
     isArray: true,
     targetType: 'database',

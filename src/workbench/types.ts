@@ -74,6 +74,15 @@ export interface FixedRewardEntry {
 }
 
 export type CaRoleType =
+  | 'ad_melee'
+  | 'ap_melee'
+  | 'ad_ranged'
+  | 'ap_ranged'
+  | 'ad_tank'
+  | 'ap_healer'
+  | 'ad_control'
+  | 'ap_control'
+  // Legacy CA v0.1 values retained for backward compatibility with imported fixtures
   | 'melee_dps'
   | 'ranged_dps'
   | 'magic_melee'
@@ -82,7 +91,17 @@ export type CaRoleType =
   | 'healer'
   | 'control';
 
-export type CaWeaponType = 'blade' | 'bow' | 'holy_weapon' | 'holy_tome' | 'heavy';
+export type CaWeaponType =
+  | 'melee_weapons'
+  | 'ranged_weapons'
+  | 'melee_implements'
+  | 'ranged_implements'
+  // Legacy CA v0.1 values retained for backward compatibility with imported fixtures
+  | 'blade'
+  | 'bow'
+  | 'holy_weapon'
+  | 'holy_tome'
+  | 'heavy';
 
 export type CaQualityType =
   | 'common'
@@ -200,7 +219,12 @@ export interface CharacterRecord extends WorkbenchRecordBase {
   weapon_type?: CaWeaponType;
   artifact_id?: string | null;
   six_stats?: CharacterSixStats;
+  affinity?: Partial<Record<CaElementType, number | null>>;
+  resistance?: Partial<Record<CaElementType, number | null>>;
   traits?: string[];
+  divine_traits?: string[];
+  trait_skill_ids?: string[];
+  divine_trait_skill_ids?: string[];
   bio?: string;
   base_stats?: CaDerivedStats;
   start_equipment?: CaStartEquipmentEntry[];
@@ -284,6 +308,12 @@ export interface EquipmentStatModifier {
   value: string;
 }
 
+export interface EquipmentForgingBonusRow {
+  stat: string;
+  op: 'add' | 'sub';
+  levels: string[];
+}
+
 export interface EquipmentRecord extends WorkbenchRecordBase {
   equipment_kind?: 'weapon' | 'armor' | 'accessory' | string;
   quality?: CaQualityType;
@@ -306,6 +336,8 @@ export interface EquipmentRecord extends WorkbenchRecordBase {
   rarity?: string;
   base_stats?: Record<string, number | string | null>;
   base_stat_modifiers?: EquipmentStatModifier[];
+  forging_bonuses?: EquipmentForgingBonusRow[];
+  quenching_stat_modifier?: EquipmentStatModifier | null;
   special_effects?: ExtensibleEffectEntry[];
   required_class_ids?: string[];
   allowed_weapon_tags?: string[];
@@ -318,6 +350,7 @@ export interface EquipmentRecord extends WorkbenchRecordBase {
 }
 
 export interface SkillRecord extends WorkbenchRecordBase {
+  skill_kind?: 'active' | 'trait' | 'divine_trait' | string;
   owner_character_id?: string;
   learn_level?: 1 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | number;
   max_level?: number;

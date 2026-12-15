@@ -85,6 +85,14 @@ const CA_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 const CA_ROLES: ReadonlySet<string> = new Set([
+  'ad_melee',
+  'ap_melee',
+  'ad_ranged',
+  'ap_ranged',
+  'ad_tank',
+  'ap_healer',
+  'ad_control',
+  'ap_control',
   'melee_dps',
   'ranged_dps',
   'magic_melee',
@@ -95,6 +103,10 @@ const CA_ROLES: ReadonlySet<string> = new Set([
 ]);
 
 const CA_WEAPON_TYPES: ReadonlySet<string> = new Set([
+  'melee_weapons',
+  'ranged_weapons',
+  'melee_implements',
+  'ranged_implements',
   'blade',
   'bow',
   'holy_weapon',

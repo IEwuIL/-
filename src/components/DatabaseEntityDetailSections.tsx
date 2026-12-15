@@ -17,12 +17,11 @@ import {
   CaStartEquipmentEntry,
   CaWeaponType,
   CharacterRecord,
-  ClassRecord,
-  CraftMaterialRequirement,
   CthulhuAbyssProject,
   EncounterRecord,
   ENTITY_KNOWN_KEYS,
   EquipmentRecord,
+  EquipmentStatModifier,
   ExtensibleEffectEntry,
   getEquippableActorsForEquipment,
   ItemRecord,
@@ -37,130 +36,247 @@ import {
   WorkbenchRecordBase,
 } from '../workbench';
 import {
+  EQUIPMENT_STAT_DISPLAY_LABELS,
+  EQUIPMENT_STAT_OPTIONS,
   EquipmentBaseStatsEditor,
+  EquipmentForgingBonusesEditor,
   FloorReferencePicker,
+  getEquipmentMaxBaseStatCount,
   IdReferencePicker,
   KeyValueMapEditor,
   NullableNumberInput,
+  resolveEquipmentStatRows,
+  sanitizeStatMagnitudeInput,
   StringListInput,
 } from './DatabaseFieldWidgets';
 
 export const ITEM_MATERIAL_CATEGORIES: Array<{ value: string; label: string }> = [
-  { value: 'consumable', label: '消耗品 (consumable)' },
-  { value: 'material', label: '材料 (material)' },
-  { value: 'quest', label: '任务道具 (quest)' },
-  { value: 'collectible', label: '收藏品 (collectible)' },
-  { value: 'book', label: '书籍文献 (book)' },
-  { value: 'antiquity', label: '古物/秘宝 (antiquity)' },
-  { value: 'recovery', label: '回复道具 (recovery)' },
-  { value: 'status_cure', label: '解除状态道具 (status_cure)' },
-  { value: 'status_inflict', label: '施加状态道具 (status_inflict)' },
-  { value: 'special', label: '特殊道具 (special)' },
-  { value: 'misc', label: '杂物道具 (misc)' },
-  { value: 'quest_item', label: '任务 / 剧情道具 (quest_item)' },
-  { value: 'key', label: '钥匙 / 通行凭证 (key)' },
-  { value: 'artifact', label: '角色专属神器 / 信物 (artifact)' },
-  { value: 'weapon_material', label: '武器锻造材料 (weapon_material)' },
-  { value: 'arcane_material', label: '秘法 / 仪式材料 (arcane_material)' },
-  { value: 'legendary_material', label: '传说级材料 (legendary_material)' },
-  { value: 'artifact_shard', label: '神器碎片 (artifact_shard)' },
+  { value: 'consumable', label: '消耗品' },
+  { value: 'material', label: '材料' },
+  { value: 'quest', label: '任务道具' },
+  { value: 'collectible', label: '收藏品' },
+  { value: 'book', label: '书籍文献' },
+  { value: 'antiquity', label: '古物/秘宝' },
+  { value: 'recovery', label: '回复道具' },
+  { value: 'status_cure', label: '解除状态道具' },
+  { value: 'status_inflict', label: '施加状态道具' },
+  { value: 'special', label: '特殊道具' },
+  { value: 'misc', label: '杂物道具' },
+  { value: 'quest_item', label: '任务 / 剧情道具' },
+  { value: 'key', label: '钥匙 / 通行凭证' },
+  { value: 'artifact', label: '角色专属神器 / 信物' },
+  { value: 'weapon_material', label: '武器锻造材料' },
+  { value: 'arcane_material', label: '秘法 / 仪式材料' },
+  { value: 'legendary_material', label: '传说级材料' },
+  { value: 'artifact_shard', label: '神器碎片' },
 ];
 
-const CA_ROLE_OPTIONS: Array<{ value: CaRoleType; label: string }> = [
-  { value: 'melee_dps', label: '近战输出 (melee_dps)' },
-  { value: 'ranged_dps', label: '远程输出 (ranged_dps)' },
-  { value: 'magic_melee', label: '魔武近战 (magic_melee)' },
-  { value: 'magic_ranged', label: '法术远程 (magic_ranged)' },
-  { value: 'tank', label: '前排承伤 (tank)' },
-  { value: 'healer', label: '治疗辅助 (healer)' },
-  { value: 'control', label: '控制干扰 (control)' },
+export const CA_ROLE_OPTIONS: Array<{ value: CaRoleType; label: string }> = [
+  { value: 'ad_melee', label: '物理近战' },
+  { value: 'ap_melee', label: '法术近战' },
+  { value: 'ad_ranged', label: '物理远程' },
+  { value: 'ap_ranged', label: '法术远程' },
+  { value: 'ad_tank', label: '物理坦克' },
+  { value: 'ap_healer', label: '魔法治疗' },
+  { value: 'ad_control', label: '物理控场' },
+  { value: 'ap_control', label: '魔法控场' },
 ];
 
-const CA_WEAPON_TYPE_OPTIONS: Array<{ value: CaWeaponType; label: string }> = [
-  { value: 'blade', label: '刀剑/匕首 (blade)' },
-  { value: 'bow', label: '弓弩/远程 (bow)' },
-  { value: 'holy_weapon', label: '圣器 (holy_weapon)' },
-  { value: 'holy_tome', label: '圣典/秘典 (holy_tome)' },
-  { value: 'heavy', label: '重武器 (heavy)' },
+const LEGACY_CA_ROLE_LABELS: Record<string, string> = {
+  melee_dps: '物理近战（旧）',
+  magic_melee: '法术近战（旧）',
+  ranged_dps: '物理远程（旧）',
+  magic_ranged: '法术远程（旧）',
+  tank: '物理坦克（旧）',
+  healer: '魔法治疗（旧）',
+  control: '物理控场（旧）',
+};
+
+export const CA_WEAPON_TYPE_OPTIONS: Array<{ value: CaWeaponType; label: string }> = [
+  { value: 'melee_weapons', label: '近战兵器' },
+  { value: 'ranged_weapons', label: '远程兵器' },
+  { value: 'melee_implements', label: '近战法器' },
+  { value: 'ranged_implements', label: '远程法器' },
 ];
 
-const CA_QUALITY_OPTIONS: Array<{ value: CaQualityType; label: string }> = [
-  { value: 'common', label: '凡品 (common)' },
-  { value: 'fine', label: '优秀 (fine)' },
-  { value: 'excellent', label: '精良 (excellent)' },
-  { value: 'epic', label: '史诗 (epic)' },
-  { value: 'legendary', label: '传说 (legendary)' },
-  { value: 'artifact', label: '神器 (artifact)' },
+const LEGACY_CA_WEAPON_LABELS: Record<string, string> = {
+  blade: '刀剑/匕首（旧）',
+  bow: '弓弩/远程（旧）',
+  holy_weapon: '圣器（旧）',
+  holy_tome: '圣典/秘典（旧）',
+  heavy: '重武器（旧）',
+};
+
+export const CA_QUALITY_OPTIONS: Array<{ value: CaQualityType; label: string }> = [
+  { value: 'common', label: '凡品' },
+  { value: 'fine', label: '优秀' },
+  { value: 'excellent', label: '精良' },
+  { value: 'epic', label: '史诗' },
+  { value: 'legendary', label: '传说' },
+  { value: 'artifact', label: '神器' },
 ];
 
-const CA_SLOT_OPTIONS: Array<{ value: CaSlotType; label: string }> = [
-  { value: 'weapon', label: '武器 (weapon)' },
-  { value: 'head', label: '头部 (head)' },
-  { value: 'top', label: '上衣 (top)' },
-  { value: 'bottom', label: '下装 (bottom)' },
-  { value: 'shoes', label: '鞋子 (shoes)' },
-  { value: 'ring', label: '戒指 (ring)' },
-  { value: 'amulet', label: '护符 (amulet)' },
-  { value: 'collar', label: '项圈 (collar)' },
+export const EQUIPMENT_QUALITY_OPTIONS: Array<{ value: CaQualityType; label: string }> = [
+  { value: 'common', label: '凡品' },
+  { value: 'fine', label: '优秀' },
+  { value: 'excellent', label: '精良' },
+  { value: 'epic', label: '史诗' },
+  { value: 'artifact', label: '神器' },
 ];
 
-const CA_ELEMENT_OPTIONS: Array<{ value: CaElementType; label: string }> = [
-  { value: 'fire', label: '火 (fire)' },
-  { value: 'ice', label: '冰 (ice)' },
-  { value: 'thunder', label: '雷 (thunder)' },
-  { value: 'wind', label: '风 (wind)' },
-  { value: 'earth', label: '土 (earth)' },
-  { value: 'light', label: '光 (light)' },
-  { value: 'dark', label: '暗 (dark)' },
+export const ACCESSORY_QUALITY_OPTIONS: Array<{ value: CaQualityType; label: string }> = [
+  { value: 'excellent', label: '精良' },
+  { value: 'epic', label: '史诗' },
+  { value: 'artifact', label: '神器' },
+];
+
+export const CA_SLOT_OPTIONS: Array<{ value: CaSlotType; label: string }> = [
+  { value: 'weapon', label: '武器' },
+  { value: 'head', label: '头盔' },
+  { value: 'top', label: '胸甲' },
+  { value: 'bottom', label: '裤腿' },
+  { value: 'shoes', label: '靴子' },
+  { value: 'amulet', label: '护身符' },
+  { value: 'collar', label: '项圈' },
+  { value: 'ring', label: '戒指' },
+];
+
+const CA_ELEMENT_OPTIONS: Array<{
+  value: CaElementType;
+  zh: string;
+  label: string;
+  affinityZh: string;
+  resistanceZh: string;
+  affinityLabel: string;
+  resistanceLabel: string;
+}> = [
+  {
+    value: 'fire',
+    zh: '炎',
+    label: '炎 (Flame)',
+    affinityZh: '炎亲和',
+    resistanceZh: '炎抗性',
+    affinityLabel: '炎亲和 (Flame Affinity)',
+    resistanceLabel: '炎抗性 (Flame Resistance)',
+  },
+  {
+    value: 'ice',
+    zh: '冰',
+    label: '冰 (Ice)',
+    affinityZh: '冰亲和',
+    resistanceZh: '冰抗性',
+    affinityLabel: '冰亲和 (Ice Affinity)',
+    resistanceLabel: '冰抗性 (Ice Resistance)',
+  },
+  {
+    value: 'thunder',
+    zh: '雷',
+    label: '雷 (Lightning)',
+    affinityZh: '雷亲和',
+    resistanceZh: '雷抗性',
+    affinityLabel: '雷亲和 (Lightning Affinity)',
+    resistanceLabel: '雷抗性 (Lightning Resistance)',
+  },
+  {
+    value: 'wind',
+    zh: '风',
+    label: '风 (Wind)',
+    affinityZh: '风亲和',
+    resistanceZh: '风抗性',
+    affinityLabel: '风亲和 (Wind Affinity)',
+    resistanceLabel: '风抗性 (Wind Resistance)',
+  },
+  {
+    value: 'earth',
+    zh: '岩',
+    label: '岩 (Rock)',
+    affinityZh: '岩亲和',
+    resistanceZh: '岩抗性',
+    affinityLabel: '岩亲和 (Rock Affinity)',
+    resistanceLabel: '岩抗性 (Rock Resistance)',
+  },
+  {
+    value: 'light',
+    zh: '光',
+    label: '光 (Light)',
+    affinityZh: '光亲和',
+    resistanceZh: '光抗性',
+    affinityLabel: '光亲和 (Light Affinity)',
+    resistanceLabel: '光抗性 (Light Resistance)',
+  },
+  {
+    value: 'dark',
+    zh: '暗',
+    label: '暗 (Dark)',
+    affinityZh: '暗亲和',
+    resistanceZh: '暗抗性',
+    affinityLabel: '暗亲和 (Dark Affinity)',
+    resistanceLabel: '暗抗性 (Dark Resistance)',
+  },
 ];
 
 const CA_LEARN_LEVELS = [1, 5, 10, 15, 20, 25, 30, 35] as const;
 
 const CA_BUFF_CATEGORY_OPTIONS: Array<{ value: CaBuffCategory; label: string }> = [
-  { value: 'buff', label: '增益 (buff)' },
-  { value: 'abnormal_buff', label: '异常增益 (abnormal_buff)' },
-  { value: 'abnormal_state', label: '异常状态 (abnormal_state)' },
-  { value: 'trait', label: '特质/常驻特性 (trait)' },
-  { value: 'artifact_state', label: '神器状态 (artifact_state)' },
+  { value: 'buff', label: '增益' },
+  { value: 'abnormal_buff', label: '异常增益' },
+  { value: 'abnormal_state', label: '异常状态' },
+  { value: 'trait', label: '特质/常驻特性' },
+  { value: 'artifact_state', label: '神器状态' },
 ];
 
 const CA_DURATION_UNIT_OPTIONS: Array<{ value: CaDurationUnit; label: string }> = [
-  { value: 'turn', label: '回合 (turn)' },
-  { value: 'minute', label: '分钟 (minute)' },
-  { value: 'battle', label: '整场战斗 (battle)' },
-  { value: 'until_leave', label: '离开金字塔前 (until_leave)' },
+  { value: 'turn', label: '回合' },
+  { value: 'minute', label: '分钟' },
+  { value: 'battle', label: '整场战斗' },
+  { value: 'until_leave', label: '离开金字塔前' },
 ];
 
-const CA_MATERIAL_LINE_OPTIONS: Array<{ value: CaMaterialLine; label: string }> = [
-  { value: 'weapon', label: '常规武器线 (weapon)' },
-  { value: 'weapon_special', label: '特殊武器线 (weapon_special)' },
-  { value: 'armor', label: '防具线 (armor)' },
-  { value: 'artifact', label: '神器线 (artifact)' },
+export const CA_MATERIAL_LINE_OPTIONS: Array<{ value: CaMaterialLine; label: string }> = [
+  { value: 'weapon', label: '常规武器线' },
+  { value: 'weapon_special', label: '特殊武器线' },
+  { value: 'armor', label: '防具线' },
+  { value: 'artifact', label: '神器线' },
 ];
 
 const CA_ALTAR_ARCHETYPE_OPTIONS: Array<{ value: AltarArchetype; label: string }> = [
-  { value: 'ren', label: '抹名祭坛 (ren)' },
-  { value: 'ka', label: '卡祭坛 (ka)' },
-  { value: 'isfet', label: '伊斯菲特祭坛 (isfet)' },
-  { value: 'apep', label: '阿佩普祭坛 (apep)' },
-  { value: 'texts', label: '金字塔铭文坛 (texts)' },
-  { value: 'maat', label: '玛阿特祭坛 (maat)' },
-  { value: 'hapi', label: '哈皮祭坛 (hapi)' },
-  { value: 'khepri', label: '凯布利祭坛 (khepri)' },
-  { value: 'bastet', label: '芭丝特祭坛 (bastet)' },
+  { value: 'ren', label: '抹名祭坛' },
+  { value: 'ka', label: '卡祭坛' },
+  { value: 'isfet', label: '伊斯菲特祭坛' },
+  { value: 'apep', label: '阿佩普祭坛' },
+  { value: 'texts', label: '金字塔铭文坛' },
+  { value: 'maat', label: '玛阿特祭坛' },
+  { value: 'hapi', label: '哈皮祭坛' },
+  { value: 'khepri', label: '凯布利祭坛' },
+  { value: 'bastet', label: '芭丝特祭坛' },
 ];
 
 const ElementMapEditor: React.FC<{
   title: string;
+  mode?: 'affinity' | 'resistance';
   value: Partial<Record<CaElementType, number>> | undefined;
   min?: number;
   max?: number;
   onChange: (next: Partial<Record<CaElementType, number>>) => void;
-}> = ({ title, value, min = 0, max = 100, onChange }) => {
+}> = ({ title, mode, value, min = 0, max = 100, onChange }) => {
   const obj: Partial<Record<CaElementType, number>> = value ?? {};
   const entries = Object.entries(obj) as Array<[CaElementType, number]>;
   const available = CA_ELEMENT_OPTIONS.filter((opt) => !(opt.value in obj));
   const [pick, setPick] = useState<CaElementType | ''>('');
+
+  const getOptionLabel = (opt: (typeof CA_ELEMENT_OPTIONS)[number]) =>
+    mode === 'affinity'
+      ? opt.affinityLabel
+      : mode === 'resistance'
+      ? opt.resistanceLabel
+      : opt.label;
+
+  const getSelectOptionLabel = (opt: (typeof CA_ELEMENT_OPTIONS)[number]) =>
+    mode === 'affinity'
+      ? opt.affinityZh
+      : mode === 'resistance'
+      ? opt.resistanceZh
+      : opt.zh;
 
   return (
     <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
@@ -171,15 +287,16 @@ const ElementMapEditor: React.FC<{
         </span>
       </div>
       {entries.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {entries.map(([el, num]) => {
-            const label = CA_ELEMENT_OPTIONS.find((o) => o.value === el)?.label ?? el;
+            const opt = CA_ELEMENT_OPTIONS.find((o) => o.value === el);
+            const label = opt ? getOptionLabel(opt) : el;
             return (
               <div
                 key={el}
                 className="flex items-center gap-1.5 px-2 py-1 rounded bg-[#0a0d14] border border-white/12"
               >
-                <span className="text-amber-300 font-mono-tabular shrink-0">{label}</span>
+                <span className="text-amber-300 font-mono-tabular shrink-0 text-[11px]">{label}</span>
                 <input
                   type="number"
                   min={min}
@@ -222,7 +339,7 @@ const ElementMapEditor: React.FC<{
             <option value="">添加元素键...</option>
             {available.map((opt) => (
               <option key={opt.value} value={opt.value}>
-                {opt.label}
+                {getSelectOptionLabel(opt)}
               </option>
             ))}
           </select>
@@ -238,6 +355,164 @@ const ElementMapEditor: React.FC<{
           >
             添加
           </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CharacterTraitSkillPicker: React.FC<{
+  label: string;
+  kind: 'trait' | 'divine_trait';
+  project: CthulhuAbyssProject;
+  skillIds: string[] | undefined;
+  legacyTextTags?: string[];
+  onChangeSkillIds: (nextSkillIds: string[], selectedSkillNames: string[]) => void;
+  onRemoveLegacyTag?: (tag: string) => void;
+  onJumpToEntity: (collection: WorkbenchDatabaseCollectionKey, id: string) => void;
+}> = ({
+  label,
+  kind,
+  project,
+  skillIds,
+  legacyTextTags,
+  onChangeSkillIds,
+  onRemoveLegacyTag,
+  onJumpToEntity,
+}) => {
+  const [selectedToAdd, setSelectedToAdd] = useState('');
+  const allSkills = project.databases.skills ?? [];
+  const selectedIds = Array.isArray(skillIds) ? skillIds : [];
+  const skillById = new Map(allSkills.map((sk) => [sk.id, sk]));
+
+  const availableSkills = allSkills.filter((sk) => !selectedIds.includes(sk.id));
+  const preferredSkills = availableSkills.filter((sk) => sk.skill_kind === kind);
+  const otherSkills = availableSkills.filter((sk) => sk.skill_kind !== kind);
+
+  const selectedNamesSet = new Set(
+    selectedIds
+      .map((id) => skillById.get(id))
+      .filter((sk): sk is SkillRecord => Boolean(sk))
+      .map((sk) => (sk.name || sk.id).trim())
+  );
+  const strayLegacyTags = (legacyTextTags ?? []).filter(
+    (tag) => tag.trim() && !selectedNamesSet.has(tag.trim()) && !selectedIds.includes(tag.trim())
+  );
+
+  const commitIds = (nextIds: string[]) => {
+    const names = nextIds
+      .map((id) => skillById.get(id))
+      .filter((sk): sk is SkillRecord => Boolean(sk))
+      .map((sk) => sk.name || sk.id);
+    onChangeSkillIds(nextIds, names);
+  };
+
+  return (
+    <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
+      <div className="flex items-center justify-between">
+        <span className="text-slate-300 font-medium">{label}</span>
+        <span className="text-[11px] text-slate-500">对接技能板块 (skills)</span>
+      </div>
+      <div className="flex gap-1.5">
+        <select
+          value={selectedToAdd}
+          onChange={(e) => setSelectedToAdd(e.target.value)}
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+        >
+          <option value="">
+            {availableSkills.length > 0
+              ? `选择技能库中的${kind === 'divine_trait' ? '神性' : '特性'}...`
+              : '技能库暂无更多可关联技能'}
+          </option>
+          {preferredSkills.length > 0 && (
+            <optgroup label={kind === 'divine_trait' ? '神性' : '特性'}>
+              {preferredSkills.map((sk) => (
+                <option key={sk.id} value={sk.id}>
+                  {sk.name || '未命名技能'}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {otherSkills.length > 0 && (
+            <optgroup label={preferredSkills.length > 0 ? '其他技能条目' : '技能库条目'}>
+              {otherSkills.map((sk) => (
+                <option key={sk.id} value={sk.id}>
+                  {sk.name || '未命名技能'}
+                </option>
+              ))}
+            </optgroup>
+          )}
+        </select>
+        <button
+          type="button"
+          disabled={!selectedToAdd}
+          onClick={() => {
+            if (!selectedToAdd) return;
+            commitIds([...selectedIds, selectedToAdd]);
+            setSelectedToAdd('');
+          }}
+          className="px-2.5 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+        >
+          关联
+        </button>
+      </div>
+
+      {(selectedIds.length > 0 || strayLegacyTags.length > 0) && (
+        <div className="flex flex-wrap gap-1.5 pt-0.5">
+          {selectedIds.map((id) => {
+            const sk = skillById.get(id);
+            return (
+              <span
+                key={id}
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] ${
+                  sk
+                    ? 'bg-[#0a0d14] border-white/12 text-slate-200'
+                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                }`}
+              >
+                {sk ? (
+                  <button
+                    type="button"
+                    onClick={() => onJumpToEntity('skills', sk.id)}
+                    className="inline-flex items-center gap-1 hover:text-amber-300 cursor-pointer"
+                  >
+                    <span>{sk.name || sk.id}</span>
+                    <span className="font-mono-tabular text-slate-400">({id})</span>
+                    <ExternalLink className="w-3 h-3 text-amber-400/80" />
+                  </button>
+                ) : (
+                  <span>{id} [缺失技能]</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => commitIds(selectedIds.filter((x) => x !== id))}
+                  className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                  title="移除"
+                >
+                  ×
+                </button>
+              </span>
+            );
+          })}
+
+          {strayLegacyTags.map((tag) => (
+            <span
+              key={`legacy_${tag}`}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-400/30 bg-amber-500/10 text-[11px] text-amber-200"
+            >
+              <span>{tag}</span>
+              {onRemoveLegacyTag && (
+                <button
+                  type="button"
+                  onClick={() => onRemoveLegacyTag(tag)}
+                  className="text-amber-300/70 hover:text-rose-400 cursor-pointer"
+                  title="移除旧词条"
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
         </div>
       )}
     </div>
@@ -291,26 +566,26 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
         });
       };
 
+      const roleVal = ch.role || 'ad_melee';
+      const isLegacyRole = Boolean(ch.role && LEGACY_CA_ROLE_LABELS[ch.role]);
+      const weaponVal = ch.weapon_type || 'melee_weapons';
+      const isLegacyWeapon = Boolean(ch.weapon_type && LEGACY_CA_WEAPON_LABELS[ch.weapon_type]);
+      const charAffinity = ch.affinity ?? {};
+      const charResistance = ch.resistance ?? {};
+
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs items-start">
             <label className="space-y-1 block">
-              <span className="text-slate-400">英文名 / 代称 (name_en)</span>
-              <input
-                type="text"
-                value={ch.name_en ?? ''}
-                placeholder="可选，如 Amara"
-                onChange={(e) => onPatch({ name_en: e.target.value || undefined })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-              />
-            </label>
-            <label className="space-y-1 block">
-              <span className="text-slate-400">CA 职能定位 (role)</span>
+              <span className="text-slate-400">职能定位 (role)</span>
               <select
-                value={ch.role || 'melee_dps'}
+                value={roleVal}
                 onChange={(e) => onPatch({ role: e.target.value as CaRoleType })}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
+                {isLegacyRole && ch.role && (
+                  <option value={ch.role}>{LEGACY_CA_ROLE_LABELS[ch.role]}</option>
+                )}
                 {CA_ROLE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
@@ -319,15 +594,18 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="text-slate-400">主武器类型 (weapon_type)</span>
+              <span className="text-slate-400">武器类型 (weapon_type)</span>
               <select
-                value={ch.weapon_type || 'blade'}
+                value={weaponVal}
                 onChange={(e) => {
                   const wt = e.target.value as CaWeaponType;
                   onPatch({ weapon_type: wt });
                 }}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
+                {isLegacyWeapon && ch.weapon_type && (
+                  <option value={ch.weapon_type}>{LEGACY_CA_WEAPON_LABELS[ch.weapon_type]}</option>
+                )}
                 {CA_WEAPON_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
@@ -335,20 +613,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 ))}
               </select>
             </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <IdReferencePicker
-              label="所属职业 (class_id)"
-              project={project}
-              allowedCollections={['classes']}
-              multiple={false}
-              value={ch.class_id}
-              onChange={(v) => onPatch({ class_id: String(v) })}
-              onJumpToEntity={onJumpToEntity}
-            />
-            <IdReferencePicker
-              label="专属神器 (artifact_id · 须为 weapons 中 quality=artifact)"
+              label="专属神器 (artifact_id)"
               project={project}
               allowedCollections={['equipments']}
               multiple={false}
@@ -365,18 +631,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           </div>
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2.5">
-            <div className="text-xs font-medium text-slate-300">
-              六维基础属性 stats (留空 = null 待定；dex 对应敏捷 agility，wis 对应感知 perception，cha 对应神性 divinity)
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <div className="text-xs font-medium text-slate-300">初始六维属性 (Stats)</div>
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">
               {(
                 [
-                  ['str', '力量 strength'],
-                  ['con', '体质 constitution'],
-                  ['int', '智力 intelligence'],
-                  ['dex', '敏捷 agility'],
-                  ['wis', '感知 perception'],
-                  ['cha', '神性 divinity'],
+                  ['str', '力量 (STR / Strength)'],
+                  ['con', '体质 (CON / Constitution)'],
+                  ['int', '智力 (INT / Intelligence)'],
+                  ['dex', '敏捷 (DEX / Dexterity)'],
+                  ['wis', '智慧 (WIS / Wisdom)'],
+                  ['cha', '神眷 (DIV / Divinity)'],
                 ] as const
               ).map(([k, label]) => (
                 <NullableNumberInput
@@ -391,31 +655,29 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-300">
-                初始衍生面板 (base_stats · 可选对象，留空项为 null)
-              </span>
+              <span className="font-medium text-slate-300">基础属性 (Base_Stats)</span>
               {ch.base_stats && (
                 <button
                   type="button"
                   onClick={() => onPatch({ base_stats: undefined })}
                   className="text-[11px] text-slate-400 hover:text-rose-300 cursor-pointer"
                 >
-                  移除 base_stats 对象
+                  移除基础属性对象 (Base_Stats)
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
               {(
                 [
-                  ['physical_attack', '物攻 physical_attack'],
-                  ['physical_defense', '物防 physical_defense'],
-                  ['magic_attack', '魔攻 magic_attack'],
-                  ['magic_defense', '魔防 magic_defense'],
-                  ['element_affinity', '元素亲和 affinity'],
-                  ['element_resistance', '元素抗性 resistance'],
-                  ['accuracy', '命中 accuracy'],
-                  ['evasion', '闪避 evasion'],
-                  ['speed', '速度 speed'],
+                  ['physical_attack', '物理攻击 (Weapon Attack)'],
+                  ['physical_defense', '物理防御 (Weapon Defense)'],
+                  ['magic_attack', '魔法攻击 (Magic Attack)'],
+                  ['magic_defense', '魔法防御 (Magic Defense)'],
+                  ['element_affinity', '元素亲和 (Element Affinity)'],
+                  ['element_resistance', '元素抗性 (Element Resistance)'],
+                  ['accuracy', '命中 (Hit Rate)'],
+                  ['evasion', '闪避 (Agility)'],
+                  ['speed', '速度 (Speed)'],
                 ] as const
               ).map(([k, label]) => (
                 <NullableNumberInput
@@ -428,17 +690,94 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             </div>
           </div>
 
-          <StringListInput
-            label="角色特性标签 (traits)"
-            values={ch.traits}
-            placeholder="输入特性词条，如：先手暗杀、理智护盾"
-            onChange={(next) => onPatch({ traits: next })}
-          />
+          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-3">
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-slate-300">亲和 (Affinity)</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {CA_ELEMENT_OPTIONS.map((opt) => (
+                  <NullableNumberInput
+                    key={`char_aff_${opt.value}`}
+                    label={opt.label}
+                    value={typeof charAffinity[opt.value] === 'number' ? (charAffinity[opt.value] as number) : null}
+                    onChange={(v) =>
+                      onPatch({
+                        affinity: {
+                          ...charAffinity,
+                          [opt.value]: v,
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2 pt-1 border-t border-white/8">
+              <div className="text-xs font-medium text-slate-300">抗性 (Resistance)</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {CA_ELEMENT_OPTIONS.map((opt) => (
+                  <NullableNumberInput
+                    key={`char_res_${opt.value}`}
+                    label={opt.label}
+                    value={typeof charResistance[opt.value] === 'number' ? (charResistance[opt.value] as number) : null}
+                    onChange={(v) =>
+                      onPatch({
+                        resistance: {
+                          ...charResistance,
+                          [opt.value]: v,
+                        },
+                      })
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <CharacterTraitSkillPicker
+              label="角色特性 (Trait)"
+              kind="trait"
+              project={project}
+              skillIds={ch.trait_skill_ids}
+              legacyTextTags={ch.traits}
+              onChangeSkillIds={(nextIds, names) => {
+                onPatch({
+                  trait_skill_ids: nextIds,
+                  traits: names,
+                });
+              }}
+              onRemoveLegacyTag={(tag) =>
+                onPatch({
+                  traits: (ch.traits ?? []).filter((t) => t !== tag),
+                })
+              }
+              onJumpToEntity={onJumpToEntity}
+            />
+            <CharacterTraitSkillPicker
+              label="角色神性 (Divine Trait)"
+              kind="divine_trait"
+              project={project}
+              skillIds={ch.divine_trait_skill_ids}
+              legacyTextTags={ch.divine_traits}
+              onChangeSkillIds={(nextIds, names) => {
+                onPatch({
+                  divine_trait_skill_ids: nextIds,
+                  divine_traits: names,
+                });
+              }}
+              onRemoveLegacyTag={(tag) =>
+                onPatch({
+                  divine_traits: (ch.divine_traits ?? []).filter((t) => t !== tag),
+                })
+              }
+              onJumpToEntity={onJumpToEntity}
+            />
+          </div>
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-slate-300 font-medium">
-                初始槽位装备 (start_equipment，支持 item_id=null 占位)
+                初始槽位装备 (start_equipment，支持空槽占位)
               </span>
               <button
                 type="button"
@@ -454,7 +793,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               </button>
             </div>
             {startEquip.length === 0 ? (
-              <div className="text-[11px] text-slate-500">未配置 start_equipment（导出将省略该字段）</div>
+              <div className="text-[11px] text-slate-500">未配置初始槽位装备 (start_equipment)</div>
             ) : (
               <div className="space-y-1.5">
                 {startEquip.map((se, idx) => (
@@ -491,10 +830,10 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                       }}
                       className="col-span-7 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
                     >
-                      <option value="">（null / 待分配装备）</option>
+                      <option value="">（待分配装备）</option>
                       {(project.databases.equipments ?? []).map((eq) => (
                         <option key={eq.id} value={eq.id}>
-                          {eq.name || eq.id} ({eq.id})
+                          {eq.name || '未命名装备'}
                         </option>
                       ))}
                     </select>
@@ -549,146 +888,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
       );
     }
 
-    case 'classes': {
-      const cls = record as ClassRecord;
-      const memberCharacters = (project.databases.characters ?? []).filter(
-        (c) => c.class_id === cls.id
-      );
-      const selectedWeapons: CaWeaponType[] = Array.isArray(cls.weapon_types)
-        ? cls.weapon_types
-        : [];
-
-      const toggleWeaponType = (wt: CaWeaponType) => {
-        const has = selectedWeapons.includes(wt);
-        const next = has
-          ? selectedWeapons.filter((x) => x !== wt)
-          : [...selectedWeapons, wt];
-        onPatch({
-          weapon_types: next,
-          allowed_equipment_tags: next,
-        });
-      };
-
-      return (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <label className="block space-y-1">
-              <span className="text-slate-400">CA 职能定位 (role)</span>
-              <select
-                value={cls.role || 'melee_dps'}
-                onChange={(e) =>
-                  onPatch({
-                    role: e.target.value as CaRoleType,
-                    role_positioning: e.target.value,
-                  })
-                }
-                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-              >
-                {CA_ROLE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="text-slate-400">职业定位补充说明 (role_positioning)</span>
-              <input
-                type="text"
-                value={cls.role_positioning ?? ''}
-                placeholder="例如：前排承伤 / 秘术输出"
-                onChange={(e) => onPatch({ role_positioning: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-              />
-            </label>
-          </div>
-
-          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
-            <div className="text-slate-300 font-medium">
-              允许武器类型 (weapon_types · 契约要求至少选择 1 种)
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {CA_WEAPON_TYPE_OPTIONS.map((opt) => (
-                <label key={opt.value} className="inline-flex items-center gap-1.5 text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedWeapons.includes(opt.value)}
-                    onChange={() => toggleWeaponType(opt.value)}
-                  />
-                  <span>{opt.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <StringListInput
-              label="允许装备 / 武器标签 (allowed_equipment_tags)"
-              values={cls.allowed_equipment_tags}
-              placeholder="输入标签"
-              onChange={(next) => onPatch({ allowed_equipment_tags: next })}
-            />
-            <StringListInput
-              label="武器限制说明 / 禁用标签 (weapon_restrictions)"
-              values={cls.weapon_restrictions}
-              placeholder="输入武器限制规则或类型"
-              onChange={(next) => onPatch({ weapon_restrictions: next })}
-            />
-          </div>
-
-          <IdReferencePicker
-            label="职业技能树 / 绑定技能 (skill_ids)"
-            project={project}
-            allowedCollections={['skills']}
-            multiple
-            value={cls.skill_ids}
-            onChange={(v) => onPatch({ skill_ids: Array.isArray(v) ? v : [] })}
-            onJumpToEntity={onJumpToEntity}
-          />
-
-          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
-            <KeyValueMapEditor
-              title="职业扩展属性 (class_attributes)"
-              mapValue={cls.class_attributes as Record<string, unknown> | undefined}
-              presetKeys={[
-                { key: 'base_pp', label: '基础 PP' },
-                { key: 'hit_die', label: '生命骰' },
-                { key: 'primary_stat', label: '主属性' },
-              ]}
-              onChange={(next) =>
-                onPatch({
-                  class_attributes: next as Record<string, number | string | boolean | null>,
-                })
-              }
-            />
-          </div>
-
-          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
-            <div className="text-slate-300 font-medium">
-              属于该职业的角色（{memberCharacters.length}）
-            </div>
-            {memberCharacters.length === 0 ? (
-              <div className="text-slate-500 text-[11px]">暂无角色绑定到此职业 ID</div>
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                {memberCharacters.map((ch) => (
-                  <button
-                    key={ch.id}
-                    type="button"
-                    onClick={() => onJumpToEntity('characters', ch.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#0a0d14] border border-white/12 hover:border-amber-400/50 text-slate-200 cursor-pointer"
-                  >
-                    <span>{ch.name || '未命名角色'}</span>
-                    <span className="font-mono-tabular text-slate-400">({ch.id})</span>
-                    <ExternalLink className="w-3 h-3 text-amber-400" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      );
-    }
+    case 'classes':
+      return null;
 
     case 'monsters': {
       const mon = record as MonsterRecord;
@@ -745,7 +946,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <label className="space-y-1 block">
-                <span className="text-slate-400">CA 区域编号 (region 1–5)</span>
+                <span className="text-slate-400">区域编号 (region · 1–5)</span>
                 <select
                   value={typeof mon.region === 'number' ? String(mon.region) : '1'}
                   onChange={(e) => onPatch({ region: Number(e.target.value) })}
@@ -760,7 +961,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               </label>
 
               <NullableNumberInput
-                label="难度评分 difficulty_band (4–95)"
+                label="难度评分 (difficulty_band · 4–95)"
                 min={1}
                 value={typeof mon.difficulty_band === 'number' ? mon.difficulty_band : null}
                 onChange={(v) =>
@@ -771,7 +972,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               />
 
               <label className="space-y-1 block">
-                <span className="text-slate-400">CA 怪物阶级 (tier)</span>
+                <span className="text-slate-400">怪物阶级 (tier)</span>
                 <select
                   value={mon.tier ?? ''}
                   onChange={(e) => {
@@ -786,10 +987,10 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   }}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
                 >
-                  <option value="">（null / 未区分常规怪）</option>
-                  <option value="normal">普通 (normal)</option>
-                  <option value="elite">精英 (elite)</option>
-                  <option value="boss">首领 (boss)</option>
+                  <option value="">（未区分常规怪）</option>
+                  <option value="normal">普通</option>
+                  <option value="elite">精英</option>
+                  <option value="boss">首领</option>
                 </select>
               </label>
 
@@ -805,13 +1006,13 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                     })
                   }
                 />
-                <span>标记为区域 Boss (is_boss)</span>
+                <span>标记为区域首领 (is_boss)</span>
               </label>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
               <NullableNumberInput
-                label="HP 档位 (1–10)"
+                label="生命档位 (HP · 1–10)"
                 min={1}
                 value={mon.hp_grade}
                 onChange={(v) =>
@@ -843,19 +1044,19 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
               />
               <NullableNumberInput
-                label="速度 speed"
+                label="速度 (Speed)"
                 min={0}
                 value={mon.speed}
                 onChange={(v) => onPatch({ speed: v })}
               />
               <NullableNumberInput
-                label="命中 accuracy"
+                label="命中 (Hit Rate)"
                 min={0}
                 value={mon.accuracy}
                 onChange={(v) => onPatch({ accuracy: v === null ? undefined : v })}
               />
               <NullableNumberInput
-                label="闪避 evasion (0–50)"
+                label="闪避 (Agility · 0–50)"
                 min={0}
                 value={mon.evasion}
                 onChange={(v) =>
@@ -867,14 +1068,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <ElementMapEditor
-              title="元素亲和 affinity (0–10)"
+              title="元素亲和 (Element Affinity · 0–10)"
+              mode="affinity"
               value={mon.affinity}
               min={0}
               max={10}
               onChange={(next) => onPatch({ affinity: next })}
             />
             <ElementMapEditor
-              title="元素抗性 resistance (0–100)"
+              title="元素抗性 (Element Resistance · 0–100)"
+              mode="resistance"
               value={mon.resistance}
               min={0}
               max={100}
@@ -884,7 +1087,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <StringListInput
-              label="怪物特质标签 (traits)"
+              label="怪物特质标签 (Trait)"
               values={mon.traits}
               placeholder="如：无心、多段攻击、免疫毒"
               onChange={(next) => onPatch({ traits: next })}
@@ -900,11 +1103,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2.5">
             <div className="text-xs font-medium text-slate-300">旧版直填战斗数值 (可选，留空 = 待定)</div>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-              <NullableNumberInput label="等级 Lv" value={mon.level} onChange={(v) => onPatch({ level: v })} />
-              <NullableNumberInput label="生命 HP" value={mon.hp} onChange={(v) => onPatch({ hp: v })} />
-              <NullableNumberInput label="攻击 ATK" value={mon.atk} onChange={(v) => onPatch({ atk: v })} />
-              <NullableNumberInput label="防御 DEF" value={mon.def} onChange={(v) => onPatch({ def: v })} />
-              <NullableNumberInput label="金币 Gold" value={mon.gold} onChange={(v) => onPatch({ gold: v })} />
+              <NullableNumberInput label="等级 (Lv)" value={mon.level} onChange={(v) => onPatch({ level: v })} />
+              <NullableNumberInput label="生命 (HP / Hit Points)" value={mon.hp} onChange={(v) => onPatch({ hp: v })} />
+              <NullableNumberInput label="物理攻击 (Weapon Attack)" value={mon.atk} onChange={(v) => onPatch({ atk: v })} />
+              <NullableNumberInput label="物理防御 (Weapon Defense)" value={mon.def} onChange={(v) => onPatch({ def: v })} />
+              <NullableNumberInput label="金币 (Gold)" value={mon.gold} onChange={(v) => onPatch({ gold: v })} />
             </div>
           </div>
 
@@ -919,7 +1122,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               onJumpToEntity={onJumpToEntity}
             />
             <IdReferencePicker
-              label="常驻 Buff / 状态 (buff_ids)"
+              label="常驻状态 (buff_ids)"
               project={project}
               allowedCollections={['buffs']}
               multiple
@@ -966,7 +1169,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                       <option value="">选择掉落物...</option>
                       {lootOptions.map((it) => (
                         <option key={it.id} value={it.id}>
-                          {it.name || it.id} ({it.id})
+                          {it.name || '未命名物品'}
                         </option>
                       ))}
                     </select>
@@ -1057,21 +1260,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
     case 'equipments': {
       const eq = record as EquipmentRecord;
       const effects = Array.isArray(eq.special_effects) ? eq.special_effects : [];
-      const craftList = Array.isArray(eq.craft_materials) ? eq.craft_materials : [];
-      const materialCandidates = [
-        ...(project.databases.materials ?? []),
-        ...(project.databases.items ?? []),
-      ];
       const equippable = getEquippableActorsForEquipment(project, eq);
 
       const updateEffect = (idx: number, patch: Partial<ExtensibleEffectEntry>) => {
         const next = effects.map((ef, i) => (i === idx ? { ...ef, ...patch } : ef));
         onPatch({ special_effects: next });
-      };
-
-      const syncCraftMaterials = (next: CraftMaterialRequirement[]) => {
-        const nextIds = Array.from(new Set(next.map((m) => m.material_id).filter(Boolean)));
-        onPatch({ craft_materials: next, craft_material_ids: nextIds });
       };
 
       const isAccessory =
@@ -1081,15 +1274,37 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
         eq.slot === 'collar';
       const isWeapon = !isAccessory && (eq.equipment_kind === 'weapon' || eq.slot === 'weapon');
 
+      const qualityOptions = isAccessory ? ACCESSORY_QUALITY_OPTIONS : EQUIPMENT_QUALITY_OPTIONS;
+      const resolvedQuality: CaQualityType = isAccessory
+        ? eq.quality === 'excellent' || eq.quality === 'epic' || eq.quality === 'artifact'
+          ? eq.quality
+          : 'excellent'
+        : eq.quality || 'common';
+      const isEpic = resolvedQuality === 'epic';
+      const baseRows = resolveEquipmentStatRows(eq.base_stat_modifiers, eq.base_stats);
+      const quenchingMod = isEpic ? eq.quenching_stat_modifier ?? null : null;
+      const quenchingExternalUsed = quenchingMod?.stat ? [quenchingMod.stat] : [];
+      const baseUsedSet = new Set(baseRows.map((r) => r.stat));
+      const quenchingSelectableStats = EQUIPMENT_STAT_OPTIONS.filter(
+        (stat) => (quenchingMod && stat === quenchingMod.stat) || !baseUsedSet.has(stat)
+      );
+
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
             <label className="space-y-1 block">
-              <span className="text-slate-400">装备大类</span>
+              <span className="text-slate-400">装备大类 (equipment_kind)</span>
               <select
                 value={eq.equipment_kind || (isAccessory ? 'accessory' : isWeapon ? 'weapon' : 'armor')}
                 onChange={(e) => {
                   const kind = e.target.value;
+                  const nextQuality =
+                    kind === 'accessory' &&
+                    eq.quality !== 'excellent' &&
+                    eq.quality !== 'epic' &&
+                    eq.quality !== 'artifact'
+                      ? ('excellent' as CaQualityType)
+                      : eq.quality;
                   onPatch({
                     equipment_kind: kind,
                     slot:
@@ -1098,13 +1313,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                         : kind === 'accessory'
                         ? 'ring'
                         : 'top',
+                    ...(nextQuality
+                      ? { quality: nextQuality, rarity: nextQuality }
+                      : {}),
                   });
                 }}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="weapon">武器 (weapon)</option>
-                <option value="armor">防具 (armor)</option>
-                <option value="accessory">饰品 (accessory)</option>
+                <option value="weapon">武器</option>
+                <option value="armor">防具</option>
+                <option value="accessory">饰品</option>
               </select>
             </label>
             <label className="space-y-1 block">
@@ -1113,14 +1331,25 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 value={eq.slot ?? 'weapon'}
                 onChange={(e) => {
                   const sl = e.target.value as CaSlotType;
+                  const nextKind =
+                    sl === 'weapon'
+                      ? 'weapon'
+                      : sl === 'ring' || sl === 'amulet' || sl === 'collar'
+                      ? 'accessory'
+                      : 'armor';
+                  const nextQuality =
+                    nextKind === 'accessory' &&
+                    eq.quality !== 'excellent' &&
+                    eq.quality !== 'epic' &&
+                    eq.quality !== 'artifact'
+                      ? ('excellent' as CaQualityType)
+                      : eq.quality;
                   onPatch({
                     slot: sl,
-                    equipment_kind:
-                      sl === 'weapon'
-                        ? 'weapon'
-                        : sl === 'ring' || sl === 'amulet' || sl === 'collar'
-                        ? 'accessory'
-                        : 'armor',
+                    equipment_kind: nextKind,
+                    ...(nextQuality
+                      ? { quality: nextQuality, rarity: nextQuality }
+                      : {}),
                   });
                 }}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
@@ -1143,6 +1372,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 disabled:opacity-40"
               >
                 <option value="">（非武器/未定）</option>
+                {eq.weapon_type && LEGACY_CA_WEAPON_LABELS[eq.weapon_type] && (
+                  <option value={eq.weapon_type}>
+                    {LEGACY_CA_WEAPON_LABELS[eq.weapon_type]}
+                  </option>
+                )}
                 {CA_WEAPON_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
@@ -1151,9 +1385,9 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 品质 (quality)</span>
+              <span className="text-slate-400">品质 (quality)</span>
               <select
-                value={eq.quality || 'common'}
+                value={resolvedQuality}
                 onChange={(e) =>
                   onPatch({
                     quality: e.target.value as CaQualityType,
@@ -1162,80 +1396,25 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                {CA_QUALITY_OPTIONS.map((opt) => (
+                {eq.quality === 'legendary' && !isAccessory && (
+                  <option value="legendary">传说（旧）</option>
+                )}
+                {qualityOptions.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>
                 ))}
               </select>
             </label>
-            <NullableNumberInput
-              label="锻造成本"
-              value={typeof eq.craft_cost === 'number' ? eq.craft_cost : null}
-              onChange={(v) => onPatch({ craft_cost: v })}
-            />
-          </div>
-
-          {!isAccessory && (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <ElementMapEditor
-                  title="元素亲和 affinity"
-                  value={eq.affinity}
-                  min={0}
-                  max={10}
-                  onChange={(next) => onPatch({ affinity: next })}
-                />
-                <ElementMapEditor
-                  title="元素抗性 resistance"
-                  value={eq.resistance}
-                  min={0}
-                  max={100}
-                  onChange={(next) => onPatch({ resistance: next })}
-                />
-              </div>
-            </>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <StringListInput
-              label="CA 效果词条列表 (effects)"
-              values={eq.effects}
-              placeholder="输入效果描述词条"
-              onChange={(next) => onPatch({ effects: next })}
-            />
-            <div className="space-y-3">
-              <label className="space-y-1 block">
-                <span className="text-slate-400">获取来源文本 (source · 与 sources 同步)</span>
-                <input
-                  type="text"
-                  value={eq.source ?? eq.sources?.[0] ?? ''}
-                  placeholder="如：主线赠送 / 铁匠锻造 / 深渊掉落"
-                  onChange={(e) =>
-                    onPatch({
-                      source: e.target.value,
-                      sources: e.target.value.trim() ? [e.target.value.trim()] : [],
-                    })
-                  }
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
-                />
-              </label>
-              {!isAccessory && (
-                <StringListInput
-                  label="升级路径 (upgrade_path)"
-                  values={eq.upgrade_path}
-                  placeholder="输入升级材料或阶段说明"
-                  onChange={(next) => onPatch({ upgrade_path: next })}
-                />
-              )}
-            </div>
           </div>
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
             <EquipmentBaseStatsEditor
-              title="基础属性加成 (base_stats)"
+              title="基础属性 (Base_Stats)"
               modifiers={eq.base_stat_modifiers}
               legacyBaseStats={eq.base_stats}
+              maxRows={getEquipmentMaxBaseStatCount(resolvedQuality)}
+              externalUsedStats={quenchingExternalUsed}
               onChange={(nextModifiers, nextBaseStats) =>
                 onPatch({
                   base_stat_modifiers: nextModifiers,
@@ -1249,7 +1428,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
             <div className="flex items-center justify-between">
               <span className="text-slate-300 font-medium">
-                可扩展特殊效果 (special_effects，支持保留待定机制)
+                可扩展特殊效果 (special_effects)
               </span>
               <button
                 type="button"
@@ -1315,104 +1494,16 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             )}
           </div>
 
-          {/* 锻造材料明细 */}
-          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300 font-medium">
-                锻造材料配方 (craft_materials，自动同步 craft_material_ids)
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  syncCraftMaterials([...craftList, { material_id: '', quantity: 1 }])
-                }
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>添加材料</span>
-              </button>
-            </div>
-            {craftList.length === 0 ? (
-              <div className="text-[11px] text-slate-500">暂无锻造材料配置</div>
-            ) : (
-              <div className="space-y-1.5">
-                {craftList.map((cm, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
-                    <select
-                      value={cm.material_id}
-                      onChange={(e) =>
-                        syncCraftMaterials(
-                          craftList.map((row, i) =>
-                            i === idx ? { ...row, material_id: e.target.value } : row
-                          )
-                        )
-                      }
-                      className="col-span-8 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
-                    >
-                      <option value="">选择锻造材料...</option>
-                      {materialCandidates.map((mat) => (
-                        <option key={mat.id} value={mat.id}>
-                          {mat.name || mat.id} ({mat.id})
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      value={cm.quantity ?? ''}
-                      placeholder="数量"
-                      onChange={(e) => {
-                        const raw = e.target.value.trim();
-                        syncCraftMaterials(
-                          craftList.map((row, i) =>
-                            i === idx
-                              ? { ...row, quantity: raw === '' ? null : Number(raw) }
-                              : row
-                          )
-                        );
-                      }}
-                      className="col-span-3 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        syncCraftMaterials(craftList.filter((_, i) => i !== idx))
-                      }
-                      className="col-span-1 flex justify-center p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
+            <EquipmentForgingBonusesEditor
+              quality={resolvedQuality}
+              baseStatRows={baseRows}
+              forgingBonuses={eq.forging_bonuses}
+              onChange={(next) => onPatch({ forging_bonuses: next })}
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <StringListInput
-              label="装备获取来源 (sources)"
-              values={eq.sources}
-              placeholder="如 铁匠铺锻造、Boss宝箱、事件奖励"
-              onChange={(next) => onPatch({ sources: next })}
-            />
-            <StringListInput
-              label="武器 / 装备标签限制 (allowed_weapon_tags)"
-              values={eq.allowed_weapon_tags}
-              placeholder="匹配职业/角色可装备武器标签"
-              onChange={(next) => onPatch({ allowed_weapon_tags: next })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <IdReferencePicker
-              label="限定职业 (required_class_ids)"
-              project={project}
-              allowedCollections={['classes']}
-              multiple
-              value={eq.required_class_ids}
-              onChange={(v) => onPatch({ required_class_ids: Array.isArray(v) ? v : [] })}
-              onJumpToEntity={onJumpToEntity}
-            />
             <IdReferencePicker
               label="附带技能 (skill_ids)"
               project={project}
@@ -1423,7 +1514,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               onJumpToEntity={onJumpToEntity}
             />
             <IdReferencePicker
-              label="附带 Buff (buff_ids)"
+              label="附带状态 (buff_ids)"
               project={project}
               allowedCollections={['buffs']}
               multiple
@@ -1433,21 +1524,108 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             />
           </div>
 
+          {isEpic && (
+            <div className="p-3 rounded-lg bg-[#0d111a] border border-amber-500/30 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-amber-300 font-medium">
+                  龙脉淬火-覆星烧刃 (quenching_stat_modifier)
+                </span>
+                <button
+                  type="button"
+                  disabled={Boolean(quenchingMod) || quenchingSelectableStats.length === 0}
+                  onClick={() => {
+                    if (quenchingMod) return;
+                    const firstFree = quenchingSelectableStats[0];
+                    if (!firstFree) return;
+                    onPatch({
+                      quenching_stat_modifier: {
+                        stat: firstFree,
+                        op: 'add',
+                        value: '',
+                      },
+                    });
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-45 border border-amber-400/40 text-amber-200 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>龙脉淬火-覆星烧刃</span>
+                </button>
+              </div>
+
+              {quenchingMod && (
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1.5 rounded-lg bg-[#0a0d14] border border-white/10">
+                  <select
+                    value={quenchingMod.stat}
+                    onChange={(e) =>
+                      onPatch({
+                        quenching_stat_modifier: { ...quenchingMod, stat: e.target.value },
+                      })
+                    }
+                    className="w-40 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
+                  >
+                    {!(EQUIPMENT_STAT_OPTIONS as readonly string[]).includes(quenchingMod.stat) && (
+                      <option value={quenchingMod.stat}>
+                        {EQUIPMENT_STAT_DISPLAY_LABELS[quenchingMod.stat]?.zh ?? quenchingMod.stat}
+                      </option>
+                    )}
+                    {quenchingSelectableStats.map((stat) => (
+                      <option key={stat} value={stat}>
+                        {EQUIPMENT_STAT_DISPLAY_LABELS[stat]?.zh ?? stat}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={quenchingMod.op}
+                    onChange={(e) =>
+                      onPatch({
+                        quenching_stat_modifier: {
+                          ...quenchingMod,
+                          op: e.target.value === 'sub' ? 'sub' : 'add',
+                        },
+                      })
+                    }
+                    className={`w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 font-medium ${
+                      quenchingMod.op === 'sub' ? 'text-rose-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    <option value="add">增加</option>
+                    <option value="sub">减少</option>
+                  </select>
+
+                  <input
+                    type="text"
+                    value={quenchingMod.value}
+                    placeholder="数值或百分比，如 45 或 5%"
+                    onChange={(e) =>
+                      onPatch({
+                        quenching_stat_modifier: {
+                          ...quenchingMod,
+                          value: sanitizeStatMagnitudeInput(e.target.value),
+                        },
+                      })
+                    }
+                    className="flex-1 min-w-[110px] px-2 py-1 rounded bg-[#111622] border border-white/12 text-slate-100 font-mono-tabular focus:outline-none focus:border-amber-400"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => onPatch({ quenching_stat_modifier: null })}
+                    title="移除淬火词条"
+                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10 space-y-2 text-xs">
             <div className="text-slate-300 font-medium">
-              当前可装备该装备的职业与角色（基于职业限制、武器标签与专属绑定计算）
+              当前可装备该装备的角色（基于武器标签与专属绑定计算）
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {equippable.classes.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onJumpToEntity('classes', c.id)}
-                  className="px-2 py-0.5 rounded bg-[#0a0d14] border border-white/12 hover:border-amber-400/50 text-slate-200 cursor-pointer"
-                >
-                  职业: {c.name || c.id}
-                </button>
-              ))}
               {equippable.characters.map((c) => (
                 <button
                   key={c.id}
@@ -1458,8 +1636,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   角色: {c.name || c.id}
                 </button>
               ))}
-              {equippable.classes.length === 0 && equippable.characters.length === 0 && (
-                <span className="text-[11px] text-slate-500">暂无匹配的可装备职业或角色</span>
+              {equippable.characters.length === 0 && (
+                <span className="text-[11px] text-slate-500">暂无匹配的可装备角色</span>
               )}
             </div>
           </div>
@@ -1473,9 +1651,21 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
       return (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <label className="space-y-1 block text-xs">
+              <span className="text-slate-400">技能分类 (skill_kind)</span>
+              <select
+                value={sk.skill_kind || 'active'}
+                onChange={(e) => onPatch({ skill_kind: e.target.value })}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+              >
+                <option value="active">常规技能</option>
+                <option value="trait">特性</option>
+                <option value="divine_trait">神性</option>
+              </select>
+            </label>
             <IdReferencePicker
-              label="所属角色 (owner_character_id · 必填)"
+              label="所属角色 (owner_character_id)"
               project={project}
               allowedCollections={['characters']}
               multiple={false}
@@ -1500,13 +1690,13 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 >
                   {CA_LEARN_LEVELS.map((lv) => (
                     <option key={lv} value={String(lv)}>
-                      Lv.{lv}
+                      第 {lv} 级
                     </option>
                   ))}
                 </select>
               </label>
               <NullableNumberInput
-                label="最大等级 (1–10)"
+                label="最大等级 (max_level · 1–10)"
                 min={1}
                 value={isLv35 ? 1 : sk.max_level ?? 1}
                 onChange={(v) =>
@@ -1527,7 +1717,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   <option value="">（无元素 / 省略）</option>
                   {CA_ELEMENT_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
-                      {opt.label}
+                      {opt.zh}
                     </option>
                   ))}
                 </select>
@@ -1543,7 +1733,9 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 checked={isLv35 ? false : Boolean(sk.scarab_compatible ?? true)}
                 onChange={(e) => onPatch({ scarab_compatible: e.target.checked })}
               />
-              <span>支持圣甲虫强化 (scarab_compatible{isLv35 ? ' · 35级强制关闭' : ''})</span>
+              <span>
+                支持圣甲虫强化 (Sacred Scarab · scarab_compatible{isLv35 ? ' · 35级强制关闭' : ''})
+              </span>
             </label>
             <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
               <input
@@ -1564,12 +1756,14 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
             <KeyValueMapEditor
-              title="技能消耗映射 (cost，如 pp / hp / sanity)"
+              title="技能消耗映射 (cost，如 池量 (PP) / 生命 (HP) / 金字塔能 (Pyramid Energy))"
               mapValue={sk.cost as Record<string, unknown> | undefined}
               presetKeys={[
-                { key: 'pp', label: 'PP 消耗' },
-                { key: 'hp', label: 'HP 消耗' },
-                { key: 'sanity', label: '理智消耗' },
+                { key: 'pp', label: '池量 (PP / Power Points)' },
+                { key: 'hp', label: '生命 (HP / Hit Points)' },
+                { key: 'pyramid_energy', label: '金字塔能 (Pyramid Energy)' },
+                { key: 'sacred_scarab', label: '圣甲虫 (Sacred Scarab)' },
+                { key: 'sanity', label: '理智消耗 (Sanity)' },
               ]}
               onChange={(next) => onPatch({ cost: next as Record<string, number | string | null> })}
             />
@@ -1577,7 +1771,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
             <label className="space-y-1 block">
-              <span className="text-slate-400">PP 消耗摘要 (pp_cost)</span>
+              <span className="text-slate-400">池量消耗摘要 (PP / pp_cost)</span>
               <input
                 type="text"
                 value={sk.pp_cost ?? ''}
@@ -1616,26 +1810,15 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             </label>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <IdReferencePicker
-              label="关联施加的 Buff / Debuff (buff_ids)"
-              project={project}
-              allowedCollections={['buffs']}
-              multiple
-              value={sk.buff_ids}
-              onChange={(v) => onPatch({ buff_ids: Array.isArray(v) ? v : [] })}
-              onJumpToEntity={onJumpToEntity}
-            />
-            <IdReferencePicker
-              label="限制职业 (required_class_ids)"
-              project={project}
-              allowedCollections={['classes']}
-              multiple
-              value={sk.required_class_ids}
-              onChange={(v) => onPatch({ required_class_ids: Array.isArray(v) ? v : [] })}
-              onJumpToEntity={onJumpToEntity}
-            />
-          </div>
+          <IdReferencePicker
+            label="关联施加的状态 (Buff / Debuff / buff_ids)"
+            project={project}
+            allowedCollections={['buffs']}
+            multiple
+            value={sk.buff_ids}
+            onChange={(v) => onPatch({ buff_ids: Array.isArray(v) ? v : [] })}
+            onJumpToEntity={onJumpToEntity}
+          />
 
           <div className="p-3 rounded-lg bg-[#0d111a] border border-white/10">
             <KeyValueMapEditor
@@ -1670,7 +1853,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 状态类别 (category)</span>
+              <span className="text-slate-400">状态类别 (category)</span>
               <select
                 value={bf.category || 'buff'}
                 onChange={(e) => {
@@ -1717,9 +1900,9 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="buff">增益 (Buff)</option>
-                <option value="debuff">减益 (Debuff)</option>
-                <option value="neutral">中性机制 (Neutral)</option>
+                <option value="buff">增益</option>
+                <option value="debuff">减益</option>
+                <option value="neutral">中性机制</option>
               </select>
             </label>
           </div>
@@ -1830,7 +2013,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               >
                 <option value="">（待定分类）</option>
                 {!hasKnownCategory && categoryVal && (
-                  <option value={categoryVal}>{categoryVal} (自定义)</option>
+                  <option value={categoryVal}>自定义分类</option>
                 )}
                 {ITEM_MATERIAL_CATEGORIES.map((c) => (
                   <option key={c.value} value={c.value}>
@@ -1841,7 +2024,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             </label>
 
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 品质 (quality)</span>
+              <span className="text-slate-400">品质 (quality)</span>
               <select
                 value={(isItem ? it.quality : mat.quality) || 'common'}
                 onChange={(e) =>
@@ -1966,7 +2149,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
             />
             {isItem && (
               <IdReferencePicker
-                label="触发 Buff / 状态 (buff_ids)"
+                label="触发状态 (Buff / buff_ids)"
                 project={project}
                 allowedCollections={['buffs']}
                 multiple
@@ -2065,11 +2248,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="normal">普通 (normal)</option>
-                <option value="silver">白银 (silver)</option>
-                <option value="gold">黄金 (gold)</option>
-                <option value="rainbow">彩虹 (rainbow)</option>
-                <option value="boss_red">Boss 红箱 (red)</option>
+                <option value="normal">普通</option>
+                <option value="silver">白银</option>
+                <option value="gold">黄金</option>
+                <option value="rainbow">彩虹</option>
+                <option value="boss_red">首领红箱</option>
               </select>
             </label>
           </div>
@@ -2162,7 +2345,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 祭坛原型 (type / altar_archetype)</span>
+              <span className="text-slate-400">祭坛原型 (type / altar_archetype)</span>
               <select
                 value={alt.altar_archetype || 'ren'}
                 onChange={(e) => {
@@ -2185,7 +2368,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 出现区域 (region 1–5 或 null)</span>
+              <span className="text-slate-400">出现区域 (region 1–5 或 null)</span>
               <select
                 value={alt.region === null || alt.region === undefined ? '' : String(alt.region)}
                 onChange={(e) =>
@@ -2193,7 +2376,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular"
               >
-                <option value="">（null / 跨区域或无固定区域）</option>
+                <option value="">（跨区域或无固定区域）</option>
                 {[1, 2, 3, 4, 5].map((r) => (
                   <option key={r} value={String(r)}>
                     第 {r} 区域
@@ -2215,10 +2398,10 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                   className="p-2.5 rounded-lg bg-[#0a0d14] border border-white/10 space-y-2"
                 >
                   <div className="font-mono-tabular text-amber-300 font-semibold">
-                    Tier {row.tier}
+                    第 {row.tier} 阶 (Tier {row.tier})
                   </div>
                   <StringListInput
-                    label={`Tier ${row.tier} 效果列表 (effects)`}
+                    label={`第 ${row.tier} 阶效果列表 (Tier ${row.tier} · effects)`}
                     values={row.effects}
                     placeholder="输入该阶梯祭坛效果"
                     onChange={(next) =>
@@ -2229,7 +2412,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                     }
                   />
                   <StringListInput
-                    label={`Tier ${row.tier} 代价列表 (cost · 可选)`}
+                    label={`第 ${row.tier} 阶代价列表 (Tier ${row.tier} · cost · 可选)`}
                     values={row.cost}
                     placeholder="输入该阶梯祭坛代价（留空则可选省略）"
                     onChange={(next) =>
@@ -2245,7 +2428,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           </div>
 
           <StringListInput
-            label="CA 祭坛规则说明 (rules · 与 rule_notes 同步)"
+            label="祭坛规则说明 (rules · 与 rule_notes 同步)"
             values={alt.rules}
             placeholder="输入补充规则条文"
             onChange={(next) => onPatch({ rules: next, rule_notes: next.join('\n') })}
@@ -2295,12 +2478,12 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="normal">常规遭遇 (normal)</option>
-                <option value="elite">精英遭遇 (elite)</option>
-                <option value="boss">Boss 战 (boss)</option>
-                <option value="ambush">伏击遭遇 (ambush)</option>
-                <option value="event">剧情/事件战 (event)</option>
-                <option value="other">其他 (other)</option>
+                <option value="normal">常规遭遇</option>
+                <option value="elite">精英遭遇</option>
+                <option value="boss">首领战</option>
+                <option value="ambush">伏击遭遇</option>
+                <option value="event">剧情/事件战</option>
+                <option value="other">其他</option>
               </select>
             </label>
             <div className="p-2.5 rounded-lg bg-[#0d111a] border border-white/10">
@@ -2332,7 +2515,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
           </div>
 
           <StringListInput
-            label="CA 战后奖励说明 (rewards)"
+            label="战后奖励说明 (rewards)"
             values={enc.contract_rewards}
             placeholder="输入奖励文本条目"
             onChange={(next) =>
@@ -2348,7 +2531,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <IdReferencePicker
-              label="我方全局初始 Buff (ally_global_buff_ids)"
+              label="我方全局初始状态 (Buff / ally_global_buff_ids)"
               project={project}
               allowedCollections={['buffs']}
               multiple
@@ -2379,7 +2562,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <label className="space-y-1 block">
-              <span className="text-slate-400">关联店主 NPC 标识 (npc_id · ^[a-z0-9_]+$)</span>
+              <span className="text-slate-400">关联店主标识 (NPC / npc_id · ^[a-z0-9_]+$)</span>
               <input
                 type="text"
                 value={sh.npc_id ?? ''}
@@ -2397,11 +2580,11 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="merchant">常规商人 (merchant)</option>
-                <option value="blacksmith">锻造铁匠 (blacksmith)</option>
-                <option value="apothecary">炼金药剂商 (apothecary)</option>
-                <option value="pyramid_trader">金字塔秘商 (pyramid_trader)</option>
-                <option value="other">其他 (other)</option>
+                <option value="merchant">常规商人</option>
+                <option value="blacksmith">锻造铁匠</option>
+                <option value="apothecary">炼金药剂商</option>
+                <option value="pyramid_trader">金字塔秘商</option>
+                <option value="other">其他</option>
               </select>
             </label>
             <label className="space-y-1 block">
@@ -2415,9 +2598,9 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 }
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="gold">金币 (gold)</option>
-                <option value="item">指定道具代币 (item)</option>
-                <option value="tbd">待定 (tbd)</option>
+                <option value="gold">金币</option>
+                <option value="item">指定道具代币</option>
+                <option value="tbd">待定</option>
               </select>
             </label>
             <IdReferencePicker
@@ -2462,7 +2645,7 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
               />
             </label>
             <label className="space-y-1 block">
-              <span className="text-slate-400">CA 区域编号 (region 1–5 可选)</span>
+              <span className="text-slate-400">出现区域 (region 1–5 可选)</span>
               <select
                 value={q.region === null || q.region === undefined ? '' : String(q.region)}
                 onChange={(e) =>
@@ -2485,8 +2668,8 @@ export const DatabaseEntityDetailSections: React.FC<DetailSectionProps> = ({
                 onChange={(e) => onPatch({ quest_kind: e.target.value as 'quest' | 'story' })}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
               >
-                <option value="quest">任务 (quest)</option>
-                <option value="story">剧情事件 (story)</option>
+                <option value="quest">任务</option>
+                <option value="story">剧情事件</option>
               </select>
             </label>
           </div>

@@ -72,7 +72,6 @@ import {
   WorkbenchValidationIssue,
 } from './workbench';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
-import { ReferenceBlueprintView } from './components/ReferenceBlueprintView';
 import { ExternalMapFocusRequest, GridEditorView } from './components/GridEditorView';
 import { GodotExportView } from './components/GodotExportView';
 import { SchemaContractView } from './components/SchemaContractView';
@@ -94,7 +93,7 @@ import { ExportWarningModal } from './components/ExportWarningModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
-type WorkspaceTab = 'editor' | 'puzzle' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot' | 'reference';
+type WorkspaceTab = 'editor' | 'puzzle' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot';
 
 const LEGACY_V2_LS_KEY = 'cthulhu_abyss_workbench_v2';
 const LEGACY_V1_LS_KEY = 'magic_tower_editor_project_v1';
@@ -1412,17 +1411,6 @@ export default function App() {
     );
   };
 
-  const handleTileSizeChange = (size: number) => {
-    handleUpdateMapProject(
-      (prev) =>
-        updateFloorInProject(prev, getActiveFloor(prev).floor_id, (floor) => ({
-          ...floor,
-          grid: { ...floor.grid, tile_size_m: size },
-        })),
-      { label: '调整单格米数', scope: 'map', coalesceKey: 'tile_size_m' }
-    );
-  };
-
   const handleResetProject = async () => {
     const fresh = createDefaultWorkbenchProject();
     const res = await saveProjectRecord({
@@ -1568,7 +1556,6 @@ export default function App() {
               ],
               ['schema', '数据契约'],
               ['godot', 'Godot 导出'],
-              ['reference', '参考图'],
             ] as Array<[WorkspaceTab, string]>
           ).map(([id, label]) => {
             const isActive = activeTab === id;
@@ -1783,7 +1770,6 @@ export default function App() {
             project={project}
             databases={workbenchProject.databases}
             onSelectFloor={handleSelectFloor}
-            onTileSizeChange={handleTileSizeChange}
             onExportSuccess={showNotice}
             onRequestExportWithCheck={runWithExportWarning}
             sceneRootRef={sceneRootRef}
@@ -1812,13 +1798,6 @@ export default function App() {
             onRequestExportWithCheck={runWithExportWarning}
             onNotice={showNotice}
             exporting={exporting}
-          />
-        )}
-        {activeTab === 'reference' && (
-          <ReferenceBlueprintView
-            project={project}
-            onSwitchTo3D={() => setActiveTab('viewport3d')}
-            onSwitchToEditor={() => setActiveTab('editor')}
           />
         )}
 

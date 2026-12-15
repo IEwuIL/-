@@ -18,7 +18,7 @@ import {
 } from '../three/magicTowerBuilder';
 import type { WorkbenchDatabases } from '../workbench';
 
-export type CameraPresetId = 'topdown' | 'isometric' | 'corridor' | 'center';
+export type CameraPresetId = 'topdown' | 'corridor';
 
 interface CameraPreset {
   id: CameraPresetId;
@@ -28,30 +28,22 @@ interface CameraPreset {
 }
 
 function getCameraPresets(rows: number, cols: number, tileSize: number): CameraPreset[] {
-  const span = Math.max(rows, cols) * tileSize;
+  const heightSpan = rows * tileSize;
+  const widthSpan = cols * tileSize;
+  const maxSpan = Math.max(heightSpan, widthSpan);
+  // 垂直视场角 fov=42° (tan(21°)≈0.3839)，根据当前地图尺寸自适应俯视高度
+  const topdownY = Math.max(heightSpan * 1.48, widthSpan * 0.92, tileSize * 10);
   return [
     {
       id: 'topdown',
-      label: '经典魔塔俯视',
-      position: [0, span * 1.32, span * 0.16],
-      target: [0, 0, 0],
-    },
-    {
-      id: 'isometric',
-      label: '斜 45° 等距',
-      position: [span * 0.72, span * 0.86, span * 0.78],
+      label: '经典',
+      position: [0, topdownY, maxSpan * 0.16],
       target: [0, 0, 0],
     },
     {
       id: 'corridor',
-      label: '走廊平视',
-      position: [0, tileSize * 3.8, span * 0.56],
-      target: [0, tileSize * 0.4, 0],
-    },
-    {
-      id: 'center',
-      label: '中心圣殿',
-      position: [tileSize * 4.5, tileSize * 6.5, tileSize * 5.2],
+      label: '近距平视',
+      position: [0, tileSize * 3.8, maxSpan * 0.56],
       target: [0, tileSize * 0.4, 0],
     },
   ];
@@ -68,7 +60,6 @@ interface MagicTowerViewportProps {
   project: MagicTowerProjectSource;
   databases?: WorkbenchDatabases;
   onSelectFloor: (floorId: string) => void;
-  onTileSizeChange: (size: number) => void;
   onExportSuccess: (message: string) => void;
   onRequestExportWithCheck?: (
     label: string,
@@ -82,13 +73,12 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   project,
   databases,
   onSelectFloor,
-  onTileSizeChange,
   onExportSuccess,
   onRequestExportWithCheck,
   sceneRootRef,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const [activePreset, setActivePreset] = useState<CameraPresetId>('isometric');
+  const [activePreset, setActivePreset] = useState<CameraPresetId>('topdown');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -112,7 +102,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(44, 52, 48),
+    pos: new THREE.Vector3(...getCameraPresets(rows, cols, tileSize)[0].position),
     target: new THREE.Vector3(0, 0, 0),
   });
 
@@ -192,16 +182,16 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       42,
       (container.clientWidth || 1280) / (container.clientHeight || 720),
       0.2,
-      360
+      500
     );
-    camera.position.set(44, 52, 48);
+    camera.position.copy(cameraGoalRef.current.pos);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.minDistance = 4;
-    controls.maxDistance = 200;
+    controls.maxDistance = 320;
     controls.target.set(0, 0, 0);
 
     const textures = createDungeonTextures(renderer.capabilities.getMaxAnisotropy());
@@ -419,7 +409,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     sceneRootRef.current = built.root;
 
     const presets = getCameraPresets(rows, cols, tileSize);
-    const chosen = presets.find((p) => p.id === activePreset) ?? presets[1];
+    const chosen = presets.find((p) => p.id === activePreset) ?? presets[0];
     cameraGoalRef.current.pos.set(...chosen.position);
     cameraGoalRef.current.target.set(...chosen.target);
     cameraGoalRef.current.active = true;
@@ -608,23 +598,6 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
-              {[1, 1.5, 2].map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => onTileSizeChange(sz)}
-                  className={`px-2 py-1 rounded text-xs font-mono-tabular cursor-pointer whitespace-nowrap shrink-0 ${
-                    tileSize === sz
-                      ? 'bg-slate-700 text-white font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  {sz.toFixed(1)}m
-                </button>
-              ))}
-            </div>
-
             <button
               type="button"
               onClick={handleQuickExport}
