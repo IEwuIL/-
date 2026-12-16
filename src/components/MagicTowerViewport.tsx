@@ -16,7 +16,7 @@ import {
   exportProjectRootToGLB,
   LayerVisibility,
 } from '../three/magicTowerBuilder';
-import type { WorkbenchDatabases } from '../workbench';
+import type { WorkbenchDatabases, WorkbenchThemeId } from '../workbench';
 
 export type CameraPresetId = 'topdown' | 'corridor';
 
@@ -59,6 +59,7 @@ interface HoverInfo {
 interface MagicTowerViewportProps {
   project: MagicTowerProjectSource;
   databases?: WorkbenchDatabases;
+  theme?: WorkbenchThemeId;
   onSelectFloor: (floorId: string) => void;
   onExportSuccess: (message: string) => void;
   onRequestExportWithCheck?: (
@@ -69,9 +70,37 @@ interface MagicTowerViewportProps {
   sceneRootRef: React.MutableRefObject<THREE.Group | null>;
 }
 
+const VIEWPORT_THEME_COLORS: Record<
+  WorkbenchThemeId,
+  { bg: string; fogDensity: number; hemiSky: number; hemiGround: number; hemiIntensity: number }
+> = {
+  nier: {
+    bg: '#cfc8b0',
+    fogDensity: 0.0038,
+    hemiSky: 0xf7f2e3,
+    hemiGround: 0x5c5646,
+    hemiIntensity: 0.95,
+  },
+  light: {
+    bg: '#e5ebf2',
+    fogDensity: 0.0035,
+    hemiSky: 0xf8fafc,
+    hemiGround: 0x64748b,
+    hemiIntensity: 1.0,
+  },
+  dark: {
+    bg: '#0b0e14',
+    fogDensity: 0.0055,
+    hemiSky: 0x93c5fd,
+    hemiGround: 0x1e293b,
+    hemiIntensity: 0.72,
+  },
+};
+
 export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   project,
   databases,
+  theme = 'nier',
   onSelectFloor,
   onExportSuccess,
   onRequestExportWithCheck,
@@ -109,6 +138,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   const builtSceneRef = useRef<BuiltTowerScene | null>(null);
   const texturesRef = useRef<DungeonTextureSet | null>(null);
   const threeSceneRef = useRef<THREE.Scene | null>(null);
+  const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
+  const initialThemeRef = useRef<WorkbenchThemeId>(theme);
   const requestRenderRef = useRef<() => void>(() => {});
   const layersRef = useRef<LayerVisibility>(layers);
   layersRef.current = layers;
@@ -144,9 +175,10 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     renderer.domElement.style.height = '100%';
     container.appendChild(renderer.domElement);
 
+    const initialThemeCfg = VIEWPORT_THEME_COLORS[initialThemeRef.current];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0b0e14');
-    scene.fog = new THREE.FogExp2('#0b0e14', 0.0055);
+    scene.background = new THREE.Color(initialThemeCfg.bg);
+    scene.fog = new THREE.FogExp2(initialThemeCfg.bg, initialThemeCfg.fogDensity);
     threeSceneRef.current = scene;
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -154,7 +186,12 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     scene.environment = envTarget.texture;
     pmremGenerator.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.72);
+    const hemiLight = new THREE.HemisphereLight(
+      initialThemeCfg.hemiSky,
+      initialThemeCfg.hemiGround,
+      initialThemeCfg.hemiIntensity
+    );
+    hemiLightRef.current = hemiLight;
     scene.add(hemiLight);
 
     const keyLight = new THREE.DirectionalLight(0xfff1db, 1.55);
@@ -329,14 +366,22 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
     };
 
     const handleResize = () => {
-      if (!container) return;
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
+      if (!container || disposed) return;
+      const w = Math.max(1, container.clientWidth || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.innerHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       requestRender();
     };
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            handleResize();
+          })
+        : null;
+    resizeObserver?.observe(container);
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -361,6 +406,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      resizeObserver?.disconnect();
       renderer.domElement.removeEventListener('pointermove', handlePointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
@@ -371,6 +417,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         builtSceneRef.current.dispose();
         builtSceneRef.current = null;
       }
+      threeSceneRef.current = null;
+      hemiLightRef.current = null;
       sceneRootRef.current = null;
       textures.dispose();
       envTarget.dispose();
@@ -380,6 +428,21 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    const scene = threeSceneRef.current;
+    const hemiLight = hemiLightRef.current;
+    if (!scene) return;
+    const cfg = VIEWPORT_THEME_COLORS[theme];
+    scene.background = new THREE.Color(cfg.bg);
+    scene.fog = new THREE.FogExp2(cfg.bg, cfg.fogDensity);
+    if (hemiLight) {
+      hemiLight.color.setHex(cfg.hemiSky);
+      hemiLight.groundColor.setHex(cfg.hemiGround);
+      hemiLight.intensity = cfg.hemiIntensity;
+    }
+    requestRenderRef.current();
+  }, [theme]);
 
   useEffect(() => {
     const scene = threeSceneRef.current;
@@ -478,34 +541,34 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
   const presets = getCameraPresets(rows, cols, tileSize);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0b0e14]">
+    <div className="relative w-full h-full overflow-hidden bg-wb-bg">
       <div ref={mountRef} className="w-full h-full" />
 
       {contextLost && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0b0e14] text-slate-200 z-20 p-6 text-center">
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-wb-bg text-wb-ink z-20 p-6 text-center">
           <p className="text-base font-semibold">WebGL 渲染上下文已暂停</p>
-          <p className="mt-2 text-sm text-slate-400">正在等待图形设备恢复，你仍可返回画板编辑或导出模型。</p>
+          <p className="mt-2 text-sm text-wb-muted">正在等待图形设备恢复，你仍可返回画板编辑或导出模型。</p>
         </div>
       )}
 
       {/* Top-Left Readout & Floor Switcher */}
       <div className="absolute top-4 left-4 z-10 flex flex-col gap-1.5 items-start">
-        <div className="pointer-events-none bg-[#0e131d]/94 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-300">
-          <span className="font-mono-tabular text-amber-300 font-semibold">
+        <div className="pointer-events-none bg-wb-panel/95 border border-wb-border rounded-lg px-3 py-2 text-xs text-wb-ink-2">
+          <span className="font-mono-tabular text-wb-accent-text font-semibold">
             {formatFloorTag(activeFloor.floor_level)}
           </span>
-          <span className="mx-2 text-slate-500">·</span>
+          <span className="mx-2 text-wb-dim">·</span>
           <span>{activeFloor.floor_name}</span>
-          <span className="mx-2 text-slate-500">·</span>
-          <span className="font-mono-tabular text-slate-100">
+          <span className="mx-2 text-wb-dim">·</span>
+          <span className="font-mono-tabular text-wb-ink-strong">
             {rows} × {cols}
           </span>
-          <span className="mx-2 text-slate-500">·</span>
+          <span className="mx-2 text-wb-dim">·</span>
           <span>每格 {tileSize.toFixed(1)}m</span>
         </div>
 
         {project.floors.length > 1 && (
-          <div className="flex items-center gap-1 bg-[#0e131d]/94 border border-white/10 rounded-lg p-1">
+          <div className="flex items-center gap-1 bg-wb-panel/95 border border-wb-border rounded-lg p-1">
             {sortedFloorsDesc.map((fl) => (
               <button
                 key={fl.floor_id}
@@ -513,8 +576,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
                 onClick={() => onSelectFloor(fl.floor_id)}
                 className={`px-2 py-1 rounded text-xs font-mono-tabular cursor-pointer whitespace-nowrap ${
                   fl.floor_id === activeFloor.floor_id
-                    ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:bg-white/10'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-ink-2 hover:bg-wb-hover-strong'
                 }`}
               >
                 {formatFloorTag(fl.floor_level)}
@@ -524,21 +587,21 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
         )}
 
         {hoverInfo && (
-          <div className="pointer-events-none bg-[#0e131d]/96 border border-amber-500/35 rounded-lg px-3 py-1.5 text-xs text-slate-200">
-            <span className="font-mono-tabular text-amber-300">
+          <div className="pointer-events-none bg-wb-panel/95 border border-wb-accent-border rounded-lg px-3 py-1.5 text-xs text-wb-ink">
+            <span className="font-mono-tabular text-wb-accent-text">
               [{String(hoverInfo.row).padStart(2, '0')}, {String(hoverInfo.col).padStart(2, '0')}]
             </span>
-            <span className="mx-2 text-slate-500">·</span>
+            <span className="mx-2 text-wb-dim">·</span>
             <span>{hoverInfo.label}</span>
-            <span className="mx-2 text-slate-500">·</span>
-            <span className="font-mono-tabular text-slate-400">{hoverInfo.nodeName}</span>
+            <span className="mx-2 text-wb-dim">·</span>
+            <span className="font-mono-tabular text-wb-muted">{hoverInfo.nodeName}</span>
           </div>
         )}
       </div>
 
       {/* Collapsible Bottom Control Dock */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 z-10 transition-transform duration-200 ease-out w-[min(980px,95vw)] ${
+        className={`absolute left-1/2 -translate-x-1/2 z-10 transition-transform duration-200 ease-out w-[min(60rem,95%)] ${
           dockCollapsed ? 'bottom-3 translate-y-[calc(100%-36px)]' : 'bottom-4 translate-y-0'
         }`}
       >
@@ -546,15 +609,15 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
           <button
             type="button"
             onClick={() => setDockCollapsed((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-[#111622] border border-b-0 border-white/12 text-xs font-medium text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1 rounded-t-lg bg-wb-panel border border-b-0 border-wb-border text-xs font-medium text-wb-ink-2 hover:text-wb-ink-strong cursor-pointer whitespace-nowrap shrink-0"
           >
             {dockCollapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             <span>{dockCollapsed ? '展开控制栏 (H)' : '收起控制栏 (H)'}</span>
           </button>
         </div>
 
-        <div className="bg-[#111622]/96 border border-white/12 rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+        <div className="bg-wb-panel/96 border border-wb-border rounded-xl px-4 py-3 shadow-2xl flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
             {presets.map((preset) => (
               <button
                 key={preset.id}
@@ -562,8 +625,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
                 onClick={() => selectPreset(preset.id)}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activePreset === preset.id
-                    ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'text-slate-300 hover:text-white hover:bg-white/5'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-ink-2 hover:text-wb-ink-strong hover:bg-wb-hover'
                 }`}
               >
                 {preset.label}
@@ -571,7 +634,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
                 ['walls', '墙壁'],
@@ -588,8 +651,8 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
                 onClick={() => toggleLayer(key)}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   layers[key]
-                    ? 'bg-slate-800 border-slate-600 text-slate-100'
-                    : 'bg-transparent border-white/8 text-slate-500 hover:text-slate-300'
+                    ? 'bg-wb-accent text-wb-accent-fg border-wb-accent-border font-semibold'
+                    : 'bg-transparent border-wb-border-subtle text-wb-muted hover:text-wb-ink'
                 }`}
               >
                 {label}
@@ -602,7 +665,7 @@ export const MagicTowerViewport: React.FC<MagicTowerViewportProps> = ({
               type="button"
               onClick={handleQuickExport}
               disabled={exporting}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover disabled:opacity-60 text-wb-accent-fg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               <span>{exporting ? '打包中...' : '导出 GLB'}</span>

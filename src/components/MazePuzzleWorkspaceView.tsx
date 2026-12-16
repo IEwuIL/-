@@ -68,8 +68,8 @@ export const MazePuzzleWorkspaceView: React.FC<MazePuzzleWorkspaceViewProps> = (
   ];
 
   return (
-    <div className="w-full h-full flex flex-col bg-[#0b0e14] px-5 py-4 gap-3 overflow-hidden">
-      <div className="max-w-[1480px] w-full mx-auto flex flex-wrap items-center justify-between gap-3 bg-[#111622] border border-white/10 rounded-xl px-4 py-2.5 shrink-0">
+    <div className="w-full h-full flex flex-col bg-wb-bg px-5 py-4 gap-3 overflow-hidden">
+      <div className="w-[80%] mx-auto flex flex-wrap items-center justify-between gap-3 bg-wb-panel border border-wb-border rounded-xl px-4 py-2.5 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5">
           {tabs.map(({ id, label, count, Icon }) => {
             const active = subTab === id;
@@ -80,13 +80,13 @@ export const MazePuzzleWorkspaceView: React.FC<MazePuzzleWorkspaceViewProps> = (
                 onClick={() => setSubTab(id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-amber-500 text-slate-950 font-semibold'
-                    : 'bg-[#0a0d14] text-slate-300 hover:text-white border border-white/8'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'bg-wb-well text-wb-ink-2 hover:text-wb-ink-strong border border-wb-border-subtle'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{label}</span>
-                <span className={`font-mono-tabular text-[11px] ${active ? 'text-slate-900' : 'text-slate-400'}`}>
+                <span className={`font-mono-tabular text-[11px] ${active ? 'opacity-85' : 'text-wb-muted'}`}>
                   ({count})
                 </span>
               </button>
@@ -94,7 +94,7 @@ export const MazePuzzleWorkspaceView: React.FC<MazePuzzleWorkspaceViewProps> = (
           })}
         </div>
 
-        <div className="flex items-center gap-3 text-[11px] font-mono-tabular text-slate-400">
+        <div className="flex items-center gap-3 text-[11px] font-mono-tabular text-wb-muted">
           <span>机关总数 {gimmickCount}</span>
           <span>·</span>
           <span>动态地图状态 {pd.map_states.length}</span>
@@ -103,7 +103,7 @@ export const MazePuzzleWorkspaceView: React.FC<MazePuzzleWorkspaceViewProps> = (
         </div>
       </div>
 
-      <div className="max-w-[1480px] w-full mx-auto flex-1 min-h-0">
+      <div className="w-[80%] mx-auto flex-1 min-h-0">
         {subTab === 'rooms' && (
           <PuzzleRoomsNetworkPanel
             project={project}

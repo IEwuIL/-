@@ -885,6 +885,173 @@ export function duplicateActiveFloor(project: MagicTowerProjectSource): MagicTow
   };
 }
 
+/**
+ * 复制当前楼层到指定目标层号 (00–50)：
+ * - 若目标层尚不存在，则在目标层号新建副本并自动维护上下楼梯邻接；
+ * - 若目标层已存在，则保留目标层 floor_id（避免已有楼层引用断链）或同步替换内容并切换到目标层。
+ */
+export function duplicateFloorToLevel(
+  project: MagicTowerProjectSource,
+  targetLevelRaw: number
+): MagicTowerProjectSource {
+  const active = getActiveFloor(project);
+  const targetLevel = Math.max(MIN_FLOOR_LEVEL, Math.min(MAX_FLOOR_LEVEL, Math.round(targetLevelRaw)));
+  if (targetLevel === active.floor_level) {
+    return project;
+  }
+
+  const existingTarget = project.floors.find((f) => f.floor_level === targetLevel);
+  const existingIds = new Set(
+    project.floors.filter((f) => f.floor_level !== targetLevel).map((f) => f.floor_id)
+  );
+  const newFloorId = existingTarget ? existingTarget.floor_id : makeFloorId(targetLevel, existingIds);
+
+  const deepCloned = JSON.parse(JSON.stringify(active)) as TowerFloor;
+  const existingGimmickIds = new Set<string>();
+  for (const fl of project.floors) {
+    if (fl.floor_level === targetLevel) continue;
+    for (const g of fl.gimmicks ?? []) existingGimmickIds.add(g.id);
+  }
+  const gimmickIdRemap = new Map<string, string>();
+  const clonedGimmicks = Array.isArray(deepCloned.gimmicks)
+    ? deepCloned.gimmicks.map((g, idx) => {
+        let nextGid = `GMK-${newFloorId}-${String(idx + 1).padStart(3, '0')}`;
+        while (existingGimmickIds.has(nextGid)) {
+          nextGid = `GMK-${newFloorId}-${String(idx + 1).padStart(3, '0')}_${Math.random().toString(36).slice(2, 5)}`;
+        }
+        existingGimmickIds.add(nextGid);
+        gimmickIdRemap.set(g.id, nextGid);
+        return { ...g, id: nextGid };
+      })
+    : undefined;
+
+  if (clonedGimmicks) {
+    for (const g of clonedGimmicks) {
+      g.linked_gimmick_refs = (g.linked_gimmick_refs ?? []).map((ref) =>
+        ref.floor_id === active.floor_id
+          ? {
+              ...ref,
+              floor_id: newFloorId,
+              gimmick_id: gimmickIdRemap.get(ref.gimmick_id) ?? ref.gimmick_id,
+            }
+          : ref
+      );
+    }
+  }
+
+  const cloned: TowerFloor = {
+    ...deepCloned,
+    floor_id: newFloorId,
+    floor_name: `${formatFloorDisplayName(targetLevel)} · ${active.floor_name.replace(/^\d+层\s*·\s*/, '')} (副本)`,
+    floor_level: targetLevel,
+    grid: { ...deepCloned.grid },
+    cells: deepCloned.cells.map((r) => [...r]),
+    cell_overrides: deepCloned.cell_overrides ?? {},
+    ...(clonedGimmicks ? { gimmicks: clonedGimmicks } : {}),
+  };
+
+  const brushMap = buildBrushLookup(project.brushes);
+  const remainingFloors = project.floors.filter((f) => f.floor_level !== targetLevel);
+  const allWithClone = [...remainingFloors, cloned].sort((a, b) => a.floor_level - b.floor_level);
+  const lowerNeighbor = [...allWithClone].reverse().find((f) => f.floor_level < targetLevel);
+  const upperNeighbor = allWithClone.find((f) => f.floor_level > targetLevel);
+
+  let firstClonedDownCell: { row: number; col: number } | null = null;
+  const { rows, cols } = cloned.grid;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const b = brushMap.get(cloned.cells[r]?.[c]);
+      if (b?.object_type !== 'stairs') continue;
+      const ck = cellKey(r, c);
+      const existingOv = cloned.cell_overrides[ck] ?? {};
+      const baseProps = existingOv.stairs_props ?? b.stairs_props;
+      const dir = baseProps?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+
+      if (dir === 'down') {
+        if (!firstClonedDownCell) firstClonedDownCell = { row: r, col: c };
+        const targetFloorId = lowerNeighbor
+          ? lowerNeighbor.floor_id
+          : targetLevel > MIN_FLOOR_LEVEL
+          ? makeFloorId(targetLevel - 1, new Set())
+          : '';
+        const targetCell = lowerNeighbor
+          ? findBestStairLandingCell(lowerNeighbor, brushMap, 'up', baseProps?.target_cell ?? { row: r, col: c })
+          : baseProps?.target_cell ?? { row: r, col: c };
+        cloned.cell_overrides[ck] = {
+          ...existingOv,
+          stairs_props: {
+            ...baseProps,
+            direction: 'down',
+            target_floor: targetFloorId,
+            target_cell: targetCell,
+          },
+        };
+      } else {
+        const targetFloorId = upperNeighbor
+          ? upperNeighbor.floor_id
+          : targetLevel < MAX_FLOOR_LEVEL
+          ? makeFloorId(targetLevel + 1, new Set())
+          : '';
+        const targetCell = upperNeighbor
+          ? findBestStairLandingCell(upperNeighbor, brushMap, 'down', baseProps?.target_cell ?? { row: r, col: c })
+          : baseProps?.target_cell ?? { row: r, col: c };
+        cloned.cell_overrides[ck] = {
+          ...existingOv,
+          stairs_props: {
+            ...baseProps,
+            direction: 'up',
+            target_floor: targetFloorId,
+            target_cell: targetCell,
+          },
+        };
+      }
+    }
+  }
+
+  const existingFloorIdSet = new Set(remainingFloors.map((f) => f.floor_id));
+  const updatedFloors = remainingFloors.map((fl) => {
+    if (fl.floor_id !== active.floor_id || lowerNeighbor?.floor_id !== active.floor_id) {
+      return fl;
+    }
+    let modified = false;
+    const nextOverrides = { ...fl.cell_overrides };
+    for (let r = 0; r < fl.grid.rows; r++) {
+      for (let c = 0; c < fl.grid.cols; c++) {
+        const b = brushMap.get(fl.cells[r]?.[c]);
+        if (b?.object_type !== 'stairs') continue;
+        const ck = cellKey(r, c);
+        const ov = nextOverrides[ck];
+        const sp = ov?.stairs_props ?? b.stairs_props;
+        const dir = sp?.direction ?? (b.model_id === 'stairs_up' ? 'up' : 'down');
+        if (dir !== 'up') continue;
+        const prevTarget = sp?.target_floor?.trim() ?? '';
+        const targetMissing = !prevTarget || !existingFloorIdSet.has(prevTarget) || prevTarget === cloned.floor_id;
+        if (targetMissing) {
+          modified = true;
+          nextOverrides[ck] = {
+            ...(ov ?? {}),
+            stairs_props: {
+              ...(sp ?? { direction: 'up', target_floor: cloned.floor_id, target_cell: { row: r, col: c } }),
+              direction: 'up',
+              target_floor: cloned.floor_id,
+              target_cell: firstClonedDownCell ?? sp?.target_cell ?? { row: r, col: c },
+            },
+          };
+        }
+      }
+    }
+    return modified ? { ...fl, cell_overrides: nextOverrides } : fl;
+  });
+
+  return {
+    ...project,
+    floors: [...updatedFloors, cloned].sort((a, b) => a.floor_level - b.floor_level),
+    active_floor_id: cloned.floor_id,
+    updated_at: new Date().toISOString(),
+  };
+}
+
 export function deleteFloor(project: MagicTowerProjectSource, floorId: string): MagicTowerProjectSource {
   if (project.floors.length <= 1) return project;
   const remaining = project.floors.filter((f) => f.floor_id !== floorId);

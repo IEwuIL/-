@@ -25,6 +25,7 @@ import {
   GimmickLinkRelationType,
 } from '../workbench/types';
 import { ExternalMapFocusRequest } from './GridEditorView';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 interface FlowNodeRef {
   key: string;
@@ -82,6 +83,10 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
     return null;
   });
   const [customEnvName, setCustomEnvName] = useState('');
+  const [confirmDeleteLink, setConfirmDeleteLink] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [draggingNode, setDraggingNode] = useState<{
     key: string;
     startX: number;
@@ -349,15 +354,15 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[290px_1fr_360px] gap-4 h-full min-h-0">
+    <div className="grid grid-cols-1 @[1240px]:grid-cols-[290px_1fr_360px] gap-4 h-full min-h-0">
       {/* Left: Available Entities Palette & Edge List */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
-        <div className="space-y-2 border-b border-white/10 pb-3">
-          <h2 className="text-sm font-semibold text-white">节点库 · 点击加入画布</h2>
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
+        <div className="space-y-2 border-b border-wb-border pb-3">
+          <h2 className="text-sm font-semibold text-wb-ink-strong">节点库 · 点击加入画布</h2>
           <select
             value={floorFilter}
             onChange={(e) => setFloorFilter(e.target.value)}
-            className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-200"
+            className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-2"
           >
             <option value="all">全部楼层对象 ({catalogNodes.length})</option>
             {project.map.floors.map((fl) => (
@@ -373,12 +378,12 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
               value={customEnvName}
               placeholder="新增环境/事件节点（如：水路漫灌）"
               onChange={(e) => setCustomEnvName(e.target.value)}
-              className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+              className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
             />
             <button
               type="button"
               onClick={addEnvStateNode}
-              className="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 cursor-pointer shrink-0"
+              className="px-2 py-1 rounded bg-wb-ok-soft hover:bg-wb-ok-soft text-wb-ok-text cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
             </button>
@@ -392,15 +397,15 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                   key={node.key}
                   type="button"
                   onClick={() => placeNodeOnCanvas(node.key)}
-                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded border border-white/8 bg-[#0a0d14] hover:border-white/25 text-left cursor-pointer"
+                  className="w-full flex items-center gap-2 px-2 py-1.5 rounded border border-wb-border-subtle bg-wb-well hover:border-wb-border-strong text-left cursor-pointer"
                 >
                   <span
                     className="w-2.5 h-2.5 rounded-sm shrink-0"
                     style={{ backgroundColor: node.badgeColor }}
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="text-slate-100 truncate font-medium">{node.label}</div>
-                    <div className="text-[10px] text-slate-400 truncate">{node.subLabel}</div>
+                    <div className="text-wb-ink truncate font-medium">{node.label}</div>
+                    <div className="text-[10px] text-wb-muted truncate">{node.subLabel}</div>
                   </div>
                 </button>
               ))}
@@ -409,8 +414,8 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
 
         <div className="space-y-2 flex-1 min-h-0 flex flex-col">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-200">全部联动连线 ({visibleLinks.length})</span>
-            <label className="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer">
+            <span className="font-semibold text-wb-ink-2">全部联动连线 ({visibleLinks.length})</span>
+            <label className="flex items-center gap-1 text-[11px] text-wb-muted cursor-pointer">
               <input
                 type="checkbox"
                 checked={crossOnly}
@@ -428,19 +433,19 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                 onClick={() => setSelectedLinkId(lnk.id)}
                 className={`w-full text-left px-2.5 py-1.5 rounded border cursor-pointer ${
                   lnk.id === selectedLinkId
-                    ? 'bg-amber-500/18 border-amber-400 text-amber-100'
-                    : 'bg-[#0a0d14] border-white/8 text-slate-300'
+                    ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                    : 'bg-wb-well border-wb-border-subtle text-wb-ink-3'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 font-medium">
                   <span className="truncate">{lnk.label || lnk.id}</span>
                   {lnk.and_group_id && (
-                    <span className="px-1 rounded bg-amber-500/25 text-amber-200 text-[9px] shrink-0">
+                    <span className="px-1 rounded bg-wb-accent-soft text-wb-accent-text text-[9px] shrink-0">
                       AND:{lnk.and_group_id}
                     </span>
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10px] text-wb-muted">
                   {GIMMICK_LINK_RELATION_LABELS[lnk.relation_type]}
                   {lnk.source_floor_id !== lnk.target_floor_id ? ' · 跨楼层' : ''}
                 </div>
@@ -451,11 +456,11 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
       </aside>
 
       {/* Center: Interactive Node & Wire Flow Canvas */}
-      <section className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-[480px]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+      <section className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-[480px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-wb-border pb-2.5">
           <div>
-            <h2 className="text-sm font-semibold text-white">机关联动逻辑流画布（支持多对一与门、跨层连接、顺序触发）</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="text-sm font-semibold text-wb-ink-strong">机关联动逻辑流画布（支持多对一与门、跨层连接、顺序触发）</h2>
+            <p className="text-[11px] text-wb-muted">
               拖动节点排布，点击节点右侧「拉线」连到目标节点即可建立触发、AND 门、协同攻击、环境改变索敌等关系。
             </p>
           </div>
@@ -463,7 +468,7 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
             <button
               type="button"
               onClick={() => setLinkingFromKey(null)}
-              className="px-3 py-1.5 rounded bg-sky-500 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="px-3 py-1.5 rounded bg-wb-info-solid text-white text-xs font-semibold cursor-pointer"
             >
               取消连线（请点击目标节点）
             </button>
@@ -489,7 +494,7 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
           }}
           onMouseUp={() => setDraggingNode(null)}
           onMouseLeave={() => setDraggingNode(null)}
-          className="relative flex-1 min-h-[420px] rounded-lg border border-white/10 bg-[#070a0f] overflow-auto select-none"
+          className="relative flex-1 min-h-[420px] rounded-lg border border-wb-border bg-wb-well overflow-auto select-none"
         >
           <div className="relative min-w-[1000px] min-h-[600px]">
             <svg className="absolute inset-0 w-full h-full pointer-events-none">
@@ -560,7 +565,7 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
             </svg>
 
             {canvasNodes.length === 0 ? (
-              <div className="flex items-center justify-center h-full min-h-[380px] text-xs text-slate-500">
+              <div className="flex items-center justify-center h-full min-h-[380px] text-xs text-wb-dim">
                 画布为空。请从左侧点击对象加入画布，或在「地图编辑」中使用「联动拉线」连接任意机关/怪物/房间。
               </div>
             ) : (
@@ -589,10 +594,10 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                     }}
                     className={`absolute w-[180px] rounded-lg border p-2.5 cursor-move ${
                       isLinkSrc
-                        ? 'bg-sky-500/25 border-sky-300'
+                        ? 'bg-wb-info-soft border-wb-info-border'
                         : isSel
-                        ? 'bg-[#172136] border-amber-400'
-                        : 'bg-[#111622]/95 border-white/15 hover:border-white/35'
+                        ? 'bg-wb-hover-strong border-wb-accent-border'
+                        : 'bg-wb-panel/95 border-wb-border-strong hover:border-wb-border-strong'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 text-xs">
@@ -600,15 +605,15 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: node.badgeColor }}
                       />
-                      <span className="font-semibold text-white truncate flex-1">{node.label}</span>
+                      <span className="font-semibold text-wb-ink-strong truncate flex-1">{node.label}</span>
                     </div>
-                    <div className="mt-1 text-[10px] text-slate-400 truncate">{node.subLabel}</div>
+                    <div className="mt-1 text-[10px] text-wb-muted truncate">{node.subLabel}</div>
                     <div className="mt-1.5 flex items-center justify-between gap-1">
                       <button
                         type="button"
                         onMouseDown={(e) => e.stopPropagation()}
                         onClick={() => setLinkingFromKey(node.key)}
-                        className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 text-[10px] cursor-pointer"
+                        className="px-2 py-0.5 rounded bg-wb-info-soft hover:bg-wb-info-soft text-wb-info-text text-[10px] cursor-pointer"
                       >
                         <Link2 className="w-2.5 h-2.5 inline mr-0.5" />
                         拉线输出
@@ -626,7 +631,7 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                               rightTab: node.kind === 'gimmick' ? 'gimmick' : 'cell',
                             })
                           }
-                          className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/15 text-slate-300 text-[10px] cursor-pointer"
+                          className="px-1.5 py-0.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-3 text-[10px] cursor-pointer"
                         >
                           <MapPin className="w-2.5 h-2.5 inline" />
                         </button>
@@ -641,70 +646,64 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
       </section>
 
       {/* Right: Selected Link Edge Inspector */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
         {!selectedLink ? (
-          <div className="text-slate-400 space-y-2">
-            <GitBranch className="w-6 h-6 text-slate-500" />
+          <div className="text-wb-muted space-y-2">
+            <GitBranch className="w-6 h-6 text-wb-dim" />
             <p>请在左侧清单选择一条联动关系，或在画布点击节点「拉线输出」创建新联动，再配置 AND/OR 门、触发顺序与条件说明。</p>
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="flex items-center justify-between border-b border-wb-border pb-2.5">
               <div>
-                <h3 className="text-sm font-semibold text-white">联动关系配置</h3>
-                <span className="font-mono-tabular text-[11px] text-amber-300">{selectedLink.id}</span>
+                <h3 className="text-sm font-semibold text-wb-ink-strong">联动关系配置</h3>
+                <span className="font-mono-tabular text-[11px] text-wb-accent-text">{selectedLink.id}</span>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  onCommitWorkbenchChange(
-                    (prev) =>
-                      updatePuzzleDesignData(prev, (cur) => ({
-                        ...cur,
-                        gimmick_links: cur.gimmick_links.filter((l) => l.id !== selectedLink.id),
-                      })),
-                    { label: `删除联动 ${selectedLink.id}`, scope: 'project' }
-                  );
-                  setSelectedLinkId(null);
-                  onNotice('已删除联动关系');
-                }}
-                className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                onClick={() =>
+                  setConfirmDeleteLink({
+                    id: selectedLink.id,
+                    label: selectedLink.label || selectedLink.id,
+                  })
+                }
+                className="p-1.5 rounded bg-wb-danger-soft hover:bg-wb-danger-soft text-wb-danger-text cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <div className="bg-[#0a0d14] border border-white/10 rounded-lg p-2.5 space-y-1">
-              <div className="text-slate-400 text-[10px]">起点 → 终点</div>
-              <div className="text-slate-100 font-medium flex items-center gap-1.5 flex-wrap">
+            <div className="bg-wb-well border border-wb-border rounded-lg p-2.5 space-y-1">
+              <div className="text-wb-muted text-[10px]">起点 → 终点</div>
+              <div className="text-wb-ink font-medium flex items-center gap-1.5 flex-wrap">
                 <span>
                   [{selectedLink.source_floor_id}] {selectedLink.source_id}
                 </span>
-                <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
+                <ArrowRight className="w-3.5 h-3.5 text-wb-info-text" />
                 <span>
                   [{selectedLink.target_floor_id}] {selectedLink.target_id}
                 </span>
               </div>
             </div>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>联动标题</span>
               <input
                 type="text"
                 value={selectedLink.label}
                 onChange={(e) => updateSelectedLink({ label: e.target.value })}
-                className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>联动逻辑模式 (relation_type)</span>
               <select
                 value={selectedLink.relation_type}
                 onChange={(e) =>
                   updateSelectedLink({ relation_type: e.target.value as GimmickLinkRelationType })
                 }
-                className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               >
                 {(Object.keys(GIMMICK_LINK_RELATION_LABELS) as GimmickLinkRelationType[]).map((rt) => (
                   <option key={rt} value={rt}>
@@ -715,7 +714,7 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
             </label>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>与门分组 ID (and_group_id)</span>
                 <input
                   type="text"
@@ -724,10 +723,10 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                   onChange={(e) =>
                     updateSelectedLink({ and_group_id: e.target.value || undefined })
                   }
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 />
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>先后顺序号 (sequence_order)</span>
                 <input
                   type="number"
@@ -739,34 +738,62 @@ export const PuzzleLinkFlowPanel: React.FC<PuzzleLinkFlowPanelProps> = ({
                       sequence_order: e.target.value ? Number(e.target.value) : undefined,
                     })
                   }
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                 />
               </label>
             </div>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>触发条件说明 (condition_text)</span>
               <textarea
                 rows={3}
                 placeholder="例如：需同时踩下开关A与开关B；或水流漫灌后扩大史莱姆索敌范围..."
                 value={selectedLink.condition_text}
                 onChange={(e) => updateSelectedLink({ condition_text: e.target.value })}
-                className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>设计师备注 (notes)</span>
               <textarea
                 rows={3}
                 value={selectedLink.notes}
                 onChange={(e) => updateSelectedLink({ notes: e.target.value })}
-                className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
           </>
         )}
       </aside>
+
+      <ConfirmActionModal
+        open={Boolean(confirmDeleteLink)}
+        title={`删除联动关系「${confirmDeleteLink?.label ?? ''}」`}
+        description="即将从机关联动流中删除该条连线关系，是否确认继续？"
+        consequences={[
+          '起点与终点之间的触发/解除/协同连线及条件备注将被移除。',
+          '支持通过 Ctrl+Z 撤销恢复。',
+        ]}
+        confirmLabel="确认删除联动"
+        tone="danger"
+        onCancel={() => setConfirmDeleteLink(null)}
+        onConfirm={() => {
+          if (!confirmDeleteLink) return;
+          const targetId = confirmDeleteLink.id;
+          onCommitWorkbenchChange(
+            (prev) =>
+              updatePuzzleDesignData(prev, (cur) => ({
+                ...cur,
+                gimmick_links: cur.gimmick_links.filter((l) => l.id !== targetId),
+              })),
+            { label: `删除联动 ${targetId}`, scope: 'project' }
+          );
+          if (selectedLinkId === targetId) setSelectedLinkId(null);
+          setConfirmDeleteLink(null);
+          onNotice('已删除联动关系');
+        }}
+      />
     </div>
   );
 };

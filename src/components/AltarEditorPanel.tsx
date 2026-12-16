@@ -210,16 +210,16 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* Left Directory */}
-      <aside className="w-72 shrink-0 border-r border-white/10 bg-[#0d111a] flex flex-col min-h-0">
-        <div className="p-3 border-b border-white/10 space-y-2">
+      <aside className="w-72 shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+        <div className="p-3 border-b border-wb-border space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">
+            <span className="text-xs font-semibold text-wb-ink-2">
               祭坛列表 ({altars.length})
             </span>
             <button
               type="button"
               onClick={() => handleCreateFromPreset()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新建祭坛</span>
@@ -239,8 +239,8 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 onClick={() => setKindFilter(val)}
                 className={`py-1 rounded border cursor-pointer ${
                   kindFilter === val
-                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                    : 'bg-[#0a0d14] border-white/10 text-slate-400 hover:text-slate-200'
+                    ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                    : 'bg-wb-well border-wb-border text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 {lbl}
@@ -250,8 +250,8 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
         </div>
 
         {/* Quick Preset Skeleton Creator */}
-        <div className="p-2.5 border-b border-white/10 bg-[#090d14] space-y-1.5">
-          <div className="text-[11px] font-medium text-slate-400">
+        <div className="p-2.5 border-b border-wb-border bg-wb-well space-y-1.5">
+          <div className="text-[11px] font-medium text-wb-muted">
             按设定资料快速创建 9 座祭坛骨架：
           </div>
           <div className="flex flex-wrap gap-1">
@@ -262,8 +262,8 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 onClick={() => handleCreateFromPreset(p.archetype)}
                 className={`px-1.5 py-0.5 rounded text-[11px] border cursor-pointer ${
                   p.altar_kind === 'curse'
-                    ? 'border-rose-500/35 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
-                    : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
+                    ? 'border-wb-danger-border bg-wb-danger-soft text-wb-danger-text hover:bg-wb-danger-soft'
+                    : 'border-wb-ok-border bg-wb-ok-soft text-wb-ok-text hover:bg-wb-ok-soft'
                 }`}
                 title={p.name_en}
               >
@@ -273,9 +273,9 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-white/5">
+        <div className="flex-1 overflow-y-auto divide-y divide-wb-border-subtle">
           {filtered.length === 0 ? (
-            <div className="p-4 text-xs text-slate-500">
+            <div className="p-4 text-xs text-wb-dim">
               当前筛选下暂无祭坛，可直接点击上方 9 座预设按钮或「新建祭坛」。
             </div>
           ) : (
@@ -288,27 +288,27 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   type="button"
                   onClick={() => onSelectId(alt.id)}
                   className={`w-full text-left px-3 py-2.5 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-amber-500/12 border-l-2 border-amber-400' : 'hover:bg-white/[0.03]'
+                    isSelected ? 'bg-wb-accent-soft border-l-2 border-wb-accent-border' : 'hover:bg-wb-hover'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-100 truncate flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-wb-ink truncate flex items-center gap-1.5">
                       {isCurse ? (
-                        <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        <Flame className="w-3.5 h-3.5 text-wb-danger-text shrink-0" />
                       ) : (
-                        <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <Sparkles className="w-3.5 h-3.5 text-wb-ok-text shrink-0" />
                       )}
                       <span>{alt.name || '（未命名祭坛）'}</span>
                     </span>
-                    <span className="text-[10px] font-mono-tabular text-amber-300 shrink-0">
+                    <span className="text-[10px] font-mono-tabular text-wb-accent-text shrink-0">
                       {alt.id}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                  <div className="text-[11px] text-wb-muted mt-0.5 flex items-center justify-between">
                     <span>
                       {alt.altar_kind || 'blessing'} · {alt.altar_archetype || 'custom'}
                     </span>
-                    <span className="font-mono-tabular text-slate-500">
+                    <span className="font-mono-tabular text-wb-dim">
                       {(alt.tiers ?? []).length} 阶
                     </span>
                   </div>
@@ -322,9 +322,9 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
       {/* Main Editor */}
       <div className="flex-1 min-w-0 overflow-y-auto p-5 space-y-5">
         {!active ? (
-          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-slate-400">
-            <Flame className="w-8 h-8 text-amber-400/70" />
-            <div className="text-sm font-medium text-slate-200">
+          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-wb-muted">
+            <Flame className="w-8 h-8 text-wb-accent-text" />
+            <div className="text-sm font-medium text-wb-ink-2">
               尚未选择或创建祭坛
             </div>
             <p className="text-xs max-w-md">
@@ -333,17 +333,17 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-wb-border">
               <div className="space-y-1">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text">
                     {active.id}
                   </span>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-wb-ink-strong">
                     {active.name || '（未命名祭坛）'}
                   </h2>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-wb-muted">
                   支持套用设定资料骨架后按实际设计微调，未定参数保持 null/tbd
                 </p>
               </div>
@@ -357,7 +357,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                       );
                     }
                   }}
-                  className="px-2.5 py-1.5 rounded border border-amber-500/35 bg-amber-500/10 text-xs text-amber-200 cursor-pointer"
+                  className="px-2.5 py-1.5 rounded border border-wb-accent-border bg-wb-accent-soft text-xs text-wb-accent-text cursor-pointer"
                 >
                   <option value="">套用规范祭坛骨架...</option>
                   {CANON_ALTAR_PRESETS.map((p) => (
@@ -369,7 +369,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleClone(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>复制</span>
@@ -377,7 +377,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteTargetId(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>删除</span>
@@ -386,13 +386,13 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
             </div>
 
             {activeIssues.length > 0 && (
-              <div className="p-3 rounded-lg border border-rose-500/35 bg-rose-950/30 text-xs space-y-1">
-                <div className="font-semibold text-rose-200 flex items-center gap-1.5">
+              <div className="p-3 rounded-lg border border-wb-danger-border bg-wb-danger-soft text-xs space-y-1">
+                <div className="font-semibold text-wb-danger-text flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>祭坛规则与路径校验 ({activeIssues.length})</span>
                 </div>
                 {activeIssues.map((iss) => (
-                  <div key={iss.id} className="text-rose-100/90">
+                  <div key={iss.id} className="text-wb-danger-text">
                     [{iss.severity}] {iss.title} — {iss.detail}
                   </div>
                 ))}
@@ -400,19 +400,19 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
             )}
 
             {/* Base Metadata + Archetype */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+              <div className="grid grid-cols-1 @[640px]:grid-cols-4 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">祭坛名称</span>
+                  <span className="text-wb-muted">祭坛名称</span>
                   <input
                     type="text"
                     value={active.name}
                     onChange={(e) => patchActive({ name: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">祭坛分类 (altar_kind)</span>
+                  <span className="text-wb-muted">祭坛分类 (altar_kind)</span>
                   <select
                     value={active.altar_kind || 'blessing'}
                     onChange={(e) =>
@@ -420,7 +420,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         altar_kind: e.target.value as AltarRecord['altar_kind'],
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="curse">诅咒祭坛 (curse)</option>
                     <option value="blessing">祝福祭坛 (blessing)</option>
@@ -430,7 +430,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">祭坛原型 (archetype)</span>
+                  <span className="text-wb-muted">祭坛原型 (archetype)</span>
                   <select
                     value={active.altar_archetype || 'custom'}
                     onChange={(e) =>
@@ -438,7 +438,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         altar_archetype: e.target.value as AltarArchetype,
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="custom">自定义 (custom)</option>
                     <option value="ren">抹名祭坛 (Ren)</option>
@@ -453,13 +453,13 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   </select>
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">定稿状态</span>
+                  <span className="text-wb-muted">定稿状态</span>
                   <select
                     value={active.draft_status || 'draft'}
                     onChange={(e) =>
                       patchActive({ draft_status: e.target.value as 'draft' | 'confirmed' })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="draft">草稿 (draft)</option>
                     <option value="confirmed">已确定 (confirmed)</option>
@@ -467,23 +467,23 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 </label>
               </div>
               <label className="space-y-1 block">
-                <span className="text-slate-400">祭坛背景与效果综述</span>
+                <span className="text-wb-muted">祭坛背景与效果综述</span>
                 <textarea
                   rows={2}
                   value={active.description ?? ''}
                   onChange={(e) => patchActive({ description: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                 />
               </label>
             </section>
 
             {/* 8 Core Rules Configuration */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-              <div className="font-semibold text-slate-200">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+              <div className="font-semibold text-wb-ink-2">
                 祭坛 8 条核心系统规则配置 (touch_rules & on_leave_pyramid_settlement)
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                <label className="flex items-center gap-2 p-2 rounded bg-[#0a0d14] border border-white/10 cursor-pointer">
+              <div className="grid grid-cols-1 @[640px]:grid-cols-2 @[1024px]:grid-cols-3 gap-2.5">
+                <label className="flex items-center gap-2 p-2 rounded bg-wb-well border border-wb-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={touchRules.globally_unique}
@@ -495,7 +495,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   />
                   <span>规则1: 全局唯一且位置固定</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded bg-[#0a0d14] border border-white/10 cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded bg-wb-well border border-wb-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={touchRules.independent_counter}
@@ -507,7 +507,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   />
                   <span>规则2: 各祭坛独立累计触碰次数</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded bg-[#0a0d14] border border-white/10 cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded bg-wb-well border border-wb-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={touchRules.clamp_at_tier_4}
@@ -519,7 +519,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   />
                   <span>规则3&4: 1/2/3/≥4 次对应 1~4 阶封顶</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded bg-[#0a0d14] border border-white/10 cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded bg-wb-well border border-wb-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={touchRules.reset_on_reenter_pyramid}
@@ -534,7 +534,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   />
                   <span>规则5: 重进金字塔是否重置（应为否）</span>
                 </label>
-                <label className="flex items-center gap-2 p-2 rounded bg-[#0a0d14] border border-white/10 cursor-pointer">
+                <label className="flex items-center gap-2 p-2 rounded bg-wb-well border border-wb-border cursor-pointer">
                   <input
                     type="checkbox"
                     checked={touchRules.require_bypassable_path}
@@ -563,9 +563,9 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 @[640px]:grid-cols-3 gap-2.5">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">持续时间规则 (duration_rule)</span>
+                  <span className="text-wb-muted">持续时间规则 (duration_rule)</span>
                   <select
                     value={touchRules.duration_rule}
                     onChange={(e) =>
@@ -580,7 +580,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="until_leave_pyramid">直至离开金字塔 (until_leave_pyramid)</option>
                     <option value="fixed_turns">固定回合数 (fixed_turns)</option>
@@ -598,7 +598,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   }
                 />
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">作用范围 (applicable_scope)</span>
+                  <span className="text-wb-muted">作用范围 (applicable_scope)</span>
                   <select
                     value={touchRules.applicable_scope}
                     onChange={(e) =>
@@ -609,7 +609,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="single_character">单个触发角色 (single_character)</option>
                     <option value="whole_party">全队生效 (whole_party)</option>
@@ -619,9 +619,9 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1 border-t border-white/10">
+              <div className="grid grid-cols-1 @[640px]:grid-cols-3 gap-2.5 pt-1 border-t border-wb-border">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">规则7: 离开金字塔结算模式</span>
+                  <span className="text-wb-muted">规则7: 离开金字塔结算模式</span>
                   <select
                     value={leaveSettle.settle_mode}
                     onChange={(e) =>
@@ -632,7 +632,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         },
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="none">无离塔结算 (none)</option>
                     <option value="remove_only">离塔解除状态 (remove_only)</option>
@@ -642,8 +642,8 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                     <option value="tbd">待定 (tbd)</option>
                   </select>
                 </label>
-                <label className="space-y-1 block sm:col-span-2">
-                  <span className="text-slate-400">离塔结算公式与说明</span>
+                <label className="space-y-1 block @[640px]:col-span-2">
+                  <span className="text-wb-muted">离塔结算公式与说明</span>
                   <input
                     type="text"
                     value={leaveSettle.settlement_notes ?? ''}
@@ -656,15 +656,15 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                       })
                     }
                     placeholder="如 离开金字塔时解除状态并按阶梯发放对应收益..."
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
               </div>
             </section>
 
             {/* 4-Tier Matrix Editor */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-              <div className="font-semibold text-slate-200">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+              <div className="font-semibold text-wb-ink-2">
                 4 阶梯配置矩阵（第 1 / 2 / 3 / ≥4 次触碰）
               </div>
               <div className="space-y-3">
@@ -678,10 +678,10 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                   return (
                     <div
                       key={t.tier}
-                      className="p-3 rounded-lg bg-[#090d14] border border-white/10 space-y-2.5"
+                      className="p-3 rounded-lg bg-wb-well border border-wb-border space-y-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-amber-300 font-mono-tabular">
+                        <span className="font-semibold text-wb-accent-text font-mono-tabular">
                           Tier {t.tier} · {t.tier < 4 ? `第 ${t.tier} 次触碰` : '第 4 次及以上触碰 (封顶)'}
                         </span>
                         <div className="flex items-center gap-2">
@@ -690,36 +690,36 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                             onChange={(e) =>
                               updateTier({ status: e.target.value as 'confirmed' | 'tbd' })
                             }
-                            className="px-2 py-1 rounded bg-[#111622] border border-white/12 text-[11px] text-slate-200"
+                            className="px-2 py-1 rounded bg-wb-panel border border-wb-border text-[11px] text-wb-ink-2"
                           >
                             <option value="confirmed">数值已确定</option>
                             <option value="tbd">含待定(TBD)</option>
                           </select>
                         </div>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-2.5">
                         <label className="space-y-1 block">
-                          <span className="text-slate-400">阶梯效果摘要 (effect_summary)</span>
+                          <span className="text-wb-muted">阶梯效果摘要 (effect_summary)</span>
                           <input
                             type="text"
                             value={t.effect_summary}
                             onChange={(e) => updateTier({ effect_summary: e.target.value })}
                             placeholder="如 战斗经验 +30% / 全队视野 -1..."
-                            className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                           />
                         </label>
                         <label className="space-y-1 block">
-                          <span className="text-slate-400">阶梯代价摘要 (cost_summary)</span>
+                          <span className="text-wb-muted">阶梯代价摘要 (cost_summary)</span>
                           <input
                             type="text"
                             value={t.cost_summary ?? ''}
                             onChange={(e) => updateTier({ cost_summary: e.target.value })}
                             placeholder="如 全队金币 -5% / 装备全属性 -10%..."
-                            className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                            className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                           />
                         </label>
                       </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-2.5">
                         <IdReferencePicker
                           label="本阶梯授予 Buff"
                           project={project}
@@ -759,9 +759,9 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
             </section>
 
             {/* Map Placement & Cross-References */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-200">
+                <span className="font-semibold text-wb-ink-2">
                   地图固定放置点与可绕行检测坐标 (map_positions)
                 </span>
                 <button
@@ -778,7 +778,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                     );
                     patchActive({ map_positions: nextPos, floor_ids: nextFloorIds });
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>添加固定坐标</span>
@@ -794,7 +794,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-5 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="col-span-5 px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     {project.map.floors.map((f) => (
                       <option key={f.floor_id} value={f.floor_id}>
@@ -811,7 +811,7 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                    className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                     placeholder="行"
                   />
                   <input
@@ -823,13 +823,13 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                    className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                     placeholder="列"
                   />
                   <button
                     type="button"
                     onClick={() => onJumpToMapFloor(pos.floor_id)}
-                    className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-white/12 text-amber-300 hover:bg-white/5 cursor-pointer"
+                    className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-wb-border text-wb-accent-text hover:bg-wb-hover cursor-pointer"
                   >
                     <span>看图</span>
                     <ExternalLink className="w-3 h-3" />
@@ -841,13 +841,13 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                         map_positions: (active.map_positions ?? []).filter((_, i) => i !== idx),
                       })
                     }
-                    className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400 cursor-pointer"
+                    className="col-span-1 flex justify-center text-wb-dim hover:text-wb-danger-text cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+              <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-3 pt-2">
                 <IdReferencePicker
                   label="祭坛常驻关联 Buff (grant_buff_ids)"
                   project={project}
@@ -879,13 +879,13 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
       </div>
 
       {deleteTargetId && deleteImpact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+          <div className="w-full max-w-md rounded-xl border border-wb-border-strong bg-wb-panel p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-semibold text-wb-ink-strong">
               确认删除祭坛「{deleteTargetId}」？
             </h3>
             {deleteImpact.references.length > 0 ? (
-              <div className="p-3 rounded bg-amber-950/40 border border-amber-500/35 text-amber-200 space-y-1 max-h-40 overflow-y-auto">
+              <div className="p-3 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text space-y-1 max-h-40 overflow-y-auto">
                 <div>当前有 {deleteImpact.references.length} 处对象引用了该祭坛：</div>
                 {deleteImpact.references.map((r, idx) => (
                   <div key={idx}>
@@ -894,20 +894,20 @@ export const AltarEditorPanel: React.FC<AltarEditorPanelProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="text-slate-400">未检测到其他对象引用此祭坛。</div>
+              <div className="text-wb-muted">未检测到其他对象引用此祭坛。</div>
             )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTargetId(null)}
-                className="px-3 py-1.5 rounded border border-white/15 text-slate-300 cursor-pointer"
+                className="px-3 py-1.5 rounded border border-wb-border-strong text-wb-ink-3 cursor-pointer"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={() => handleConfirmDelete(true)}
-                className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
               >
                 确认删除
               </button>

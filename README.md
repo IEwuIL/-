@@ -39,7 +39,7 @@ npm run test:dsh-ca
 
 ## 2. 工作台模块导航与完成度
 
-顶部工作台按设计流依次排布 8 个模块页签：**地图编辑 → 数据库 → 迷宫谜题 → 3D 预览 → 遭遇与资源 → DSH 协作 → 数据契约 → Godot 导出**。
+顶部工作台按设计流依次排布 9 个模块页签：**地图编辑 → 数据库 → 迷宫谜题 → 3D 预览 → 遭遇与资源 → DSH 协作 → 数据契约 → Godot 导出 → 设置**。
 
 | 模块 / 阶段 | 状态 | 主要能力 |
 | :--- | :--- | :--- |
@@ -51,6 +51,7 @@ npm run test:dsh-ca
 | **6. DSH 协作 (`dsh`)** | 已完成 | `.abyss.json` 与 `cthulhu_abyss_dsh_proposal` 双模式导入（兼容 Schema `2.0.0` 与 CA 契约 `0.1.x`，自动映射 `weapons/armors/accessories → equipments`、`chests → chests_and_nodes` 与成对字段名 `display_name ↔ name` 等，`accepted_fields` 双名兼容、未知字段显式提示不静默丢弃）、基线过期冲突检测、字段级差异对比、候选人工修订与审批审计日志 |
 | **7. 数据契约 (`schema`)** | 已完成 | 统一 `.abyss.json`、CA 契约 JSON、单层 `.runtime.json` 与 Schema 文档实时浏览、校验状态检查及导出 |
 | **8. Godot 导出 (`godot`)** | 已完成 | 单/全层 `.glb` 与 `.runtime.json` 导出、数据库 Godot JSON 转换与阶段 4/5 隔离接入及 4 套 GDScript 工具脚本 |
+| **9. 设置 (`settings`)** | 已完成 | 支持 **浅色 / 尼尔 / 深色** 三套皮肤实时切换、自定义工作台窗口尺寸（数值预设与边框拖拽缩放），以及字体与控件随窗口尺寸自动等比适配 |
 | **统一底座与持久化** | 已完成 | `.abyss.json` (`2.0.0`) 容器、稳定 ID 注册表、未知字段审计、旧版 `.mtproj.json` 迁移、IndexedDB 持久化与自动保存恢复草稿、`floor_id` 合法性保存/切换提醒、统一撤销/重做历史栈 |
 
 ---
@@ -121,6 +122,7 @@ npm run test:dsh-ca
     │   ├── caDshMapping.ts                       # CA 契约 ↔ 工作台集合域映射、成对字段对照、accepted_fields 双名兼容解析
     │   ├── caContractCodec.ts                    # CA 设定契约 v0.1.x（16 集合）无损导入/导出与完整校验器
     │   ├── godotExporter.ts                      # 数据库 Godot runtime 导出、阶段 4/5 隔离构建与目录直写封装
+    │   ├── uiSettings.ts                         # 3 套主题皮肤、自定义窗口尺寸与自适应缩放比例计算
     │   └── index.ts                              # 工作台模块统一出口
     ├── three
     │   ├── proceduralTextures.ts                 # 确定性程序化贴图与彩虹 PBR 贴图
@@ -153,7 +155,8 @@ npm run test:dsh-ca
         ├── ResourceEconomyPanel.tsx              # 资源双向溯源网、商店配置与金币流向台账
         ├── DshCollaborationView.tsx              # DSH 候选队列、字段级 diff、手工修订与审批日志工作台
         ├── SchemaContractView.tsx                # 统一数据契约文档、Schema 与样例浏览器
-        └── GodotExportView.tsx                   # 单/全层导出、阶段 4/5 隔离导出及 4 套 GDScript 工具脚本
+        ├── GodotExportView.tsx                   # 单/全层导出、阶段 4/5 隔离导出及 4 套 GDScript 工具脚本
+        └── SettingsWorkspaceView.tsx             # 皮肤切换（浅色/尼尔/深色）与自定义窗口缩放设置面板
 ```
 
 ---

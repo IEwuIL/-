@@ -218,16 +218,16 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* Left Directory */}
-      <aside className="w-72 shrink-0 border-r border-white/10 bg-[#0d111a] flex flex-col min-h-0">
-        <div className="p-3 border-b border-white/10 space-y-2">
+      <aside className="w-72 shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+        <div className="p-3 border-b border-wb-border space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">
+            <span className="text-xs font-semibold text-wb-ink-2">
               固定战斗遭遇 ({encounters.length})
             </span>
             <button
               type="button"
               onClick={handleCreate}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新增遭遇</span>
@@ -238,12 +238,12 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="搜索 ID / 名称 / 区域..."
-            className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs text-slate-100"
+            className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-xs text-wb-ink"
           />
           <select
             value={kindFilter}
             onChange={(e) => setKindFilter(e.target.value)}
-            className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-xs text-slate-200"
+            className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-xs text-wb-ink-2"
           >
             <option value="all">全部遭遇类型</option>
             <option value="normal">常规遭遇 (normal)</option>
@@ -254,9 +254,9 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
           </select>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-white/5">
+        <div className="flex-1 overflow-y-auto divide-y divide-wb-border-subtle">
           {filtered.length === 0 ? (
-            <div className="p-4 text-xs text-slate-500">
+            <div className="p-4 text-xs text-wb-dim">
               暂无战斗遭遇数据，点击右上角「新增遭遇」创建第一场固定遭遇。
             </div>
           ) : (
@@ -272,23 +272,23 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   type="button"
                   onClick={() => onSelectId(enc.id)}
                   className={`w-full text-left px-3 py-2.5 transition-colors cursor-pointer ${
-                    isSelected ? 'bg-amber-500/12 border-l-2 border-amber-400' : 'hover:bg-white/[0.03]'
+                    isSelected ? 'bg-wb-accent-soft border-l-2 border-wb-accent-border' : 'hover:bg-wb-hover'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-100 truncate">
+                    <span className="text-xs font-medium text-wb-ink truncate">
                       {enc.name || '（未命名遭遇）'}
                     </span>
-                    <span className="text-[10px] font-mono-tabular text-amber-300 shrink-0">
+                    <span className="text-[10px] font-mono-tabular text-wb-accent-text shrink-0">
                       {enc.id}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                  <div className="text-[11px] text-wb-muted mt-0.5 flex items-center justify-between">
                     <span>
                       {enc.encounter_kind || 'normal'} · {(enc.ally_slots ?? []).length}友 vs {enemyCount}敌
                     </span>
                     {enc.map_location?.floor_id && (
-                      <span className="font-mono-tabular text-slate-500">
+                      <span className="font-mono-tabular text-wb-dim">
                         {enc.map_location.floor_id}
                       </span>
                     )}
@@ -303,18 +303,18 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
       {/* Main Editor */}
       <div className="flex-1 min-w-0 overflow-y-auto p-5 space-y-5">
         {!active ? (
-          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-slate-400">
-            <Swords className="w-8 h-8 text-amber-400/70" />
-            <div className="text-sm font-medium text-slate-200">
+          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-wb-muted">
+            <Swords className="w-8 h-8 text-wb-accent-text" />
+            <div className="text-sm font-medium text-wb-ink-2">
               尚未创建战斗遭遇
             </div>
-            <p className="text-xs max-w-md text-slate-400">
+            <p className="text-xs max-w-md text-wb-muted">
               在这里配置固定遭遇的地图触发位置、4 人我方小队与敌方阵型站位、战斗规则、胜利掉落，并实时查看基于结构化字段的辅助统计。
             </p>
             <button
               type="button"
               onClick={handleCreate}
-              className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
             >
               创建第一场战斗遭遇
             </button>
@@ -322,20 +322,20 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
         ) : (
           <>
             {/* Header & Actions */}
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-wb-border">
               <div className="space-y-1">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text">
                     {active.id}
                   </span>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-wb-ink-strong">
                     {active.name || '（未命名战斗遭遇）'}
                   </h2>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-wb-muted">
                     [{active.draft_status === 'confirmed' ? '已定稿' : '草稿'}]
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-wb-muted">
                   地图世界坐标与战内编队站位严格分离 · 不含自动战斗模拟
                 </p>
               </div>
@@ -343,7 +343,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleClone(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>复制遭遇</span>
@@ -351,7 +351,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteTargetId(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>删除</span>
@@ -360,13 +360,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
             </div>
 
             {activeIssues.length > 0 && (
-              <div className="p-3 rounded-lg border border-amber-500/35 bg-amber-950/30 text-xs space-y-1">
-                <div className="font-semibold text-amber-200 flex items-center gap-1.5">
+              <div className="p-3 rounded-lg border border-wb-accent-border bg-wb-accent-soft text-xs space-y-1">
+                <div className="font-semibold text-wb-accent-text flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>校验提示 ({activeIssues.length})</span>
                 </div>
                 {activeIssues.map((iss) => (
-                  <div key={iss.id} className="text-amber-100/90">
+                  <div key={iss.id} className="text-wb-ink">
                     [{iss.severity}] {iss.title} — {iss.detail}
                   </div>
                 ))}
@@ -374,21 +374,21 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
             )}
 
             {/* Base Metadata + Map Placement (Separated from internal battle positions) */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-                <div className="font-semibold text-slate-200">基础信息</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 @[1240px]:grid-cols-2 gap-4">
+              <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+                <div className="font-semibold text-wb-ink-2">基础信息</div>
+                <div className="grid grid-cols-1 @[640px]:grid-cols-3 gap-2.5">
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">遭遇名称</span>
+                    <span className="text-wb-muted">遭遇名称</span>
                     <input
                       type="text"
                       value={active.name}
                       onChange={(e) => patchActive({ name: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">遭遇类型</span>
+                    <span className="text-wb-muted">遭遇类型</span>
                     <select
                       value={active.encounter_kind || 'normal'}
                       onChange={(e) =>
@@ -396,7 +396,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                           encounter_kind: e.target.value as EncounterRecord['encounter_kind'],
                         })
                       }
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="normal">常规遭遇 (normal)</option>
                       <option value="elite">精英遭遇 (elite)</option>
@@ -407,13 +407,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                     </select>
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">定稿状态</span>
+                    <span className="text-wb-muted">定稿状态</span>
                     <select
                       value={active.draft_status || 'draft'}
                       onChange={(e) =>
                         patchActive({ draft_status: e.target.value as 'draft' | 'confirmed' })
                       }
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="draft">草稿 (draft)</option>
                       <option value="confirmed">已确定 (confirmed)</option>
@@ -421,37 +421,37 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   </label>
                 </div>
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">设计背景与意图说明</span>
+                  <span className="text-wb-muted">设计背景与意图说明</span>
                   <textarea
                     rows={2}
                     value={active.description ?? ''}
                     onChange={(e) => patchActive({ description: e.target.value })}
                     placeholder="遭遇发生背景、机制设计意图..."
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
               </section>
 
-              <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+              <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="font-semibold text-wb-ink-2 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-wb-accent-text" />
                     <span>地图世界触发位置（与战内站位独立）</span>
                   </span>
                   {active.map_location?.floor_id && (
                     <button
                       type="button"
                       onClick={() => onJumpToMapFloor(active.map_location!.floor_id!)}
-                      className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] text-wb-accent-text hover:underline cursor-pointer"
                     >
                       <span>去地图编辑器查看楼层</span>
                       <ExternalLink className="w-3 h-3" />
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-2 @[640px]:grid-cols-4 gap-2.5">
                   <label className="space-y-1 block col-span-2">
-                    <span className="text-slate-400">所在楼层</span>
+                    <span className="text-wb-muted">所在楼层</span>
                     <select
                       value={active.map_location?.floor_id ?? ''}
                       onChange={(e) => {
@@ -467,7 +467,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                           },
                         });
                       }}
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="">（未指定楼层）</option>
                       {project.map.floors.map((f) => (
@@ -516,7 +516,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">触发方式</span>
+                    <span className="text-wb-muted">触发方式</span>
                     <select
                       value={active.map_location?.trigger_type || 'step_on'}
                       onChange={(e) =>
@@ -527,7 +527,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                           },
                         })
                       }
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="step_on">踩中格位触发 (step_on)</option>
                       <option value="interact">交互/对话触发 (interact)</option>
@@ -537,7 +537,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                     </select>
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">所属区域备注</span>
+                    <span className="text-wb-muted">所属区域备注</span>
                     <input
                       type="text"
                       value={active.map_location?.region ?? ''}
@@ -550,7 +550,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                         })
                       }
                       placeholder="如 中层墓室 / 王座厅"
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     />
                   </label>
                 </div>
@@ -558,10 +558,10 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
             </div>
 
             {/* Visual Battlefield Formation Preview (Static schematic, not a simulator) */}
-            <section className="p-4 rounded-lg border border-white/10 bg-[#0d111a] space-y-3">
+            <section className="p-4 rounded-lg border border-wb-border bg-wb-bar space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-xs font-semibold text-slate-200 flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-sky-400" />
+                <div className="text-xs font-semibold text-wb-ink-2 flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-wb-info-text" />
                   <span>战斗内阵型与出战单位配置预览（我方最多 4 人 vs 敌方怪物组）</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -569,7 +569,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                     type="button"
                     onClick={addAllySlot}
                     disabled={(active.ally_slots ?? []).length >= 4}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 disabled:opacity-40 text-xs text-sky-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-wb-info-border bg-wb-info-soft hover:bg-wb-info-soft disabled:opacity-40 text-xs text-wb-info-text cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>加入我方站位 ({(active.ally_slots ?? []).length}/4)</span>
@@ -577,7 +577,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   <button
                     type="button"
                     onClick={addEnemySlot}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>加入敌方怪物组</span>
@@ -585,15 +585,15 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 @[1024px]:grid-cols-2 gap-4">
                 {/* Ally Side */}
-                <div className="p-3 rounded-lg bg-[#090d14] border border-sky-500/20 space-y-2.5">
-                  <div className="text-xs font-semibold text-sky-300 flex items-center justify-between">
+                <div className="p-3 rounded-lg bg-wb-well border border-wb-info-border space-y-2.5">
+                  <div className="text-xs font-semibold text-wb-info-text flex items-center justify-between">
                     <span>我方出战小队 ({(active.ally_slots ?? []).length}/4)</span>
-                    <span className="text-[11px] font-normal text-slate-400">引用 characters 表</span>
+                    <span className="text-[11px] font-normal text-wb-muted">引用 characters 表</span>
                   </div>
                   {(active.ally_slots ?? []).length === 0 ? (
-                    <div className="p-3 text-xs text-slate-500 border border-dashed border-white/10 rounded">
+                    <div className="p-3 text-xs text-wb-dim border border-dashed border-wb-border rounded">
                       暂未配置我方出战角色。点击上方「加入我方站位」添加（最多 4 名）。
                     </div>
                   ) : (
@@ -603,10 +603,10 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                         return (
                           <div
                             key={idx}
-                            className="p-2.5 rounded border border-white/10 bg-[#0f1522] space-y-2 text-xs"
+                            className="p-2.5 rounded border border-wb-border bg-wb-panel space-y-2 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono-tabular text-[11px] text-sky-300">
+                              <span className="font-mono-tabular text-[11px] text-wb-info-text">
                                 站位 #{slot.slot_index}
                               </span>
                               <div className="flex items-center gap-2">
@@ -614,7 +614,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onJumpToEntity('characters', ch.id)}
-                                    className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                                    className="text-[11px] text-wb-accent-text hover:underline cursor-pointer"
                                   >
                                     查看角色
                                   </button>
@@ -626,13 +626,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                       ally_slots: (active.ally_slots ?? []).filter((_, i) => i !== idx),
                                     })
                                   }
-                                  className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                                  className="text-wb-dim hover:text-wb-danger-text cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 @[640px]:grid-cols-3 gap-2">
                               <select
                                 value={slot.character_id}
                                 onChange={(e) => {
@@ -641,7 +641,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   );
                                   patchActive({ ally_slots: next });
                                 }}
-                                className="sm:col-span-2 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                                className="@[640px]:col-span-2 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink"
                               >
                                 <option value="">选择我方角色...</option>
                                 {characters.map((c) => (
@@ -658,7 +658,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   );
                                   patchActive({ ally_slots: next });
                                 }}
-                                className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                                className="px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink"
                               >
                                 <option value="front">前排 (front)</option>
                                 <option value="back">后排 (back)</option>
@@ -729,13 +729,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 </div>
 
                 {/* Enemy Side */}
-                <div className="p-3 rounded-lg bg-[#090d14] border border-rose-500/20 space-y-2.5">
-                  <div className="text-xs font-semibold text-rose-300 flex items-center justify-between">
+                <div className="p-3 rounded-lg bg-wb-well border border-wb-danger-border space-y-2.5">
+                  <div className="text-xs font-semibold text-wb-danger-text flex items-center justify-between">
                     <span>敌方遭遇编队 ({(active.enemy_slots ?? []).length} 组)</span>
-                    <span className="text-[11px] font-normal text-slate-400">引用 monsters 表</span>
+                    <span className="text-[11px] font-normal text-wb-muted">引用 monsters 表</span>
                   </div>
                   {(active.enemy_slots ?? []).length === 0 ? (
-                    <div className="p-3 text-xs text-slate-500 border border-dashed border-white/10 rounded">
+                    <div className="p-3 text-xs text-wb-dim border border-dashed border-wb-border rounded">
                       暂未配置敌方怪物。点击上方「加入敌方怪物组」配置怪物与数量。
                     </div>
                   ) : (
@@ -745,10 +745,10 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                         return (
                           <div
                             key={idx}
-                            className="p-2.5 rounded border border-white/10 bg-[#150f14] space-y-2 text-xs"
+                            className="p-2.5 rounded border border-wb-border bg-wb-danger-soft space-y-2 text-xs"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono-tabular text-[11px] text-rose-300">
+                              <span className="font-mono-tabular text-[11px] text-wb-danger-text">
                                 敌方组 #{slot.slot_index}
                                 {mon
                                   ? ` · HP:${mon.hp ?? '待定'} ATK:${mon.atk ?? '待定'} SPD:${mon.speed ?? '待定'}`
@@ -759,7 +759,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onJumpToEntity('monsters', mon.id)}
-                                    className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                                    className="text-[11px] text-wb-accent-text hover:underline cursor-pointer"
                                   >
                                     查看怪物
                                   </button>
@@ -771,13 +771,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                       enemy_slots: (active.enemy_slots ?? []).filter((_, i) => i !== idx),
                                     })
                                   }
-                                  className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                                  className="text-wb-dim hover:text-wb-danger-text cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <div className="grid grid-cols-1 @[640px]:grid-cols-4 gap-2">
                               <select
                                 value={slot.monster_id}
                                 onChange={(e) => {
@@ -786,7 +786,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   );
                                   patchActive({ enemy_slots: next });
                                 }}
-                                className="sm:col-span-2 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                                className="@[640px]:col-span-2 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink"
                               >
                                 <option value="">选择怪物...</option>
                                 {monsters.map((m) => (
@@ -814,7 +814,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                                   );
                                   patchActive({ enemy_slots: next });
                                 }}
-                                className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                                className="px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink"
                               >
                                 <option value="front">前排 (front)</option>
                                 <option value="back">后排 (back)</option>
@@ -866,12 +866,12 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
             </section>
 
             {/* Combat Rules & Victory Rewards */}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-              <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-                <div className="font-semibold text-slate-200">战斗规则配置 (battle_rules)</div>
+            <div className="grid grid-cols-1 @[1240px]:grid-cols-2 gap-4">
+              <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+                <div className="font-semibold text-wb-ink-2">战斗规则配置 (battle_rules)</div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">出手顺序模式</span>
+                    <span className="text-wb-muted">出手顺序模式</span>
                     <select
                       value={active.battle_rules?.turn_mode || 'speed_order'}
                       onChange={(e) =>
@@ -882,7 +882,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                           },
                         })
                       }
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="speed_order">按速度排序 (speed_order)</option>
                       <option value="ally_first">我方先手 (ally_first)</option>
@@ -891,7 +891,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                     </select>
                   </label>
                   <div className="space-y-1.5 pt-4">
-                    <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-wb-ink-2 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={active.battle_rules?.allow_escape !== false}
@@ -906,7 +906,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                       />
                       <span>允许逃跑 (allow_escape)</span>
                     </label>
-                    <label className="flex items-center gap-2 text-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-wb-ink-2 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={Boolean(active.battle_rules?.buff_duration_stagnant)}
@@ -950,7 +950,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   onJumpToEntity={onJumpToEntity}
                 />
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">特殊回合机制说明（原文保留）</span>
+                  <span className="text-wb-muted">特殊回合机制说明（原文保留）</span>
                   <textarea
                     rows={2}
                     value={active.battle_rules?.special_round_mechanics ?? ''}
@@ -963,7 +963,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                       })
                     }
                     placeholder="如 Boss 每 3 回合召唤触手、狂暴条件..."
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
                 <KeyValueMapEditor
@@ -980,10 +980,10 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 />
               </section>
 
-              <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+              <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-200">胜利奖励配置 (rewards)</span>
-                  <label className="flex items-center gap-1.5 text-emerald-300 cursor-pointer">
+                  <span className="font-semibold text-wb-ink-2">胜利奖励配置 (rewards)</span>
+                  <label className="flex items-center gap-1.5 text-wb-ok-text cursor-pointer">
                     <input
                       type="checkbox"
                       checked={active.rewards?.reuse_monster_drops !== false}
@@ -1036,7 +1036,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
 
                 <div className="space-y-2 pt-1">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300 font-medium">
+                    <span className="text-wb-ink-3 font-medium">
                       遭遇专属随机掉落池（概率/权重留空即标记为待定 TBD）
                     </span>
                     <button
@@ -1058,7 +1058,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                           },
                         });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>添加奖池项</span>
@@ -1067,7 +1067,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   {(active.rewards?.random_loot_pool ?? []).map((rp, rIdx) => (
                     <div
                       key={rIdx}
-                      className="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded bg-[#0a0d14] border border-white/10"
+                      className="grid grid-cols-12 gap-1.5 items-center p-1.5 rounded bg-wb-well border border-wb-border"
                     >
                       <select
                         value={rp.item_id}
@@ -1079,7 +1079,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                             rewards: { ...(active.rewards ?? {}), random_loot_pool: nextPool },
                           });
                         }}
-                        className="col-span-5 px-1.5 py-1 rounded bg-[#111622] border border-white/12 text-slate-100"
+                        className="col-span-5 px-1.5 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink"
                       >
                         <option value="">选择物品...</option>
                         {allItemCandidates.map((it) => (
@@ -1102,7 +1102,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                             rewards: { ...(active.rewards ?? {}), random_loot_pool: nextPool },
                           });
                         }}
-                        className="col-span-3 px-1.5 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-slate-100"
+                        className="col-span-3 px-1.5 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink"
                       />
                       <input
                         type="number"
@@ -1118,7 +1118,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                             rewards: { ...(active.rewards ?? {}), random_loot_pool: nextPool },
                           });
                         }}
-                        className="col-span-3 px-1.5 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-slate-100"
+                        className="col-span-3 px-1.5 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink"
                       />
                       <button
                         type="button"
@@ -1130,7 +1130,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                             rewards: { ...(active.rewards ?? {}), random_loot_pool: nextPool },
                           });
                         }}
-                        className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="col-span-1 flex justify-center text-wb-dim hover:text-wb-danger-text cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -1142,12 +1142,12 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
 
             {/* Design Reference Statistics Panel */}
             {stats && (
-              <section className="p-4 rounded-lg border border-white/10 bg-[#0d111a] space-y-3">
+              <section className="p-4 rounded-lg border border-wb-border bg-wb-bar space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-semibold text-white">
+                  <div className="text-xs font-semibold text-wb-ink-strong">
                     辅助设计参考统计（非自动平衡结论 · 严格来自结构化字段）
                   </div>
-                  <span className="text-[11px] font-mono-tabular text-slate-400">
+                  <span className="text-[11px] font-mono-tabular text-wb-muted">
                     {stats.allyCount} 友军 vs {stats.enemyUnitCount} 敌军单位
                   </span>
                 </div>
@@ -1155,62 +1155,62 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs border-collapse">
                     <thead>
-                      <tr className="border-b border-white/10 text-slate-400 text-left">
+                      <tr className="border-b border-wb-border text-wb-muted text-left">
                         <th className="py-1.5 pr-3 font-medium">统计维度</th>
-                        <th className="py-1.5 pr-3 font-medium text-sky-300">我方编队</th>
-                        <th className="py-1.5 font-medium text-rose-300">敌方编队</th>
+                        <th className="py-1.5 pr-3 font-medium text-wb-info-text">我方编队</th>
+                        <th className="py-1.5 font-medium text-wb-danger-text">敌方编队</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/5 font-mono-tabular">
+                    <tbody className="divide-y divide-wb-border-subtle font-mono-tabular">
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">总生命值 (HP)</td>
-                        <td className="py-2 pr-3 text-slate-100">
+                        <td className="py-2 pr-3 text-wb-ink-3">总生命值 (HP)</td>
+                        <td className="py-2 pr-3 text-wb-ink">
                           {stats.allyTotalHp !== null
                             ? `${stats.allyTotalHp} (${stats.allyHpKnownCount}/${stats.allyCount} 已配置)`
                             : '待定 / 缺少数值'}
                         </td>
-                        <td className="py-2 text-slate-100">
+                        <td className="py-2 text-wb-ink">
                           {stats.enemyTotalHp !== null
                             ? `${stats.enemyTotalHp} (${stats.enemyHpKnownCount}/${stats.enemyUnitCount} 已配置)`
                             : '待定 / 缺少数值'}
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">攻击力分布 (ATK)</td>
-                        <td className="py-2 pr-3 text-slate-100">{fmtRange(stats.allyAtk)}</td>
-                        <td className="py-2 text-slate-100">{fmtRange(stats.enemyAtk)}</td>
+                        <td className="py-2 pr-3 text-wb-ink-3">攻击力分布 (ATK)</td>
+                        <td className="py-2 pr-3 text-wb-ink">{fmtRange(stats.allyAtk)}</td>
+                        <td className="py-2 text-wb-ink">{fmtRange(stats.enemyAtk)}</td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">防御力分布 (DEF)</td>
-                        <td className="py-2 pr-3 text-slate-100">{fmtRange(stats.allyDef)}</td>
-                        <td className="py-2 text-slate-100">{fmtRange(stats.enemyDef)}</td>
+                        <td className="py-2 pr-3 text-wb-ink-3">防御力分布 (DEF)</td>
+                        <td className="py-2 pr-3 text-wb-ink">{fmtRange(stats.allyDef)}</td>
+                        <td className="py-2 text-wb-ink">{fmtRange(stats.enemyDef)}</td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">速度分布 (SPD)</td>
-                        <td className="py-2 pr-3 text-slate-100">{fmtRange(stats.allySpeed)}</td>
-                        <td className="py-2 text-slate-100">{fmtRange(stats.enemySpeed)}</td>
+                        <td className="py-2 pr-3 text-wb-ink-3">速度分布 (SPD)</td>
+                        <td className="py-2 pr-3 text-wb-ink">{fmtRange(stats.allySpeed)}</td>
+                        <td className="py-2 text-wb-ink">{fmtRange(stats.enemySpeed)}</td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">结构化治疗能力</td>
-                        <td className="py-2 pr-3 text-slate-100">
+                        <td className="py-2 pr-3 text-wb-ink-3">结构化治疗能力</td>
+                        <td className="py-2 pr-3 text-wb-ink">
                           {stats.healingCapabilities.filter((h) => h.side === 'ally').length} 项
                         </td>
-                        <td className="py-2 text-slate-100">
+                        <td className="py-2 text-wb-ink">
                           {stats.healingCapabilities.filter((h) => h.side === 'enemy').length} 项
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">结构化控制能力</td>
-                        <td className="py-2 pr-3 text-slate-100">
+                        <td className="py-2 pr-3 text-wb-ink-3">结构化控制能力</td>
+                        <td className="py-2 pr-3 text-wb-ink">
                           {stats.controlCapabilities.filter((c) => c.side === 'ally').length} 项
                         </td>
-                        <td className="py-2 text-slate-100">
+                        <td className="py-2 text-wb-ink">
                           {stats.controlCapabilities.filter((c) => c.side === 'enemy').length} 项
                         </td>
                       </tr>
                       <tr>
-                        <td className="py-2 pr-3 text-slate-300">关联技能 PP 消耗</td>
-                        <td colSpan={2} className="py-2 text-slate-200">
+                        <td className="py-2 pr-3 text-wb-ink-3">关联技能 PP 消耗</td>
+                        <td colSpan={2} className="py-2 text-wb-ink-2">
                           {stats.resourceCosts.knownSkillCount > 0
                             ? `已配置 ${stats.resourceCosts.knownSkillCount} 个技能 PP (${stats.resourceCosts.minPpCost}~${stats.resourceCosts.maxPpCost} PP)`
                             : '无结构化数值技能'}
@@ -1224,14 +1224,14 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 </div>
 
                 {stats.statusCoverage.length > 0 && (
-                  <div className="text-xs text-slate-300">
-                    <span className="text-slate-400">状态/Buff 覆盖：</span>
+                  <div className="text-xs text-wb-ink-3">
+                    <span className="text-wb-muted">状态/Buff 覆盖：</span>
                     {stats.statusCoverage.map((st, i) => (
                       <button
                         key={`${st.side}_${st.buffId}_${i}`}
                         type="button"
                         onClick={() => onJumpToEntity('buffs', st.buffId)}
-                        className="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-[#0a0d14] border border-white/12 hover:border-amber-400/50 text-slate-200 cursor-pointer"
+                        className="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-wb-well border border-wb-border hover:border-wb-accent-border text-wb-ink-2 cursor-pointer"
                       >
                         [{st.side === 'ally' ? '友' : st.side === 'enemy' ? '敌' : '场'}] {st.buffName} ({st.polarity})
                       </button>
@@ -1240,7 +1240,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 )}
 
                 {stats.incompleteReasons.length > 0 && (
-                  <div className="p-2.5 rounded bg-[#0a0d14] border border-amber-500/25 text-[11px] text-amber-200/90 space-y-1">
+                  <div className="p-2.5 rounded bg-wb-well border border-wb-accent-border text-[11px] text-wb-accent-text space-y-1">
                     <div className="font-semibold">
                       以下待定或纯文本条目未参与数值汇总（绝不虚构推导）：
                     </div>
@@ -1252,7 +1252,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                   </div>
                 )}
 
-                <div className="text-[11px] text-slate-500">{stats.disclaimer}</div>
+                <div className="text-[11px] text-wb-dim">{stats.disclaimer}</div>
               </section>
             )}
           </>
@@ -1261,13 +1261,13 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
 
       {/* Delete Confirmation Modal */}
       {deleteTargetId && deleteImpact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+          <div className="w-full max-w-md rounded-xl border border-wb-border-strong bg-wb-panel p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-semibold text-wb-ink-strong">
               确认删除战斗遭遇「{deleteTargetId}」？
             </h3>
             {deleteImpact.references.length > 0 ? (
-              <div className="p-3 rounded bg-amber-950/40 border border-amber-500/35 text-amber-200 space-y-1 max-h-40 overflow-y-auto">
+              <div className="p-3 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text space-y-1 max-h-40 overflow-y-auto">
                 <div className="font-semibold">
                   当前有 {deleteImpact.references.length} 处对象引用了该遭遇：
                 </div>
@@ -1278,20 +1278,20 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="text-slate-400">未检测到其他对象引用此战斗遭遇。</div>
+              <div className="text-wb-muted">未检测到其他对象引用此战斗遭遇。</div>
             )}
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteTargetId(null)}
-                className="px-3 py-1.5 rounded border border-white/15 text-slate-300 hover:bg-white/5 cursor-pointer"
+                className="px-3 py-1.5 rounded border border-wb-border-strong text-wb-ink-3 hover:bg-wb-hover cursor-pointer"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={() => handleConfirmDelete(false)}
-                className="px-3 py-1.5 rounded border border-rose-500/40 text-rose-200 hover:bg-rose-500/15 cursor-pointer"
+                className="px-3 py-1.5 rounded border border-wb-danger-border text-wb-danger-text hover:bg-wb-danger-soft cursor-pointer"
               >
                 仅删除记录
               </button>
@@ -1299,7 +1299,7 @@ export const EncounterDesignerPanel: React.FC<EncounterDesignerPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmDelete(true)}
-                  className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
                 >
                   删除并清理引用
                 </button>

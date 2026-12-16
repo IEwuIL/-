@@ -185,48 +185,48 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-[#0b0e14]">
+    <div className="flex flex-col h-full min-h-0 overflow-hidden bg-wb-bg">
       {/* Top Economy KPI Strip + Sub-Tabs */}
-      <div className="px-5 py-3 border-b border-white/10 bg-[#0d111a] space-y-3 shrink-0">
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-          <div className="p-2.5 rounded-lg bg-[#090d14] border border-white/10">
-            <div className="text-[11px] text-slate-400">纳管资源/装备/道具</div>
-            <div className="text-base font-bold font-mono-tabular text-white mt-0.5">
+      <div className="px-5 py-3 border-b border-wb-border bg-wb-bar space-y-3 shrink-0">
+        <div className="grid grid-cols-2 @[640px]:grid-cols-5 gap-2.5 text-xs">
+          <div className="p-2.5 rounded-lg bg-wb-well border border-wb-border">
+            <div className="text-[11px] text-wb-muted">纳管资源/装备/道具</div>
+            <div className="text-base font-bold font-mono-tabular text-wb-ink-strong mt-0.5">
               {report.summary.totalTrackedResources}
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-[#090d14] border border-white/10">
-            <div className="text-[11px] text-slate-400">无获取来源 (断链)</div>
+          <div className="p-2.5 rounded-lg bg-wb-well border border-wb-border">
+            <div className="text-[11px] text-wb-muted">无获取来源 (断链)</div>
             <div
               className={`text-base font-bold font-mono-tabular mt-0.5 ${
-                report.summary.noSourceCount > 0 ? 'text-amber-300' : 'text-emerald-400'
+                report.summary.noSourceCount > 0 ? 'text-wb-accent-text' : 'text-wb-ok-text'
               }`}
             >
               {report.summary.noSourceCount}
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-[#090d14] border border-white/10">
-            <div className="text-[11px] text-slate-400">无消耗/去向 (冗余)</div>
+          <div className="p-2.5 rounded-lg bg-wb-well border border-wb-border">
+            <div className="text-[11px] text-wb-muted">无消耗/去向 (冗余)</div>
             <div
               className={`text-base font-bold font-mono-tabular mt-0.5 ${
-                report.summary.noUseCount > 0 ? 'text-amber-300' : 'text-emerald-400'
+                report.summary.noUseCount > 0 ? 'text-wb-accent-text' : 'text-wb-ok-text'
               }`}
             >
               {report.summary.noUseCount}
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-[#090d14] border border-white/10">
-            <div className="text-[11px] text-slate-400">商店数 / 宝箱 / 圣泉</div>
-            <div className="text-base font-bold font-mono-tabular text-slate-100 mt-0.5">
+          <div className="p-2.5 rounded-lg bg-wb-well border border-wb-border">
+            <div className="text-[11px] text-wb-muted">商店数 / 宝箱 / 圣泉</div>
+            <div className="text-base font-bold font-mono-tabular text-wb-ink mt-0.5">
               {report.summary.shopCount} / {report.summary.chestCount} / {report.summary.springCount}
             </div>
           </div>
-          <div className="p-2.5 rounded-lg bg-[#090d14] border border-white/10">
-            <div className="text-[11px] text-slate-400">已填金币单次流入/流出</div>
+          <div className="p-2.5 rounded-lg bg-wb-well border border-wb-border">
+            <div className="text-[11px] text-wb-muted">已填金币单次流入/流出</div>
             <div className="text-sm font-bold font-mono-tabular mt-0.5">
-              <span className="text-emerald-400">+{report.totalConfirmedGoldInflowSample}</span>
-              <span className="text-slate-500 mx-1">/</span>
-              <span className="text-rose-400">-{report.totalConfirmedGoldOutflowSample}</span>
+              <span className="text-wb-ok-text">+{report.totalConfirmedGoldInflowSample}</span>
+              <span className="text-wb-dim mx-1">/</span>
+              <span className="text-wb-danger-text">-{report.totalConfirmedGoldOutflowSample}</span>
             </div>
           </div>
         </div>
@@ -246,15 +246,15 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                 onClick={() => setSubTab(tabKey)}
                 className={`px-3 py-1.5 rounded-lg border cursor-pointer ${
                   subTab === tabKey
-                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-200 font-medium'
-                    : 'bg-[#090d14] border-white/10 text-slate-400 hover:text-slate-200'
+                    ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text font-medium'
+                    : 'bg-wb-well border-wb-border text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[11px] text-wb-dim">
             * 所有统计仅基于当前已填结构化字段；待定 (null) 售价、掉率与成本不参与伪造推算。
           </div>
         </div>
@@ -263,7 +263,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
       {/* Sub-tab 1: Bidirectional Provenance Table */}
       {subTab === 'provenance' && (
         <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div className="px-5 py-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="px-5 py-2.5 border-b border-wb-border flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -280,8 +280,8 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                   onClick={() => setProvFilter(fKey)}
                   className={`px-2.5 py-1 rounded border cursor-pointer ${
                     provFilter === fKey
-                      ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                      : 'bg-[#090d14] border-white/10 text-slate-400 hover:text-slate-200'
+                      ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                      : 'bg-wb-well border-wb-border text-wb-muted hover:text-wb-ink-strong'
                   }`}
                 >
                   {label}
@@ -289,26 +289,26 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
               ))}
             </div>
             <div className="relative w-64">
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-wb-dim absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="筛选 ID / 名称 / 类别..."
-                className="w-full pl-8 pr-2.5 py-1.5 rounded bg-[#090d14] border border-white/12 text-slate-100"
+                className="w-full pl-8 pr-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
               />
             </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-5">
             {filteredResources.length === 0 ? (
-              <div className="text-xs text-slate-500 py-8 text-center">
+              <div className="text-xs text-wb-dim py-8 text-center">
                 当前筛选下暂无材料、装备或道具记录。
               </div>
             ) : (
-              <div className="border border-white/10 rounded-lg overflow-hidden">
+              <div className="border border-wb-border rounded-lg overflow-hidden">
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-[#0d111a] text-slate-400 border-b border-white/10">
+                  <thead className="bg-wb-bar text-wb-muted border-b border-wb-border">
                     <tr>
                       <th className="py-2.5 px-3 font-medium">对象</th>
                       <th className="py-2.5 px-3 font-medium">经济属性</th>
@@ -316,40 +316,40 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                       <th className="py-2.5 px-3 font-medium">消耗 / 用途 (Uses)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-white/5 bg-[#090d14]">
+                  <tbody className="divide-y divide-wb-border-subtle bg-wb-well">
                     {filteredResources.map((row) => (
-                      <tr key={row.id} className="align-top hover:bg-white/[0.02]">
+                      <tr key={row.id} className="align-top hover:bg-wb-hover">
                         <td className="py-2.5 px-3 w-56">
                           <button
                             type="button"
                             onClick={() => onJumpToEntity(row.collection, row.id)}
-                            className="font-medium text-amber-200 hover:text-amber-100 cursor-pointer inline-flex items-center gap-1 text-left"
+                            className="font-medium text-wb-accent-text hover:text-wb-accent-text cursor-pointer inline-flex items-center gap-1 text-left"
                           >
                             <span>{row.name}</span>
                             <ExternalLink className="w-3 h-3 shrink-0" />
                           </button>
-                          <div className="text-[11px] font-mono-tabular text-slate-400 mt-0.5">
+                          <div className="text-[11px] font-mono-tabular text-wb-muted mt-0.5">
                             {row.id} · {colLabelMap.get(row.collection)}
                             {row.rarity ? ` · ${row.rarity}` : ''}
                           </div>
                           {row.economyWarnings.map((w, i) => (
-                            <div key={i} className="text-[11px] text-rose-300 mt-1">
+                            <div key={i} className="text-[11px] text-wb-danger-text mt-1">
                               ! {w}
                             </div>
                           ))}
                         </td>
-                        <td className="py-2.5 px-3 w-40 font-mono-tabular text-[11px] text-slate-300 space-y-1">
+                        <td className="py-2.5 px-3 w-40 font-mono-tabular text-[11px] text-wb-ink-3 space-y-1">
                           {row.collection === 'equipments' ? (
                             <div>
                               锻造金:{' '}
-                              <span className="text-slate-100">
+                              <span className="text-wb-ink">
                                 {row.craftCost ?? '待定'}
                               </span>
                             </div>
                           ) : (
                             <div>
                               售价:{' '}
-                              <span className="text-slate-100">
+                              <span className="text-wb-ink">
                                 {row.unsellable
                                   ? '不可出售'
                                   : row.sellPrice !== null
@@ -359,12 +359,12 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             </div>
                           )}
                           {row.undroppable && (
-                            <div className="text-slate-400">不可丢弃 (undroppable)</div>
+                            <div className="text-wb-muted">不可丢弃 (undroppable)</div>
                           )}
                         </td>
                         <td className="py-2.5 px-3">
                           {row.sources.length === 0 && row.manualSourcesText.length === 0 ? (
-                            <span className="text-[11px] text-amber-400/90">
+                            <span className="text-[11px] text-wb-accent-text">
                               暂无获取来源（可在怪物掉落 / 宝箱 / 遭遇 / 商店 / 任务中关联）
                             </span>
                           ) : (
@@ -374,7 +374,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                                   key={idx}
                                   type="button"
                                   onClick={() => onJumpToEntity(edge.entityCollection, edge.entityId)}
-                                  className="px-2 py-0.5 rounded bg-[#101622] border border-emerald-500/25 hover:border-emerald-400/60 text-[11px] text-emerald-200 cursor-pointer text-left"
+                                  className="px-2 py-0.5 rounded bg-wb-panel border border-wb-ok-border hover:border-wb-ok-border text-[11px] text-wb-ok-text cursor-pointer text-left"
                                 >
                                   {edge.relationLabel}: {edge.entityName} ({edge.entityId})
                                   {edge.detail ? ` · ${edge.detail}` : ''}
@@ -383,7 +383,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                               {row.manualSourcesText.map((txt, idx) => (
                                 <span
                                   key={`txt-${idx}`}
-                                  className="px-2 py-0.5 rounded bg-[#101622] border border-white/10 text-[11px] text-slate-300"
+                                  className="px-2 py-0.5 rounded bg-wb-panel border border-wb-border text-[11px] text-wb-ink-3"
                                 >
                                   文本记录: {txt}
                                 </span>
@@ -393,7 +393,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                         </td>
                         <td className="py-2.5 px-3">
                           {row.uses.length === 0 ? (
-                            <span className="text-[11px] text-slate-500">
+                            <span className="text-[11px] text-wb-dim">
                               尚无关联用途（未挂接锻造配方 / 钥匙门锁 / 角色装配 / 出售价格）
                             </span>
                           ) : (
@@ -403,7 +403,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                                   key={idx}
                                   type="button"
                                   onClick={() => onJumpToEntity(edge.entityCollection, edge.entityId)}
-                                  className="px-2 py-0.5 rounded bg-[#101622] border border-sky-500/25 hover:border-sky-400/60 text-[11px] text-sky-200 cursor-pointer text-left"
+                                  className="px-2 py-0.5 rounded bg-wb-panel border border-wb-info-border hover:border-wb-info-border text-[11px] text-wb-info-text cursor-pointer text-left"
                                 >
                                   {edge.relationLabel}: {edge.entityName} ({edge.entityId})
                                   {edge.detail ? ` · ${edge.detail}` : ''}
@@ -425,23 +425,23 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
       {/* Sub-tab 2: Shops CRUD */}
       {subTab === 'shops' && (
         <div className="flex-1 min-h-0 flex overflow-hidden">
-          <aside className="w-64 shrink-0 border-r border-white/10 bg-[#0d111a] flex flex-col min-h-0">
-            <div className="p-3 border-b border-white/10 flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-200">
+          <aside className="w-64 shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+            <div className="p-3 border-b border-wb-border flex items-center justify-between">
+              <span className="text-xs font-semibold text-wb-ink-2">
                 商店列表 ({shops.length})
               </span>
               <button
                 type="button"
                 onClick={handleCreateShop}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建商店</span>
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-white/5">
+            <div className="flex-1 overflow-y-auto divide-y divide-wb-border-subtle">
               {shops.length === 0 ? (
-                <div className="p-4 text-xs text-slate-500">
+                <div className="p-4 text-xs text-wb-dim">
                   暂无商店配置，点击右上角「新建商店」创建。
                 </div>
               ) : (
@@ -454,20 +454,20 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                       onClick={() => onSelectShopId(sh.id)}
                       className={`w-full text-left px-3 py-2.5 cursor-pointer ${
                         isSel
-                          ? 'bg-amber-500/12 border-l-2 border-amber-400'
-                          : 'hover:bg-white/[0.03]'
+                          ? 'bg-wb-accent-soft border-l-2 border-wb-accent-border'
+                          : 'hover:bg-wb-hover'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-slate-100 truncate flex items-center gap-1.5">
-                          <Store className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span className="text-xs font-medium text-wb-ink truncate flex items-center gap-1.5">
+                          <Store className="w-3.5 h-3.5 text-wb-accent-text shrink-0" />
                           <span>{sh.name || '（未命名商店）'}</span>
                         </span>
-                        <span className="text-[10px] font-mono-tabular text-amber-300 shrink-0">
+                        <span className="text-[10px] font-mono-tabular text-wb-accent-text shrink-0">
                           {sh.id}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                      <div className="text-[11px] text-wb-muted mt-0.5 flex items-center justify-between">
                         <span>{sh.shop_kind || 'merchant'}</span>
                         <span className="font-mono-tabular">
                           商品 {(sh.goods ?? []).length} 种
@@ -482,19 +482,19 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
 
           <div className="flex-1 min-w-0 overflow-y-auto p-5 space-y-5">
             {!activeShop ? (
-              <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-2 text-xs">
-                <Store className="w-8 h-8 text-amber-400/70" />
+              <div className="h-full flex flex-col items-center justify-center text-wb-muted space-y-2 text-xs">
+                <Store className="w-8 h-8 text-wb-accent-text" />
                 <div>请选择或新建商店以配置交易货币与商品清单</div>
               </div>
             ) : (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+                <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-wb-border">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                      <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text">
                         {activeShop.id}
                       </span>
-                      <h2 className="text-base font-semibold text-white">
+                      <h2 className="text-base font-semibold text-wb-ink-strong">
                         {activeShop.name || '（未命名商店）'}
                       </h2>
                     </div>
@@ -503,7 +503,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCloneShop(activeShop.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>复制</span>
@@ -511,7 +511,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setDeleteTargetId(activeShop.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>删除</span>
@@ -520,32 +520,32 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                 </div>
 
                 {activeShopIssues.length > 0 && (
-                  <div className="p-3 rounded-lg border border-rose-500/35 bg-rose-950/30 text-xs space-y-1">
-                    <div className="font-semibold text-rose-200 flex items-center gap-1.5">
+                  <div className="p-3 rounded-lg border border-wb-danger-border bg-wb-danger-soft text-xs space-y-1">
+                    <div className="font-semibold text-wb-danger-text flex items-center gap-1.5">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       <span>商店校验提示 ({activeShopIssues.length})</span>
                     </div>
                     {activeShopIssues.map((iss) => (
-                      <div key={iss.id} className="text-rose-100/90">
+                      <div key={iss.id} className="text-wb-danger-text">
                         [{iss.severity}] {iss.title} — {iss.detail}
                       </div>
                     ))}
                   </div>
                 )}
 
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+                  <div className="grid grid-cols-1 @[640px]:grid-cols-4 gap-3">
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">商店名称</span>
+                      <span className="text-wb-muted">商店名称</span>
                       <input
                         type="text"
                         value={activeShop.name}
                         onChange={(e) => patchShop({ name: e.target.value })}
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       />
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">商店定位 (shop_kind)</span>
+                      <span className="text-wb-muted">商店定位 (shop_kind)</span>
                       <select
                         value={activeShop.shop_kind || 'merchant'}
                         onChange={(e) =>
@@ -553,7 +553,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             shop_kind: e.target.value as ShopRecord['shop_kind'],
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="merchant">常规商人 (merchant)</option>
                         <option value="blacksmith">锻造铁匠铺 (blacksmith)</option>
@@ -563,7 +563,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">结算货币 (currency_kind)</span>
+                      <span className="text-wb-muted">结算货币 (currency_kind)</span>
                       <select
                         value={activeShop.currency_kind || 'gold'}
                         onChange={(e) =>
@@ -571,7 +571,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             currency_kind: e.target.value as ShopRecord['currency_kind'],
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="gold">金币 (gold)</option>
                         <option value="item">以物易物 / 特殊代币 (item)</option>
@@ -579,7 +579,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">定稿状态</span>
+                      <span className="text-wb-muted">定稿状态</span>
                       <select
                         value={activeShop.draft_status || 'draft'}
                         onChange={(e) =>
@@ -587,7 +587,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             draft_status: e.target.value as 'draft' | 'confirmed',
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="draft">草稿 (draft)</option>
                         <option value="confirmed">已确定 (confirmed)</option>
@@ -609,9 +609,9 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                 </section>
 
                 {/* Goods Table */}
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-wb-ink-2">
                       上架商品列表 (goods · 价格/限购留空=待定)
                     </span>
                     <button
@@ -623,7 +623,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                         ];
                         patchShop({ goods: next });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-accent-soft hover:bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>添加商品</span>
@@ -631,14 +631,14 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                   </div>
 
                   {(activeShop.goods ?? []).length === 0 ? (
-                    <div className="text-slate-500">暂无商品，点击右上角添加上架物品。</div>
+                    <div className="text-wb-dim">暂无商品，点击右上角添加上架物品。</div>
                   ) : (
                     (activeShop.goods ?? []).map((g, idx) => (
                       <div
                         key={idx}
-                        className="p-2.5 rounded bg-[#090d14] border border-white/10 grid grid-cols-1 md:grid-cols-12 gap-2 items-end"
+                        className="p-2.5 rounded bg-wb-well border border-wb-border grid grid-cols-1 @[768px]:grid-cols-12 gap-2 items-end"
                       >
-                        <div className="md:col-span-5">
+                        <div className="@[768px]:col-span-5">
                           <IdReferencePicker
                             label="上架物品"
                             project={project}
@@ -654,7 +654,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             onJumpToEntity={onJumpToEntity}
                           />
                         </div>
-                        <div className="md:col-span-2">
+                        <div className="@[768px]:col-span-2">
                           <NullableNumberInput
                             label="售价 (buy_price)"
                             value={g.buy_price}
@@ -667,7 +667,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             }}
                           />
                         </div>
-                        <div className="md:col-span-2">
+                        <div className="@[768px]:col-span-2">
                           <NullableNumberInput
                             label="限购 (stock)"
                             value={g.stock_limit}
@@ -680,8 +680,8 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             }}
                           />
                         </div>
-                        <label className="md:col-span-2 space-y-1 block">
-                          <span className="text-slate-400">解锁条件</span>
+                        <label className="@[768px]:col-span-2 space-y-1 block">
+                          <span className="text-wb-muted">解锁条件</span>
                           <input
                             type="text"
                             value={g.unlock_condition ?? ''}
@@ -691,10 +691,10 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                               );
                               patchShop({ goods: next });
                             }}
-                            className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                            className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                           />
                         </label>
-                        <div className="md:col-span-1 flex justify-end pb-1">
+                        <div className="@[768px]:col-span-1 flex justify-end pb-1">
                           <button
                             type="button"
                             onClick={() =>
@@ -702,7 +702,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                                 goods: (activeShop.goods ?? []).filter((_, i) => i !== idx),
                               })
                             }
-                            className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                            className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -713,9 +713,9 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                 </section>
 
                 {/* Shop Map Placements */}
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-wb-ink-2">
                       商店所在楼层与坐标 (map_positions)
                     </span>
                     <button
@@ -733,7 +733,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                           ),
                         });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>添加坐标</span>
@@ -750,7 +750,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             ),
                           })
                         }
-                        className="col-span-5 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="col-span-5 px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         {project.map.floors.map((f) => (
                           <option key={f.floor_id} value={f.floor_id}>
@@ -768,7 +768,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             ),
                           })
                         }
-                        className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                        className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                       />
                       <input
                         type="number"
@@ -780,12 +780,12 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             ),
                           })
                         }
-                        className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                        className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                       />
                       <button
                         type="button"
                         onClick={() => onJumpToMapFloor(pos.floor_id)}
-                        className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-white/12 text-amber-300 hover:bg-white/5 cursor-pointer"
+                        className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-wb-border text-wb-accent-text hover:bg-wb-hover cursor-pointer"
                       >
                         <span>看图</span>
                         <ExternalLink className="w-3 h-3" />
@@ -799,7 +799,7 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                             ),
                           })
                         }
-                        className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="col-span-1 flex justify-center text-wb-dim hover:text-wb-danger-text cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -821,9 +821,9 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
       {/* Sub-tab 3: Gold Flows */}
       {subTab === 'gold' && (
         <div className="flex-1 overflow-y-auto p-5">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            <section className="p-3.5 rounded-lg border border-emerald-500/25 bg-[#0d111a] space-y-2.5">
-              <div className="flex items-center justify-between font-semibold text-emerald-300">
+          <div className="grid grid-cols-1 @[1024px]:grid-cols-2 gap-4 text-xs">
+            <section className="p-3.5 rounded-lg border border-wb-ok-border bg-wb-bar space-y-2.5">
+              <div className="flex items-center justify-between font-semibold text-wb-ok-text">
                 <span className="flex items-center gap-1.5">
                   <ArrowDownLeft className="w-4 h-4" />
                   <span>金币产出来源 (Inflow)</span>
@@ -832,9 +832,9 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                   合计样本 +{report.totalConfirmedGoldInflowSample}
                 </span>
               </div>
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-wb-border-subtle">
                 {report.goldFlows.filter((g) => g.direction === 'inflow').length === 0 ? (
-                  <div className="py-4 text-slate-500">暂无已确定金币产出点。</div>
+                  <div className="py-4 text-wb-dim">暂无已确定金币产出点。</div>
                 ) : (
                   report.goldFlows
                     .filter((g) => g.direction === 'inflow')
@@ -844,13 +844,13 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onJumpToEntity(g.sourceCollection, g.entityId)}
-                            className="text-slate-100 hover:text-amber-300 cursor-pointer font-medium"
+                            className="text-wb-ink hover:text-wb-accent-text cursor-pointer font-medium"
                           >
                             {g.entityName} ({g.entityId})
                           </button>
-                          <div className="text-[11px] text-slate-400">{g.ruleText}</div>
+                          <div className="text-[11px] text-wb-muted">{g.ruleText}</div>
                         </div>
-                        <span className="font-mono-tabular font-semibold text-emerald-400">
+                        <span className="font-mono-tabular font-semibold text-wb-ok-text">
                           +{g.amount ?? 0}
                         </span>
                       </div>
@@ -859,8 +859,8 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
               </div>
             </section>
 
-            <section className="p-3.5 rounded-lg border border-rose-500/25 bg-[#0d111a] space-y-2.5">
-              <div className="flex items-center justify-between font-semibold text-rose-300">
+            <section className="p-3.5 rounded-lg border border-wb-danger-border bg-wb-bar space-y-2.5">
+              <div className="flex items-center justify-between font-semibold text-wb-danger-text">
                 <span className="flex items-center gap-1.5">
                   <ArrowUpRight className="w-4 h-4" />
                   <span>金币消耗出口 (Outflow)</span>
@@ -869,9 +869,9 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                   合计样本 -{report.totalConfirmedGoldOutflowSample}
                 </span>
               </div>
-              <div className="divide-y divide-white/5">
+              <div className="divide-y divide-wb-border-subtle">
                 {report.goldFlows.filter((g) => g.direction === 'outflow').length === 0 ? (
-                  <div className="py-4 text-slate-500">暂无已确定金币消耗点。</div>
+                  <div className="py-4 text-wb-dim">暂无已确定金币消耗点。</div>
                 ) : (
                   report.goldFlows
                     .filter((g) => g.direction === 'outflow')
@@ -881,13 +881,13 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                           <button
                             type="button"
                             onClick={() => onJumpToEntity(g.sourceCollection, g.entityId)}
-                            className="text-slate-100 hover:text-amber-300 cursor-pointer font-medium"
+                            className="text-wb-ink hover:text-wb-accent-text cursor-pointer font-medium"
                           >
                             {g.entityName} ({g.entityId})
                           </button>
-                          <div className="text-[11px] text-slate-400">{g.ruleText}</div>
+                          <div className="text-[11px] text-wb-muted">{g.ruleText}</div>
                         </div>
-                        <span className="font-mono-tabular font-semibold text-rose-400">
+                        <span className="font-mono-tabular font-semibold text-wb-danger-text">
                           -{g.amount ?? 0}
                         </span>
                       </div>
@@ -900,13 +900,13 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
       )}
 
       {deleteTargetId && deleteImpact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+          <div className="w-full max-w-md rounded-xl border border-wb-border-strong bg-wb-panel p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-semibold text-wb-ink-strong">
               确认删除商店「{deleteTargetId}」？
             </h3>
             {deleteImpact.references.length > 0 ? (
-              <div className="p-3 rounded bg-amber-950/40 border border-amber-500/35 text-amber-200 space-y-1 max-h-40 overflow-y-auto">
+              <div className="p-3 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text space-y-1 max-h-40 overflow-y-auto">
                 <div>当前有 {deleteImpact.references.length} 处对象引用了该商店：</div>
                 {deleteImpact.references.map((r, idx) => (
                   <div key={idx}>
@@ -915,20 +915,20 @@ export const ResourceEconomyPanel: React.FC<ResourceEconomyPanelProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="text-slate-400">未检测到其他对象引用此商店。</div>
+              <div className="text-wb-muted">未检测到其他对象引用此商店。</div>
             )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTargetId(null)}
-                className="px-3 py-1.5 rounded border border-white/15 text-slate-300 cursor-pointer"
+                className="px-3 py-1.5 rounded border border-wb-border-strong text-wb-ink-3 cursor-pointer"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDeleteShop}
-                className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
               >
                 确认删除
               </button>

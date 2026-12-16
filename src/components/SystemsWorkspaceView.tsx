@@ -129,9 +129,9 @@ export const SystemsWorkspaceView: React.FC<SystemsWorkspaceViewProps> = ({
   ];
 
   return (
-    <div className="flex flex-col h-full min-h-0 bg-[#0b0e14]">
+    <div className="flex flex-col h-full min-h-0 bg-wb-bg">
       {/* Sub-module Toolbar */}
-      <div className="px-5 py-2 border-b border-white/10 bg-[#0d111a] flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="px-5 py-2 border-b border-wb-border bg-wb-bar flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           {modules.map((m) => {
             const active = subModule === m.key;
@@ -142,31 +142,31 @@ export const SystemsWorkspaceView: React.FC<SystemsWorkspaceViewProps> = ({
                 onClick={() => setSubModule(m.key)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-200 font-medium'
-                    : 'bg-[#090d14] border-white/10 text-slate-400 hover:text-slate-100'
+                    ? 'bg-wb-accent text-wb-accent-fg border-wb-accent-border font-semibold'
+                    : 'bg-wb-well border-wb-border text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 {m.icon}
                 <span>{m.label}</span>
-                <span className="font-mono-tabular text-[11px] opacity-75">({m.count})</span>
+                <span className="font-mono-tabular text-[11px] opacity-80">({m.count})</span>
               </button>
             );
           })}
         </div>
 
-        <div className="text-[11px] text-slate-400 flex items-center gap-3">
+        <div className="text-[11px] text-wb-muted flex items-center gap-3">
           <span>
             系统规则校验：
             {validation.errorCount > 0 ? (
-              <span className="text-rose-300 font-mono-tabular">
+              <span className="text-wb-danger-text font-mono-tabular">
                 {validation.errorCount} 错误 · {validation.warningCount} 警告
               </span>
             ) : validation.warningCount > 0 ? (
-              <span className="text-amber-300 font-mono-tabular">
+              <span className="text-wb-accent-text font-mono-tabular">
                 0 错误 · {validation.warningCount} 警告
               </span>
             ) : (
-              <span className="text-emerald-400">全部通过</span>
+              <span className="text-wb-ok-text">全部通过</span>
             )}
           </span>
         </div>

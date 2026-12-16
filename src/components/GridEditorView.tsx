@@ -20,12 +20,10 @@ import {
   PaintBucket,
   Paintbrush,
   Plus,
-  RotateCcw,
   Save,
   Scissors,
   Search,
   SlidersHorizontal,
-  Sparkles,
   SquareDashed,
   Trash2,
   X,
@@ -53,6 +51,7 @@ import {
   MIN_GRID_DIM,
   MODEL_CATALOG,
   MonsterTacticalRelation,
+  sanitizeIdentifier,
 } from '../schema/magicTowerSchema';
 import {
   buildBrushLookup,
@@ -63,10 +62,13 @@ import {
 import { ValidationReport } from '../schema/validationEngine';
 import {
   CthulhuAbyssProject,
+  exportMapPaletteDataToJson,
+  exportSingleFloorToJson,
   GimmickLinkEndpointKind,
   GimmickLinkRelationType,
   HistoryChangeMeta,
-  importWorkbenchProject,
+  importMapPaletteDataFromJson,
+  importSingleFloorFromJson,
   MapStateTileDelta,
   ResourceNodeRecord,
   upsertDatabaseRecord,
@@ -95,10 +97,10 @@ import {
   DatabaseEntityModal,
   EditableEntityCollection,
   EntityCreateCategory,
-  seedStandardAbyssTemplateToProject,
 } from './DatabaseEntityModal';
 import { MagicTowerPixelSprite } from './MagicTowerPixelSprite';
 import { MapGimmickOverlaySvg } from './MapGimmickOverlaySvg';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   AreaPaintTarget,
   CellTacticalSubPanel,
@@ -267,16 +269,14 @@ interface GridEditorViewProps {
     updater: (prev: CthulhuAbyssProject) => CthulhuAbyssProject,
     meta: HistoryChangeMeta
   ) => void;
-  onImportWorkbenchProject: (project: CthulhuAbyssProject, fileName?: string) => void;
-  onSaveDiskFile: () => void;
   onSelectFloor: (floorId: string) => void;
   onAddFloor: (direction: 'above' | 'below') => void;
   onAddFloorAtLevel: (level: number) => void;
-  onChangeFloorLevel: (floorId: string, nextLevel: number) => void;
   onDuplicateFloor: () => void;
+  onDuplicateFloorToLevel: (level: number) => void;
   onDeleteFloor: (floorId: string) => void;
   onResizeGrid: (floorId: string, rows: number, cols: number, sealPerimeter: boolean) => void;
-  onResetProject: () => void;
+  onResetProject?: () => void;
   onNotice: (msg: string) => void;
 }
 
@@ -289,16 +289,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
   onJumpToPuzzleWorkspace,
   onUpdateProject,
   onCommitWorkbenchChange,
-  onImportWorkbenchProject,
-  onSaveDiskFile,
   onSelectFloor,
   onAddFloor,
   onAddFloorAtLevel,
-  onChangeFloorLevel,
-  onDuplicateFloor,
+  onDuplicateFloor: _onDuplicateFloor,
+  onDuplicateFloorToLevel,
   onDeleteFloor,
   onResizeGrid,
-  onResetProject,
   onNotice,
 }) => {
   const activeFloor = getActiveFloor(project);
@@ -645,8 +642,19 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     unknownCount: number;
     issues: WorkbenchValidationIssue[];
   } | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    title: string;
+    description: string;
+    consequences: string[];
+    confirmLabel: string;
+    tone?: 'danger' | 'warning';
+    onConfirm: () => void;
+  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mapPaletteInputRef = useRef<HTMLInputElement | null>(null);
+  const leftAsideRef = useRef<HTMLElement | null>(null);
+  const [centerPanelHeight, setCenterPanelHeight] = useState<number | null>(null);
   const paintStrokeIdRef = useRef<number>(1);
   const paintStrokeModeRef = useRef<'paint' | 'toggle_erase'>('paint');
   const brushMap = useMemo(() => buildBrushLookup(project.brushes), [project.brushes]);
@@ -2137,63 +2145,67 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     );
   };
 
-  const handleSeedStandardTemplate = () => {
-    onCommitWorkbenchChange(
-      (prev) => {
-        const res = seedStandardAbyssTemplateToProject(prev);
-        let nextProj = res.project;
-        res.project.databases.monsters.forEach((m) => {
-          nextProj = ensureBrushForDatabaseRecord(nextProj, 'monsters', m).project;
-        });
-        res.project.databases.chests_and_nodes.forEach((n) => {
-          nextProj = ensureBrushForDatabaseRecord(nextProj, 'chests_and_nodes', n).project;
-        });
-        res.project.databases.altars.forEach((a) => {
-          nextProj = ensureBrushForDatabaseRecord(nextProj, 'altars', a).project;
-        });
-        res.project.databases.items.forEach((it) => {
-          nextProj = ensureBrushForDatabaseRecord(nextProj, 'items', it).project;
-        });
-        return nextProj;
-      },
-      { label: '导入深渊标准图鉴模板', scope: 'database' }
-    );
-    onNotice('已按需导入克苏鲁深渊标准图鉴条目（怪物/5阶宝箱/双圣泉/双祭坛）');
+  const handleExportSingleFloorJson = () => {
+    const { jsonText } = exportSingleFloorToJson(activeFloor, project.brushes);
+    const projSlug = sanitizeIdentifier(project.project_id || 'cthulhu_abyss');
+    const floorSlug = activeFloor.floor_id || `floor_${String(activeFloor.floor_level).padStart(2, '0')}`;
+    const fileName = `${projSlug}_${floorSlug}.floor.json`;
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onNotice(`已导出单层 JSON：${fileName}`);
   };
 
-  const handleImportProjectFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImportSingleFloorFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
-      const res = importWorkbenchProject(text);
-      if (!res.ok || !res.project) {
+      const res = importSingleFloorFromJson(text, activeFloor);
+      if (!res.ok || !res.floor) {
         setImportDiagnostics({
           filename: file.name,
           ok: false,
-          unknownCount: res.unknownFields.length,
+          unknownCount: 0,
           issues: res.issues,
         });
-        onNotice(`导入失败：发现 ${res.issues.length} 项错误，未覆盖当前项目`);
+        onNotice(`单层导入失败：发现 ${res.issues.length} 项错误，未覆盖当前楼层`);
         return;
       }
 
-      onImportWorkbenchProject(res.project, file.name);
+      const importedFloor = res.floor;
+      const importedCustomBrushes = res.customBrushes ?? [];
+
+      onUpdateProject(
+        (prev) => {
+          const existingIds = new Set(prev.brushes.map((b) => b.id));
+          const mergedBrushes = [
+            ...prev.brushes,
+            ...importedCustomBrushes.filter((b) => !existingIds.has(b.id)),
+          ];
+          return {
+            ...prev,
+            brushes: mergedBrushes,
+            floors: prev.floors.map((fl) =>
+              fl.floor_id === activeFloor.floor_id ? importedFloor : fl
+            ),
+            updated_at: new Date().toISOString(),
+          };
+        },
+        {
+          label: `导入单层 JSON 至 ${formatFloorTag(activeFloor.floor_level)}`,
+          scope: 'map',
+        }
+      );
       setSelectedCell(null);
-      if (res.issues.length > 0) {
-        setImportDiagnostics({
-          filename: file.name,
-          ok: true,
-          migratedFromLegacy: res.migratedFromLegacy,
-          unknownCount: res.unknownFields.length,
-          issues: res.issues,
-        });
-      }
-      const migMsg = res.migratedFromLegacy ? `（已从旧版 ${res.migratedFromLegacy} 迁移）` : '';
-      const unkMsg =
-        res.unknownFields.length > 0 ? `，无损保留 ${res.unknownFields.length} 项扩展字段` : '';
       onNotice(
-        `已载入项目源文件${migMsg}（共 ${res.project.map.floors.length} 层${unkMsg}）`
+        `已导入单层 JSON 至 ${formatFloorTag(activeFloor.floor_level)}（${importedFloor.grid.rows}×${importedFloor.grid.cols}）`
       );
     } catch (err) {
       setImportDiagnostics({
@@ -2202,16 +2214,77 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         unknownCount: 0,
         issues: [
           {
-            id: 'file_read_error',
+            id: 'floor_file_read_error',
             severity: 'error',
             category: 'data_types',
             path: '$',
             title: '文件读取异常',
-            detail: err instanceof Error ? err.message : '导入项目源文件失败',
+            detail: err instanceof Error ? err.message : '导入单层 JSON 失败',
           },
         ],
       });
-      onNotice(err instanceof Error ? err.message : '导入项目源文件失败');
+      onNotice(err instanceof Error ? err.message : '导入单层 JSON 失败');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleExportMapPaletteData = () => {
+    const { jsonText } = exportMapPaletteDataToJson(workbenchProject);
+    const projSlug = sanitizeIdentifier(project.project_id || 'cthulhu_abyss');
+    const fileName = `${projSlug}_map_palette.json`;
+    const blob = new Blob([jsonText], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onNotice(`已导出地图地形与实体数据：${fileName}`);
+  };
+
+  const handleImportMapPaletteFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const res = importMapPaletteDataFromJson(text, workbenchProject);
+      if (!res.ok || !res.project) {
+        setImportDiagnostics({
+          filename: file.name,
+          ok: false,
+          unknownCount: 0,
+          issues: res.issues,
+        });
+        onNotice(`地图数据导入失败：发现 ${res.issues.length} 项错误`);
+        return;
+      }
+
+      const nextProj = res.project;
+      onCommitWorkbenchChange(() => nextProj, {
+        label: '导入地图地形与实体数据',
+        scope: 'project',
+      });
+      onNotice(`已导入地图数据：${res.brushCount} 个画笔配置、${res.entityCount} 条实体图鉴`);
+    } catch (err) {
+      setImportDiagnostics({
+        filename: file.name,
+        ok: false,
+        unknownCount: 0,
+        issues: [
+          {
+            id: 'map_palette_read_error',
+            severity: 'error',
+            category: 'data_types',
+            path: '$',
+            title: '文件读取异常',
+            detail: err instanceof Error ? err.message : '导入地图数据失败',
+          },
+        ],
+      });
+      onNotice(err instanceof Error ? err.message : '导入地图数据失败');
     } finally {
       e.target.value = '';
     }
@@ -2394,20 +2467,99 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
     };
   }, [project.floors, brushMap, workbenchProject.databases]);
 
+  useEffect(() => {
+    const el = leftAsideRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const syncHeight = () => {
+      const shellEl = el.closest('.wb-shell');
+      const containerW = shellEl ? shellEl.clientWidth : window.innerWidth;
+      if (containerW >= 1020) {
+        const h = Math.round(el.getBoundingClientRect().height);
+        setCenterPanelHeight((prev) => (prev === h ? prev : h));
+      } else {
+        setCenterPanelHeight(null);
+      }
+    };
+    syncHeight();
+    const ro = new ResizeObserver(syncHeight);
+    ro.observe(el);
+    window.addEventListener('resize', syncHeight);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', syncHeight);
+    };
+  }, []);
+
+  const safeTargetLevel = Number.isFinite(jumpFloorInput)
+    ? Math.max(MIN_FLOOR_LEVEL, Math.min(MAX_FLOOR_LEVEL, Math.round(jumpFloorInput)))
+    : 1;
+  const activeRegionId =
+    typeof activeFloor.ca_region_id === 'number' && Number.isFinite(activeFloor.ca_region_id)
+      ? Math.max(1, Math.min(5, Math.round(activeFloor.ca_region_id)))
+      : Math.max(1, Math.min(5, Math.ceil(Math.max(1, activeFloor.floor_level) / 10)));
+
+  const handleRequestDuplicateToTargetLevel = () => {
+    if (safeTargetLevel === activeFloor.floor_level) {
+      onNotice(`目标层号与当前所在层（${formatFloorTag(safeTargetLevel)}）相同，请修改目标层号`);
+      return;
+    }
+    const existingTarget = project.floors.find((f) => f.floor_level === safeTargetLevel);
+    if (existingTarget) {
+      setConfirmModal({
+        title: `确认覆盖复制到第 ${safeTargetLevel} 层？`,
+        description: `目标楼层「${formatFloorTag(safeTargetLevel)} · ${existingTarget.floor_name}」已存在，继续复制将用当前楼层完整替换目标层内容。`,
+        consequences: [
+          `第 ${safeTargetLevel} 层原有的 ${existingTarget.grid.rows}×${existingTarget.grid.cols} 地块、实体属性与机关配置将被覆盖。`,
+          '目标层的 floor_id 将保留，避免其他楼层现有引用断链；支持顶部 Ctrl+Z 撤销恢复。',
+        ],
+        confirmLabel: `确认覆盖第 ${safeTargetLevel} 层`,
+        tone: 'warning',
+        onConfirm: () => {
+          setConfirmModal(null);
+          onDuplicateFloorToLevel(safeTargetLevel);
+        },
+      });
+      return;
+    }
+    onDuplicateFloorToLevel(safeTargetLevel);
+  };
+
+  const handleRequestDeleteCurrentFloor = () => {
+    if (project.floors.length <= 1) {
+      onNotice('至少需保留 1 个楼层，无法继续删除');
+      return;
+    }
+    setConfirmModal({
+      title: `确认删除本层（${formatFloorTag(activeFloor.floor_level)}）？`,
+      description: `即将删除楼层「${activeFloor.floor_name} (${activeFloor.floor_id || '未命名ID'})」。`,
+      consequences: [
+        `本层全部 ${activeFloor.grid.rows}×${activeFloor.grid.cols} 网格地块、单格覆盖属性及 ${floorGimmicks.length} 个机关将被移除。`,
+        `其他楼层若有楼梯目标指向「${activeFloor.floor_id || formatFloorTag(activeFloor.floor_level)}」，删除后需重新调整楼梯连接。`,
+        '删除后可通过顶部工具栏「撤销」或 Ctrl+Z 恢复。',
+      ],
+      confirmLabel: '确认删除本层',
+      tone: 'danger',
+      onConfirm: () => {
+        setConfirmModal(null);
+        onDeleteFloor(activeFloor.floor_id);
+      },
+    });
+  };
+
   return (
     <div
-      className="w-full h-full overflow-y-auto bg-[#0b0e14] px-5 py-4"
+      className="w-full h-full overflow-y-auto bg-wb-bg px-5 py-4"
       onMouseUp={handlePointerRelease}
       onMouseLeave={handlePointerRelease}
     >
-      <div className="max-w-[1460px] mx-auto space-y-4">
+      <div className="w-[80%] mx-auto space-y-4">
         {/* Multi-Floor Tower Manager Strip (00..50) */}
-        <section className="bg-[#111622] border border-white/10 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <section className="bg-wb-panel border border-wb-border rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-300 mr-1 whitespace-nowrap">
+            <span className="text-xs font-semibold text-wb-ink-3 mr-1 whitespace-nowrap">
               深渊楼层 (00–50)
             </span>
-            <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8 max-w-[680px] max-h-24 overflow-y-auto">
+            <div className="flex flex-wrap items-center gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle max-w-[780px] max-h-24 overflow-y-auto">
               {sortedFloorsDesc.map((fl) => {
                 const isActive = fl.floor_id === activeFloor.floor_id;
                 return (
@@ -2417,8 +2569,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     onClick={() => onSelectFloor(fl.floor_id)}
                     className={`px-2.5 py-1 rounded-md text-xs font-mono-tabular transition-colors cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:bg-white/10'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'text-wb-ink-3 hover:bg-wb-hover-strong'
                     }`}
                   >
                     {formatFloorTag(fl.floor_level)} · {fl.grid.rows}×{fl.grid.cols}
@@ -2429,29 +2581,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 bg-[#0a0d14] border border-white/10 rounded-lg px-2 py-1">
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">指定层</span>
-              <input
-                type="number"
-                min={MIN_FLOOR_LEVEL}
-                max={MAX_FLOOR_LEVEL}
-                value={jumpFloorInput}
-                onChange={(e) => setJumpFloorInput(Number(e.target.value))}
-                className="w-12 px-1.5 py-0.5 rounded bg-[#111622] border border-white/10 text-xs font-mono-tabular text-white text-center"
-              />
-              <button
-                type="button"
-                onClick={() => onAddFloorAtLevel(jumpFloorInput)}
-                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] text-slate-100 cursor-pointer whitespace-nowrap"
-              >
-                新建/跳转
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={() => onAddFloor('above')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-xs font-medium text-amber-200 cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-wb-accent-soft hover:bg-wb-accent-soft border border-wb-accent-border text-xs font-medium text-wb-accent-text cursor-pointer whitespace-nowrap"
             >
               <ArrowUpToLine className="w-3.5 h-3.5" />
               <span>上方新增</span>
@@ -2459,24 +2592,44 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             <button
               type="button"
               onClick={() => onAddFloor('below')}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-medium text-sky-200 cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-wb-info-soft hover:bg-wb-info-soft border border-wb-info-border text-xs font-medium text-wb-info-text cursor-pointer whitespace-nowrap"
             >
               <ArrowDownToLine className="w-3.5 h-3.5" />
               <span>下方新增</span>
             </button>
-            <button
-              type="button"
-              onClick={onDuplicateFloor}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer whitespace-nowrap"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>复制本层</span>
-            </button>
+
+            <div className="flex items-center gap-1.5 bg-wb-well border border-wb-border rounded-lg px-2 py-1">
+              <span className="text-[11px] text-wb-muted whitespace-nowrap">层号</span>
+              <input
+                type="number"
+                min={MIN_FLOOR_LEVEL}
+                max={MAX_FLOOR_LEVEL}
+                value={jumpFloorInput}
+                onChange={(e) => setJumpFloorInput(Number(e.target.value))}
+                className="w-12 px-1.5 py-0.5 rounded bg-wb-panel border border-wb-border text-xs font-mono-tabular text-wb-ink-strong text-center"
+              />
+              <button
+                type="button"
+                onClick={() => onAddFloorAtLevel(safeTargetLevel)}
+                className="px-2.5 py-0.5 rounded bg-wb-hover-strong hover:bg-wb-hover text-xs font-medium text-wb-ink cursor-pointer whitespace-nowrap"
+              >
+                新建第{safeTargetLevel}层
+              </button>
+              <button
+                type="button"
+                onClick={handleRequestDuplicateToTargetLevel}
+                className="flex items-center gap-1 px-2.5 py-0.5 rounded border border-wb-border bg-wb-panel hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer whitespace-nowrap"
+              >
+                <Copy className="w-3 h-3" />
+                <span>复制本层至{safeTargetLevel}层</span>
+              </button>
+            </div>
+
             {project.floors.length > 1 && (
               <button
                 type="button"
-                onClick={() => onDeleteFloor(activeFloor.floor_id)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer whitespace-nowrap"
+                onClick={handleRequestDeleteCurrentFloor}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>删除本层</span>
@@ -2486,55 +2639,18 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
         </section>
 
         {/* Main 3-Column Editor */}
-        <div className="grid grid-cols-1 xl:grid-cols-[350px_1fr_320px] gap-5 items-start">
+        <div className="grid grid-cols-1 @[1020px]:grid-cols-[minmax(16rem,20.5rem)_minmax(0,1fr)_minmax(15.5rem,19.5rem)] gap-4 @[1240px]:gap-5 items-start">
           {/* Left Panel: Floor Config + DB Entities + Shared Brushes */}
-          <aside className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-4">
-            <div className="space-y-2.5 border-b border-white/10 pb-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-white">01. 楼层参数与空间</h2>
-                <button
-                  type="button"
-                  onClick={onResetProject}
-                  className="flex items-center gap-1 px-2 py-1 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-300 cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>重置</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={onSaveDiskFile}
-                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>导出项目文件</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                  <span>导入项目文件</span>
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".json,.abyss.json,.mtproj.json"
-                  onChange={handleImportProjectFile}
-                  className="hidden"
-                />
-              </div>
+          <aside ref={leftAsideRef} className="bg-wb-panel border border-wb-border rounded-xl p-4 space-y-4">
+            <div className="space-y-2.5 border-b border-wb-border pb-4">
               {unknownFieldsCount > 0 && (
-                <p className="text-[11px] font-mono-tabular text-sky-300/90">
+                <p className="text-[11px] font-mono-tabular text-wb-info-text">
                   已无损挂载 {unknownFieldsCount} 项未知扩展字段，编辑保存不会丢失。
                 </p>
               )}
 
-              <div className="grid grid-cols-[1fr_76px] gap-2 pt-1">
-                <label className="text-xs text-slate-400 space-y-1">
+              <div className="grid grid-cols-[1fr_92px] gap-2">
+                <label className="text-xs text-wb-muted space-y-1">
                   <span>本层名称</span>
                   <input
                     type="text"
@@ -2553,118 +2669,146 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         }
                       )
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-xs text-wb-ink"
                   />
                 </label>
-                <label className="text-xs text-slate-400 space-y-1">
-                  <span>层号 (00-50)</span>
-                  <input
-                    type="number"
-                    min={MIN_FLOOR_LEVEL}
-                    max={MAX_FLOOR_LEVEL}
-                    value={activeFloor.floor_level}
-                    onChange={(e) => onChangeFloorLevel(activeFloor.floor_id, Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs font-mono-tabular text-slate-100 text-center"
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs text-slate-400 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>楼层 ID (floor_id)</span>
-                    {(!activeFloor.floor_id.trim() ||
-                      !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id)) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const suggested = `floor_${String(activeFloor.floor_level).padStart(2, '0')}`;
-                          onUpdateProject(
-                            (prev) => ({
-                              ...prev,
-                              active_floor_id: suggested,
-                              floors: prev.floors.map((fl, idx) =>
-                                idx === activeFloorIndex ? { ...fl, floor_id: suggested } : fl
-                              ),
-                              updated_at: new Date().toISOString(),
-                            }),
-                            {
-                              label: '按层号填入标准 floor_id',
-                              scope: 'map',
-                            }
-                          );
-                        }}
-                        className="text-[11px] text-amber-300 hover:text-amber-200 underline cursor-pointer"
-                      >
-                        按层号填入 (floor_{String(activeFloor.floor_level).padStart(2, '0')})
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={activeFloor.floor_id}
-                    placeholder={`例如 floor_${String(activeFloor.floor_level).padStart(2, '0')}`}
+                <label className="text-xs text-wb-muted space-y-1">
+                  <span>区域</span>
+                  <select
+                    value={activeRegionId}
                     onChange={(e) => {
-                      const nextId = e.target.value;
-                      const targetIdx = activeFloorIndex;
+                      const nextRegion = Math.max(1, Math.min(5, Number(e.target.value) || 1));
                       onUpdateProject(
-                        (prev) => ({
-                          ...prev,
-                          active_floor_id: nextId,
-                          floors: prev.floors.map((fl, idx) =>
-                            idx === targetIdx ? { ...fl, floor_id: nextId } : fl
-                          ),
-                          updated_at: new Date().toISOString(),
-                        }),
+                        (prev) =>
+                          updateFloorInProject(prev, activeFloor.floor_id, (fl) => ({
+                            ...fl,
+                            ca_region_id: nextRegion,
+                          })),
                         {
-                          label: '修改楼层 ID',
+                          label: `修改楼层区域为 A0${nextRegion}`,
                           scope: 'map',
-                          coalesceKey: `floor_id_edit_${targetIdx}`,
                         }
                       );
                     }}
-                    className={`w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border text-xs font-mono-tabular text-slate-100 ${
-                      !activeFloor.floor_id.trim() ||
-                      !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ||
-                      project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1
-                        ? 'border-amber-500/60'
-                        : 'border-white/12'
-                    }`}
-                  />
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-xs font-mono-tabular text-wb-ink"
+                  >
+                    {[1, 2, 3, 4, 5].map((num) => (
+                      <option key={num} value={num}>
+                        A{String(num).padStart(2, '0')}
+                      </option>
+                    ))}
+                  </select>
                 </label>
-                {!activeFloor.floor_id.trim() ? (
-                  <p className="text-[11px] text-amber-300">
-                    尚未填写楼层 ID；保存或切换其他模块时会提示确认。
-                  </p>
-                ) : project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1 ? (
-                  <p className="text-[11px] text-rose-300">
-                    当前楼层 ID 与其他楼层重复，保存或切换模块时会弹出提醒。
-                  </p>
-                ) : !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ? (
-                  <p className="text-[11px] text-amber-300/90">
-                    建议使用小写字母、数字和下划线（如 floor_01）；保存或切换模块时会提示。
-                  </p>
-                ) : null}
               </div>
 
-              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-2">
+              <div className="grid grid-cols-[1fr_92px] gap-2 items-start">
+                <div className="space-y-1 min-w-0">
+                  <label className="block text-xs text-wb-muted space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span>本层ID</span>
+                      {(!activeFloor.floor_id.trim() ||
+                        !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id)) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const suggested = `floor_${String(activeFloor.floor_level).padStart(2, '0')}`;
+                            onUpdateProject(
+                              (prev) => ({
+                                ...prev,
+                                active_floor_id: suggested,
+                                floors: prev.floors.map((fl, idx) =>
+                                  idx === activeFloorIndex ? { ...fl, floor_id: suggested } : fl
+                                ),
+                                updated_at: new Date().toISOString(),
+                              }),
+                              {
+                                label: '按层号填入标准 floor_id',
+                                scope: 'map',
+                              }
+                            );
+                          }}
+                          className="text-[11px] text-wb-accent-text hover:text-wb-accent-text underline cursor-pointer truncate"
+                        >
+                          填入 floor_{String(activeFloor.floor_level).padStart(2, '0')}
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={activeFloor.floor_id}
+                      placeholder={`例如 floor_${String(activeFloor.floor_level).padStart(2, '0')}`}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        const targetIdx = activeFloorIndex;
+                        onUpdateProject(
+                          (prev) => ({
+                            ...prev,
+                            active_floor_id: nextId,
+                            floors: prev.floors.map((fl, idx) =>
+                              idx === targetIdx ? { ...fl, floor_id: nextId } : fl
+                            ),
+                            updated_at: new Date().toISOString(),
+                          }),
+                          {
+                            label: '修改楼层 ID',
+                            scope: 'map',
+                            coalesceKey: `floor_id_edit_${targetIdx}`,
+                          }
+                        );
+                      }}
+                      className={`w-full px-2.5 py-1.5 rounded bg-wb-well border text-xs font-mono-tabular text-wb-ink ${
+                        !activeFloor.floor_id.trim() ||
+                        !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ||
+                        project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1
+                          ? 'border-wb-accent-border'
+                          : 'border-wb-border'
+                      }`}
+                    />
+                  </label>
+                  {!activeFloor.floor_id.trim() ? (
+                    <p className="text-[11px] text-wb-accent-text">
+                      尚未填写本层ID；保存或切换其他模块时会提示确认。
+                    </p>
+                  ) : project.floors.filter((f) => f.floor_id === activeFloor.floor_id).length > 1 ? (
+                    <p className="text-[11px] text-wb-danger-text">
+                      当前本层ID与其他楼层重复，保存或切换模块时会弹出提醒。
+                    </p>
+                  ) : !/^[a-z][a-z0-9_]*$/.test(activeFloor.floor_id) ? (
+                    <p className="text-[11px] text-wb-accent-text">
+                      建议使用小写字母、数字和下划线（如 floor_01）。
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="text-xs text-wb-muted space-y-1">
+                  <span>层号</span>
+                  <div
+                    title="层号由创建楼层时确定，不可修改"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well/70 border border-wb-border-subtle text-xs font-mono-tabular text-wb-ink-2 text-center select-none"
+                  >
+                    {formatFloorTag(activeFloor.floor_level)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-wb-well border border-wb-border-subtle rounded-lg p-3 space-y-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 font-medium">本层网格尺寸 (5~50)</span>
-                  <span className="font-mono-tabular text-slate-400">
+                  <span className="text-wb-ink-3 font-medium">本层网格尺寸</span>
+                  <span className="font-mono-tabular text-wb-muted">
                     {activeFloor.grid.rows} × {activeFloor.grid.cols}
                   </span>
                 </div>
 
                 <div className="flex flex-wrap gap-1">
-                  {[13, 21, 31, 41, 50].map((dim) => (
+                  {[13, 21, 31, 41].map((dim) => (
                     <button
                       key={dim}
                       type="button"
                       onClick={() => requestGridResize(dim, dim)}
                       className={`px-2 py-1 rounded text-xs font-mono-tabular cursor-pointer ${
                         activeFloor.grid.rows === dim && activeFloor.grid.cols === dim
-                          ? 'bg-amber-500 text-slate-950 font-semibold'
-                          : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                          ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                          : 'bg-wb-hover text-wb-ink-3 hover:bg-wb-hover-strong'
                       }`}
                     >
                       {dim}×{dim}
@@ -2673,7 +2817,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </div>
 
                 <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
-                  <label className="text-[11px] text-slate-400">
+                  <label className="text-[11px] text-wb-muted">
                     行数
                     <input
                       type="number"
@@ -2681,10 +2825,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       max={MAX_GRID_DIM}
                       value={draftRows}
                       onChange={(e) => setDraftRows(Number(e.target.value))}
-                      className="mt-1 w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-xs font-mono-tabular text-white"
+                      className="mt-1 w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-xs font-mono-tabular text-wb-ink-strong"
                     />
                   </label>
-                  <label className="text-[11px] text-slate-400">
+                  <label className="text-[11px] text-wb-muted">
                     列数
                     <input
                       type="number"
@@ -2692,19 +2836,19 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       max={MAX_GRID_DIM}
                       value={draftCols}
                       onChange={(e) => setDraftCols(Number(e.target.value))}
-                      className="mt-1 w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-xs font-mono-tabular text-white"
+                      className="mt-1 w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-xs font-mono-tabular text-wb-ink-strong"
                     />
                   </label>
                   <button
                     type="button"
                     onClick={() => requestGridResize(draftRows, draftCols)}
-                    className="px-3 py-1.5 rounded bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white cursor-pointer whitespace-nowrap"
+                    className="px-3 py-1.5 rounded bg-wb-accent hover:bg-wb-hover-strong text-xs font-medium text-wb-accent-fg cursor-pointer whitespace-nowrap"
                   >
                     应用
                   </button>
                 </div>
 
-                <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+                <label className="flex items-center gap-2 text-xs text-wb-muted cursor-pointer">
                   <input
                     type="checkbox"
                     checked={sealPerimeter}
@@ -2719,15 +2863,15 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             {/* Merged Unified Terrain & Entity Palette */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-white">绘制地形与实体</h2>
-                <span className="text-[11px] font-mono-tabular text-slate-400">
+                <h2 className="text-sm font-semibold text-wb-ink-strong">绘制地形与实体</h2>
+                <span className="text-[11px] font-mono-tabular text-wb-muted">
                   {filteredEntityCards.length} 项
                 </span>
               </div>
 
               {/* Row 1: Global Search (auto-switches category to 全部 when typing) */}
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-wb-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={brushSearchQuery}
@@ -2739,14 +2883,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     }
                   }}
                   placeholder="全局搜索实体名称 / ID / 模型..."
-                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#0a0d14] border border-white/10 focus:border-amber-400/60 outline-none text-xs text-slate-100 placeholder:text-slate-500"
+                  className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-wb-well border border-wb-border focus:border-wb-accent-border outline-none text-xs text-wb-ink placeholder:text-wb-dim"
                 />
                 {brushSearchQuery && (
                   <button
                     type="button"
                     onClick={() => setBrushSearchQuery('')}
                     title="清空搜索"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-wb-muted hover:text-wb-ink-strong cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2754,7 +2898,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
 
               {/* Row 2: Unified Category Tabs */}
-              <div className="flex flex-wrap gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+              <div className="flex flex-wrap gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
                 {(
                   [
                     ['all', '全部'],
@@ -2771,8 +2915,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     onClick={() => setPaletteCategory(cat)}
                     className={`px-2 py-1 rounded text-[11px] cursor-pointer whitespace-nowrap ${
                       paletteCategory === cat
-                        ? 'bg-slate-700 text-white font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'text-wb-muted hover:text-wb-ink-strong'
                     }`}
                   >
                     {label}
@@ -2781,7 +2925,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
 
               {/* Row 3: Drag hint (left) + Unified 新建实体 modal trigger (right) */}
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-wb-dim px-0.5">
                 <span className="truncate">拖拽卡片可自定义摆放顺序（双击卡片可编辑）</span>
                 <button
                   type="button"
@@ -2795,26 +2939,15 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       bindToSelectedCell: false,
                     })
                   }
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>新建实体</span>
                 </button>
               </div>
 
-              {dbEntities.length === 0 && (
-                <button
-                  type="button"
-                  onClick={handleSeedStandardTemplate}
-                  className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-xs font-medium text-sky-200 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>导入克苏鲁深渊标准图鉴模板</span>
-                </button>
-              )}
-
               {filteredEntityCards.length === 0 ? (
-                <div className="rounded-lg border border-white/8 bg-[#0a0d14] px-3 py-4 text-center text-xs text-slate-400">
+                <div className="rounded-lg border border-wb-border-subtle bg-wb-well px-3 py-4 text-center text-xs text-wb-muted">
                   {paletteCategory === 'monsters' && !brushSearchQuery.trim()
                     ? '暂无怪物实体，请点击右上角「新建实体」或在「数据库」中添加。'
                     : '没有匹配的实体，请更换关键词、切换分类或点击「新建实体」。'}
@@ -2903,20 +3036,20 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         title={`${card.displayName} (${card.dbRecord?.id ?? card.brush.id}) · 单击绘制 / 拖拽排序 / 双击编辑`}
                         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left text-xs border transition-all cursor-pointer select-none ${
                           isSelected && (toolMode === 'paint' || toolMode === 'fill')
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-100 font-semibold'
-                            : 'bg-[#0b0e14] border-white/8 text-slate-300 hover:border-white/20'
+                            ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong font-semibold'
+                            : 'bg-wb-bg border-wb-border-subtle text-wb-ink-3 hover:border-wb-border-strong'
                         } ${isDragging ? 'opacity-45 scale-[0.98]' : ''} ${
-                          isDragTarget ? 'ring-2 ring-sky-400 bg-sky-500/15' : ''
+                          isDragTarget ? 'ring-2 ring-sky-400 bg-wb-info-soft' : ''
                         }`}
                       >
-                        <GripVertical className="w-3 h-3 text-slate-500 shrink-0 cursor-grab" />
+                        <GripVertical className="w-3 h-3 text-wb-dim shrink-0 cursor-grab" />
                         <span
-                          className="w-3 h-3 rounded-sm shrink-0 border border-white/20"
+                          className="w-3 h-3 rounded-sm shrink-0 border border-wb-border-strong"
                           style={getSwatchBackgroundStyle(card.tintColor)}
                         />
                         <span className="truncate flex-1">{card.displayName}</span>
                         {card.dbRecord && (
-                          <span className="text-[9px] font-mono-tabular text-sky-300 shrink-0">
+                          <span className="text-[9px] font-mono-tabular text-wb-info-text shrink-0">
                             DB
                           </span>
                         )}
@@ -2929,10 +3062,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
           </aside>
 
           {/* Center Panel: Toolbar + 2D Grid Canvas */}
-          <section className="bg-[#111622] border border-white/10 rounded-xl p-4 flex flex-col gap-3 min-w-0">
+          <section
+            style={centerPanelHeight ? { height: `${centerPanelHeight}px` } : undefined}
+            className="bg-wb-panel border border-wb-border rounded-xl p-4 flex flex-col gap-3 min-w-0 min-h-[560px]"
+          >
             {/* Editing Modes & Zoom Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 pb-3">
-              <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-wb-border pb-3">
+              <div className="flex flex-wrap items-center gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
                 {(
                   [
                     ['paint', '绘制', Paintbrush],
@@ -2957,8 +3093,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     }}
                     className={`flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-medium cursor-pointer whitespace-nowrap ${
                       toolMode === mode
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'text-wb-ink-3 hover:text-wb-ink-strong'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
@@ -2968,11 +3104,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
 
               {/* Zoom + Pan Controls */}
-              <div className="flex flex-wrap items-center gap-2 bg-[#0a0d14] px-2.5 py-1 rounded-lg border border-white/8">
+              <div className="flex flex-wrap items-center gap-2 bg-wb-well px-2.5 py-1 rounded-lg border border-wb-border-subtle">
                 <button
                   type="button"
                   onClick={() => setCellSizePx((s) => Math.max(12, s - 4))}
-                  className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-xs text-slate-200 cursor-pointer flex items-center justify-center"
+                  className="w-5 h-5 rounded bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer flex items-center justify-center"
                 >
                   -
                 </button>
@@ -2984,16 +3120,16 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   value={cellSizePx}
                   onChange={(e) => setCellSizePx(Number(e.target.value))}
                   aria-label="网格缩放滑动条"
-                  className="w-20 sm:w-24 accent-amber-500 cursor-pointer"
+                  className="w-20 @[640px]:w-24 accent-amber-500 cursor-pointer"
                 />
                 <button
                   type="button"
                   onClick={() => setCellSizePx((s) => Math.min(56, s + 4))}
-                  className="w-5 h-5 rounded bg-white/5 hover:bg-white/15 text-xs text-slate-200 cursor-pointer flex items-center justify-center"
+                  className="w-5 h-5 rounded bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer flex items-center justify-center"
                 >
                   +
                 </button>
-                <span className="text-[11px] font-mono-tabular text-amber-300 w-9 text-right">
+                <span className="text-[11px] font-mono-tabular text-wb-accent-text w-9 text-right">
                   {cellSizePx}px
                 </span>
                 <button
@@ -3003,7 +3139,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     setPanOffset({ x: 0, y: 0 });
                   }}
                   title="恢复自适应缩放并重置画布平移位置"
-                  className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"
+                  className="px-2 py-0.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-[11px] text-wb-ink-3 cursor-pointer whitespace-nowrap"
                 >
                   适应
                 </button>
@@ -3012,8 +3148,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   onClick={() => setWheelZoomEnabled((v) => !v)}
                   className={`px-2 py-0.5 rounded text-[11px] border cursor-pointer whitespace-nowrap ${
                     wheelZoomEnabled
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-200'
-                      : 'bg-white/5 border-white/10 text-slate-400'
+                      ? 'bg-wb-info-soft border-wb-info-border text-wb-info-text'
+                      : 'bg-wb-hover border-wb-border text-wb-muted'
                   }`}
                 >
                   滚轮缩放
@@ -3022,10 +3158,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             </div>
 
             {/* Dynamic Map States + Overlay Layers Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/8 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-wb-well border border-wb-border-subtle text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-slate-400 flex items-center gap-1">
-                  <Layers className="w-3.5 h-3.5 text-sky-400" />
+                <span className="text-wb-muted flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-wb-info-text" />
                   <span>地图状态：</span>
                 </span>
                 <button
@@ -3033,8 +3169,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   onClick={() => setActiveMapStateId(null)}
                   className={`px-2 py-0.5 rounded cursor-pointer ${
                     !activeMapStateId
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                      ? 'bg-wb-info-solid text-white font-semibold'
+                      : 'bg-wb-hover text-wb-ink-3 hover:bg-wb-hover-strong'
                   }`}
                 >
                   默认 (Base)
@@ -3046,8 +3182,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     onClick={() => setActiveMapStateId(st.id)}
                     className={`px-2 py-0.5 rounded cursor-pointer ${
                       activeMapStateId === st.id
-                        ? 'bg-sky-500 text-slate-950 font-semibold'
-                        : 'bg-white/5 text-slate-300 hover:bg-white/10'
+                        ? 'bg-wb-info-solid text-white font-semibold'
+                        : 'bg-wb-hover text-wb-ink-3 hover:bg-wb-hover-strong'
                     }`}
                   >
                     #{st.order_index} {st.name}
@@ -3056,14 +3192,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setRightInspectorTab('state')}
-                  className="px-1.5 py-0.5 rounded bg-white/5 hover:bg-white/12 text-sky-300 cursor-pointer"
+                  className="px-1.5 py-0.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-info-text cursor-pointer"
                 >
                   管理状态
                 </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-slate-500">叠加图层：</span>
+                <span className="text-wb-dim">叠加图层：</span>
                 {(
                   [
                     ['房间', showRoomsLayer, setShowRoomsLayer],
@@ -3078,8 +3214,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     onClick={() => setter((v) => !v)}
                     className={`px-2 py-0.5 rounded border cursor-pointer ${
                       checked
-                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
-                        : 'bg-white/5 border-white/10 text-slate-500'
+                        ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                        : 'bg-wb-hover border-wb-border text-wb-dim'
                     }`}
                   >
                     {label}
@@ -3090,20 +3226,20 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
             {/* Active Interactive Action Banner (Move Gimmick / Link Source / Area Paint / Gimmick Kind Picker) */}
             {(movingGimmickId || pendingLinkSource || areaPaintTarget || toolMode === 'gimmick') && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/35 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-wb-accent-soft border border-wb-accent-border text-xs">
                 <div className="flex flex-wrap items-center gap-2">
                   {movingGimmickId && (
-                    <span className="text-sky-200 font-medium">
+                    <span className="text-wb-info-text font-medium">
                       正在移动机关 {movingGimmickId}：请直接点击画板上的目标新位置格
                     </span>
                   )}
                   {pendingLinkSource && (
-                    <span className="text-sky-200 font-medium">
+                    <span className="text-wb-info-text font-medium">
                       已选起点「{pendingLinkSource.sourceLabel}」（可切换任意楼层），请点击画板目标建立关联
                     </span>
                   )}
                   {toolMode === 'area_paint' && areaPaintTarget && (
-                    <span className="text-amber-200 font-medium">
+                    <span className="text-wb-accent-text font-medium">
                       正在涂抹：
                       {areaPaintTarget.kind === 'gimmick_affected'
                         ? `机关 ${areaPaintTarget.gimmickId} 影响格`
@@ -3120,7 +3256,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   )}
                   {toolMode === 'gimmick' && !movingGimmickId && !pendingLinkSource && (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-amber-300 font-medium mr-1">点击画板放置机关：</span>
+                      <span className="text-wb-accent-text font-medium mr-1">点击画板放置机关：</span>
                       {GIMMICK_KIND_CATALOG.slice(0, 7).map((meta) => (
                         <button
                           key={meta.kind}
@@ -3128,8 +3264,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           onClick={() => setActiveGimmickKind(meta.kind)}
                           className={`px-2 py-0.5 rounded text-[11px] cursor-pointer ${
                             activeGimmickKind === meta.kind
-                              ? 'bg-amber-500 text-slate-950 font-semibold'
-                              : 'bg-white/8 text-slate-300 hover:bg-white/15'
+                              ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                              : 'bg-wb-hover text-wb-ink-3 hover:bg-wb-hover-strong'
                           }`}
                         >
                           {meta.glyph} {meta.label}
@@ -3138,7 +3274,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setRightInspectorTab('gimmick')}
-                        className="px-2 py-0.5 rounded text-[11px] bg-white/5 text-sky-300 hover:underline cursor-pointer"
+                        className="px-2 py-0.5 rounded text-[11px] bg-wb-hover text-wb-info-text hover:underline cursor-pointer"
                       >
                         全部类型/按R旋转
                       </button>
@@ -3151,7 +3287,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setMovingGimmickId(null)}
-                      className="px-2 py-0.5 rounded bg-white/10 text-slate-200 cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
                     >
                       取消移动
                     </button>
@@ -3160,7 +3296,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setPendingLinkSource(null)}
-                      className="px-2 py-0.5 rounded bg-white/10 text-slate-200 cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
                     >
                       取消拉线
                     </button>
@@ -3169,7 +3305,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setAreaPaintWithTool(null)}
-                      className="px-2.5 py-0.5 rounded bg-amber-500 text-slate-950 font-semibold cursor-pointer"
+                      className="px-2.5 py-0.5 rounded bg-wb-accent text-wb-accent-fg font-semibold cursor-pointer"
                     >
                       完成涂抹
                     </button>
@@ -3180,17 +3316,17 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
             {/* Contextual Sub-Toolbar for Room/Corridor or Selection Copy/Move/Zones */}
             {(toolMode === 'room_rect' || toolMode === 'select' || clipboard) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#0a0d14] border border-white/10 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-wb-well border border-wb-border text-xs">
                 {toolMode === 'room_rect' && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-slate-400">拖拽框选生成：</span>
+                    <span className="text-wb-muted">拖拽框选生成：</span>
                     <button
                       type="button"
                       onClick={() => setRoomStampKind('room')}
                       className={`px-2.5 py-1 rounded cursor-pointer ${
                         roomStampKind === 'room'
-                          ? 'bg-amber-500 text-slate-950 font-semibold'
-                          : 'bg-white/5 text-slate-300'
+                          ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                          : 'bg-wb-hover text-wb-ink-3'
                       }`}
                     >
                       墙体围合房间 (Room)
@@ -3200,8 +3336,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       onClick={() => setRoomStampKind('corridor')}
                       className={`px-2.5 py-1 rounded cursor-pointer ${
                         roomStampKind === 'corridor'
-                          ? 'bg-sky-500 text-slate-950 font-semibold'
-                          : 'bg-white/5 text-slate-300'
+                          ? 'bg-wb-info-solid text-white font-semibold'
+                          : 'bg-wb-hover text-wb-ink-3'
                       }`}
                     >
                       通道走廊 (Corridor)
@@ -3211,7 +3347,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
                 {(toolMode === 'select' || clipboard) && (
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono-tabular text-amber-300 mr-1 min-w-[58px]">
+                    <span className="font-mono-tabular text-wb-accent-text mr-1 min-w-[58px]">
                       {selectionBounds
                         ? `选区 ${selectionBounds.maxR - selectionBounds.minR + 1}×${
                             selectionBounds.maxC - selectionBounds.minC + 1
@@ -3222,7 +3358,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!selectionBounds}
                       onClick={() => copyCurrentSelection(false)}
-                      className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/12 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer whitespace-nowrap"
                     >
                       <ClipboardCopy className="w-3.5 h-3.5" />
                       <span>复制</span>
@@ -3231,7 +3367,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!selectionBounds}
                       onClick={() => copyCurrentSelection(true)}
-                      className="flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/12 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer whitespace-nowrap"
                     >
                       <Scissors className="w-3.5 h-3.5" />
                       <span>剪切</span>
@@ -3240,7 +3376,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!clipboard}
                       onClick={pasteClipboardAtSelection}
-                      className="flex items-center gap-1 px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 text-sky-200 cursor-pointer whitespace-nowrap"
+                      className="flex items-center gap-1 px-2 py-1 rounded bg-wb-info-soft hover:bg-wb-info-soft disabled:opacity-40 text-wb-info-text cursor-pointer whitespace-nowrap"
                     >
                       <ClipboardPaste className="w-3.5 h-3.5" />
                       <span>粘贴{clipboard ? ` (${clipboard.rows}×${clipboard.cols})` : ''}</span>
@@ -3249,7 +3385,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!selectionBounds}
                       onClick={batchPaintSelection}
-                      className="px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded bg-wb-accent-soft hover:bg-wb-accent-soft disabled:opacity-40 text-wb-accent-text cursor-pointer whitespace-nowrap"
                     >
                       批量放置当前实体
                     </button>
@@ -3257,7 +3393,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!selectionBounds}
                       onClick={() => applyZoneTagToSelection('boss_zone')}
-                      className="px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 disabled:opacity-40 text-rose-200 cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded bg-wb-danger-soft hover:bg-wb-danger-soft disabled:opacity-40 text-wb-danger-text cursor-pointer whitespace-nowrap"
                     >
                       标记 Boss区域
                     </button>
@@ -3265,7 +3401,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       type="button"
                       disabled={!selectionBounds}
                       onClick={() => toggleIntentionalSelection(true)}
-                      className="px-2 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-40 text-sky-200 cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded bg-wb-info-soft hover:bg-wb-info-soft disabled:opacity-40 text-wb-info-text cursor-pointer whitespace-nowrap"
                     >
                       标为有意隔离区
                     </button>
@@ -3276,7 +3412,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         applyZoneTagToSelection('clear');
                         toggleIntentionalSelection(false);
                       }}
-                      className="px-2 py-1 rounded bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-400 cursor-pointer whitespace-nowrap"
+                      className="px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-muted cursor-pointer whitespace-nowrap"
                     >
                       清区域标
                     </button>
@@ -3286,12 +3422,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             )}
 
             {/* Status & Legend Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-wb-muted">
               <div className="font-mono-tabular">
                 {hoveredCell && hoverBrush && hoverResolved ? (
                   <span>
                     [{String(hoveredCell.row).padStart(2, '0')}, {String(hoveredCell.col).padStart(2, '0')}] ·{' '}
-                    <span className="text-slate-100">{hoverResolved.name}</span> ({hoverBrush.object_type})
+                    <span className="text-wb-ink">{hoverResolved.name}</span> ({hoverBrush.object_type})
                     {hoverResolved.refId ? ` · DB:${hoverResolved.refId}` : ''}
                     {gimmickAtCellMap.get(cellKey(hoveredCell.row, hoveredCell.col))
                       ? ` · 机关:${gimmickAtCellMap.get(cellKey(hoveredCell.row, hoveredCell.col))?.name}`
@@ -3326,7 +3462,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               onMouseDown={handleCanvasContainerMouseDown}
               onMouseMove={handleCanvasContainerMouseMove}
               onWheel={handleCanvasWheel}
-              className={`w-full max-h-[72vh] overflow-auto rounded-lg border border-white/10 bg-[#070a0f] p-3 ${
+              className={`w-full flex-1 min-h-[420px] overflow-auto rounded-lg border border-white/10 bg-[#070a0f] p-3 ${
                 panningState.active
                   ? 'cursor-grabbing'
                   : spacePressed || toolMode === 'pan'
@@ -3550,17 +3686,17 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
           {/* Right Panel: Pre-Export Validation + Selected Cell Inspector */}
           <aside className="space-y-4">
-            <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
-                <h2 className="text-sm font-semibold text-white">本层地图实时校验</h2>
+            <div className="bg-wb-panel border border-wb-border rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-wb-border pb-2.5">
+                <h2 className="text-sm font-semibold text-wb-ink-strong">本层地图实时校验</h2>
                 <div className="flex items-center gap-1.5 text-xs font-mono-tabular">
                   {validation.valid ? (
-                    <span className="flex items-center gap-1 text-emerald-400">
+                    <span className="flex items-center gap-1 text-wb-ok-text">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>通过</span>
                     </span>
                   ) : (
-                    <span className="flex items-center gap-1 text-rose-400">
+                    <span className="flex items-center gap-1 text-wb-danger-text">
                       <XCircle className="w-3.5 h-3.5" />
                       <span>{validation.errorCount} 错误</span>
                     </span>
@@ -3568,33 +3704,33 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </div>
               </div>
 
-              <div className="text-xs text-slate-400 space-y-2 font-mono-tabular">
+              <div className="text-xs text-wb-muted space-y-2 font-mono-tabular">
                 <div>
                   本层可达 {validation.stats.reachableWalkable}/{validation.stats.totalWalkable}
                   {validation.stats.intentionalIsolatedCount > 0 && (
-                    <span className="text-sky-300">
+                    <span className="text-wb-info-text">
                       {' '}(+隔离 {validation.stats.intentionalIsolatedCount})
                     </span>
                   )}
-                  <span className="mx-1.5 text-slate-600">·</span>
+                  <span className="mx-1.5 text-wb-dim">·</span>
                   <span>DB关联 {validation.stats.dbLinkedCount}</span>
                 </div>
 
-                <div className="rounded-lg bg-[#0a0d14] border border-white/8 p-2.5 space-y-1.5 text-[11px]">
-                  <div className="flex items-center justify-between text-slate-200 font-semibold font-sans">
+                <div className="rounded-lg bg-wb-well border border-wb-border-subtle p-2.5 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between text-wb-ink-2 font-semibold font-sans">
                     <span>全局统计（共 {globalTowerStats.totalFloors} 层）</span>
-                    <span className="font-mono-tabular text-rose-300">
+                    <span className="font-mono-tabular text-wb-danger-text">
                       怪物总计 {globalTowerStats.totalMonsters} 只
                     </span>
                   </div>
-                  <div className="text-slate-300 leading-relaxed">
+                  <div className="text-wb-ink-3 leading-relaxed">
                     门 ({globalTowerStats.doors.total})：黄{globalTowerStats.doors.yellow} · 蓝
                     {globalTowerStats.doors.blue} · 红{globalTowerStats.doors.red} · 金
                     {globalTowerStats.doors.gold} · 彩{globalTowerStats.doors.rainbow} · 铁
                     {globalTowerStats.doors.iron}
                     {globalTowerStats.doors.none > 0 ? ` · 无锁${globalTowerStats.doors.none}` : ''}
                   </div>
-                  <div className="text-slate-300 leading-relaxed">
+                  <div className="text-wb-ink-3 leading-relaxed">
                     钥匙 ({globalTowerStats.keys.total})：黄{globalTowerStats.keys.yellow} · 蓝
                     {globalTowerStats.keys.blue} · 红{globalTowerStats.keys.red} · 金
                     {globalTowerStats.keys.gold} · 彩{globalTowerStats.keys.rainbow}
@@ -3604,7 +3740,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               </div>
 
               {validation.issues.length === 0 ? (
-                <p className="text-xs text-emerald-300/90 leading-relaxed">
+                <p className="text-xs text-wb-ok-text leading-relaxed">
                   连通性、数据库引用、楼梯目标与合法格子全部通过。
                 </p>
               ) : (
@@ -3623,19 +3759,19 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       }}
                       className={`w-full text-left p-2.5 rounded-lg border text-xs space-y-1 cursor-pointer transition-colors ${
                         issue.severity === 'error'
-                          ? 'bg-rose-500/10 border-rose-500/30 text-rose-200 hover:bg-rose-500/15'
+                          ? 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text hover:bg-wb-danger-soft'
                           : issue.severity === 'warning'
-                          ? 'bg-amber-500/10 border-amber-500/30 text-amber-200 hover:bg-amber-500/15'
-                          : 'bg-sky-500/10 border-sky-500/30 text-sky-200 hover:bg-sky-500/15'
+                          ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text hover:bg-wb-accent-soft'
+                          : 'bg-wb-info-soft border-wb-info-border text-wb-info-text hover:bg-wb-info-soft'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 font-semibold">
                         {issue.severity === 'error' ? (
-                          <XCircle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+                          <XCircle className="w-3.5 h-3.5 shrink-0 text-wb-danger-text" />
                         ) : issue.severity === 'warning' ? (
-                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-wb-accent-text" />
                         ) : (
-                          <Info className="w-3.5 h-3.5 shrink-0 text-sky-400" />
+                          <Info className="w-3.5 h-3.5 shrink-0 text-wb-info-text" />
                         )}
                         <span>{issue.title}</span>
                       </div>
@@ -3652,8 +3788,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
             </div>
 
             {/* Tabbed Right Inspector: Cell/Tactical, Gimmick, Room, Dynamic State & Hazard */}
-            <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-3">
-              <div className="grid grid-cols-4 gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8 text-[11px]">
+            <div className="bg-wb-panel border border-wb-border rounded-xl p-4 space-y-3">
+              <div className="grid grid-cols-4 gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle text-[11px]">
                 {(
                   [
                     ['cell', '格子/战术'],
@@ -3668,8 +3804,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                     onClick={() => setRightInspectorTab(tabKey)}
                     className={`py-1.5 px-1 rounded font-medium cursor-pointer truncate ${
                       rightInspectorTab === tabKey
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'text-wb-ink-3 hover:text-wb-ink-strong'
                     }`}
                   >
                     {tabLabel}
@@ -3735,8 +3871,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
               {rightInspectorTab === 'cell' && (
                 <>
-                  <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                    <h2 className="text-sm font-semibold text-white">单格属性、战术与通道规则</h2>
+                  <div className="flex items-center justify-between border-b border-wb-border pb-2">
+                    <h2 className="text-sm font-semibold text-wb-ink-strong">单格属性、战术与通道规则</h2>
                     {selectedCell && selectedBrush && (
                       <div className="flex items-center gap-1">
                         <button
@@ -3752,7 +3888,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             });
                             onNotice('已复制当前格遭遇/资源配置');
                           }}
-                          className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/12 text-[11px] text-slate-300 cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-[11px] text-wb-ink-3 cursor-pointer"
                         >
                           复制配置
                         </button>
@@ -3760,7 +3896,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           <button
                             type="button"
                             onClick={applyCopiedEncounterToTarget}
-                            className="px-2 py-0.5 rounded bg-sky-500/20 hover:bg-sky-500/30 text-[11px] text-sky-200 cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-wb-info-soft hover:bg-wb-info-soft text-[11px] text-wb-info-text cursor-pointer"
                           >
                             应用
                           </button>
@@ -3770,27 +3906,42 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   </div>
 
                   {!selectedCell || !selectedBrush || !selectedResolved ? (
-                    <p className="text-xs text-slate-400 leading-relaxed">
+                    <p className="text-xs text-wb-muted leading-relaxed">
                       使用「框选」或「属性」模式点击画板任意格子，即可配置单格数据库关联、怪物站位与索敌范围、背刺方向、击杀顺序、单向通道或特殊墙体规则（支持 Ctrl+C/X/V 复制剪切粘贴）。
                     </p>
                   ) : (
                     <div className="space-y-3 text-xs">
-                      <div className="flex items-center justify-between font-mono-tabular text-slate-300">
+                      <div className="flex items-center justify-between font-mono-tabular text-wb-ink-3">
                         <span>
                           格子 [{selectedCell.row}, {selectedCell.col}]
                         </span>
-                        <span className="text-amber-300">{selectedBrush.object_type}</span>
+                        <span className="text-wb-accent-text">{selectedBrush.object_type}</span>
                       </div>
 
                       {selectedOverlaps.length > 0 && (
-                        <div className="bg-rose-500/12 border border-rose-500/35 rounded-lg p-2.5 space-y-2">
-                          <div className="text-rose-200 font-semibold">
+                        <div className="bg-wb-danger-soft border border-wb-danger-border rounded-lg p-2.5 space-y-2">
+                          <div className="text-wb-danger-text font-semibold">
                             检测到 {selectedOverlaps.length} 条重叠放置资源
                           </div>
                           <button
                             type="button"
-                            onClick={() => clearCellOverlaps(selectedKey)}
-                            className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                            onClick={() =>
+                              setConfirmModal({
+                                title: `确认清理格子 [${selectedCell.row}, ${selectedCell.col}] 的重叠资源？`,
+                                description: `当前格位存在 ${selectedOverlaps.length} 条额外重叠放置记录。`,
+                                consequences: [
+                                  '清理后将仅保留主格位实体，所有额外重叠资源记录将被移除。',
+                                  '支持通过顶部 Ctrl+Z 撤销恢复。',
+                                ],
+                                confirmLabel: '确认清理重叠资源',
+                                tone: 'warning',
+                                onConfirm: () => {
+                                  setConfirmModal(null);
+                                  clearCellOverlaps(selectedKey);
+                                },
+                              })
+                            }
+                            className="w-full py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
                           >
                             清理本格重叠资源
                           </button>
@@ -3798,11 +3949,11 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       )}
 
                       {(selectedBrush.object_type === 'monster' || selectedBrush.object_type === 'item') && (
-                        <div className="bg-[#0a0d14] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
+                        <div className="bg-wb-well border border-wb-info-border rounded-lg p-2.5 space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="text-sky-300 font-semibold">关联项目数据库对象</span>
+                            <span className="text-wb-info-text font-semibold">关联项目数据库对象</span>
                             {selectedResolved.refId && (
-                              <span className="font-mono-tabular text-[11px] text-slate-400">
+                              <span className="font-mono-tabular text-[11px] text-wb-muted">
                                 {selectedResolved.refId}
                               </span>
                             )}
@@ -3822,7 +3973,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                 db_collection: found?.collection,
                               });
                             }}
-                            className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                            className="w-full px-2 py-1.5 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                           >
                             <option value="">（未绑定数据库 · 使用实体本地属性）</option>
                             {compatibleDbCandidates.map((c) => (
@@ -3852,7 +4003,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                   bindToSelectedCell: true,
                                 })
                               }
-                              className="flex-1 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 cursor-pointer"
+                              className="flex-1 py-1 rounded bg-wb-info-soft hover:bg-wb-info-soft text-wb-info-text cursor-pointer"
                             >
                               + 新建并绑定至此格
                             </button>
@@ -3873,7 +4024,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                     });
                                   }
                                 }}
-                                className="px-2.5 py-1 rounded bg-white/8 hover:bg-white/15 text-slate-200 cursor-pointer"
+                                className="px-2.5 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
                               >
                                 编辑对象
                               </button>
@@ -3882,8 +4033,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         </div>
                       )}
 
-                      <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-2.5 space-y-2">
-                        <label className="block text-slate-400 space-y-1">
+                      <div className="bg-wb-well border border-wb-border-subtle rounded-lg p-2.5 space-y-2">
+                        <label className="block text-wb-muted space-y-1">
                           <span>区域分类 (zone_tag)</span>
                           <select
                             value={
@@ -3914,7 +4065,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                 { label: `设置区域标签 [${selectedCell.row},${selectedCell.col}]`, scope: 'map' }
                               );
                             }}
-                            className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
+                            className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                           >
                             <option value="">默认</option>
                             <option value="corridor">通道走廊 (corridor)</option>
@@ -3924,7 +4075,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           </select>
                         </label>
 
-                        <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                        <label className="flex items-center gap-2 text-wb-ink-3 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={intentionalSet.has(selectedKey)}
@@ -3957,13 +4108,13 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                         </label>
                       </div>
 
-                      <label className="flex items-center gap-2 text-slate-400">
+                      <label className="flex items-center gap-2 text-wb-muted">
                         <span className="shrink-0 whitespace-nowrap">实例名</span>
                         <input
                           type="text"
                           value={selectedOverride?.custom_name ?? selectedResolved.name}
                           onChange={(e) => updateSelectedOverride({ custom_name: e.target.value })}
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                         />
                       </label>
 
@@ -4012,8 +4163,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                           : `uncreated::${sp.target_floor}`;
 
                         return (
-                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
-                            <label className="block text-slate-400 space-y-1">
+                          <div className="space-y-2 bg-wb-well border border-wb-border-subtle rounded-lg p-2.5">
+                            <label className="block text-wb-muted space-y-1">
                               <span>目标楼层 (target_floor)</span>
                               <select
                                 value={selectValue}
@@ -4044,7 +4195,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                     });
                                   }
                                 }}
-                                className="w-full px-2 py-1.5 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                className="w-full px-2 py-1.5 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink-strong"
                               >
                                 {stairOptions.length > 0 && (
                                   <optgroup
@@ -4085,7 +4236,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                               </select>
                             </label>
 
-                            <div className="flex items-center justify-between text-[11px] text-slate-300 bg-[#111622] border border-white/8 rounded px-2 py-1">
+                            <div className="flex items-center justify-between text-[11px] text-wb-ink-3 bg-wb-panel border border-wb-border-subtle rounded px-2 py-1">
                               <span className="font-mono-tabular">
                                 目标落点：[{sp.target_cell.row}, {sp.target_cell.col}]
                                 {matchedOption ? ' · 已自动联动' : ''}
@@ -4093,14 +4244,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setManualStairCoordsOpen((v) => !v)}
-                                className="text-sky-300 hover:underline cursor-pointer"
+                                className="text-wb-info-text hover:underline cursor-pointer"
                               >
                                 {manualStairCoordsOpen ? '收起坐标' : '手动微调'}
                               </button>
                             </div>
 
                             {((targetFloorExists && !matchedOption) || isTargetCellOutOfBounds) && (
-                              <div className="rounded bg-rose-500/12 border border-rose-500/35 px-2 py-1.5 space-y-1.5 text-[11px] text-rose-200">
+                              <div className="rounded bg-wb-danger-soft border border-wb-danger-border px-2 py-1.5 space-y-1.5 text-[11px] text-wb-danger-text">
                                 <p className="leading-snug">
                                   {isTargetCellOutOfBounds && targetFloorObj
                                     ? `目标坐标 [${sp.target_cell.row}, ${sp.target_cell.col}] 已超出 ${targetFloorObj.floor_id} 尺寸 (${targetFloorObj.grid.rows}×${targetFloorObj.grid.cols})，导致越界报错。`
@@ -4124,7 +4275,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                         `已对准目标楼梯 ${recommendedOnTargetFloor.label} [${recommendedOnTargetFloor.row}, ${recommendedOnTargetFloor.col}]`
                                       );
                                     }}
-                                    className="w-full py-1 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                                    className="w-full py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
                                   >
                                     一键对准：{recommendedOnTargetFloor.label} [{recommendedOnTargetFloor.row},{recommendedOnTargetFloor.col}]
                                   </button>
@@ -4134,7 +4285,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
                             {manualStairCoordsOpen && (
                               <div className="grid grid-cols-2 gap-2">
-                                <label className="text-slate-400 space-y-1">
+                                <label className="text-wb-muted space-y-1">
                                   <span>落点 Row</span>
                                   <input
                                     type="number"
@@ -4149,10 +4300,10 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                         },
                                       })
                                     }
-                                    className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                    className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink-strong"
                                   />
                                 </label>
-                                <label className="text-slate-400 space-y-1">
+                                <label className="text-wb-muted space-y-1">
                                   <span>落点 Col</span>
                                   <input
                                     type="number"
@@ -4167,14 +4318,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                         },
                                       })
                                     }
-                                    className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                    className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink-strong"
                                   />
                                 </label>
                               </div>
                             )}
 
                             <div className="space-y-0.5 pt-0.5">
-                              <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                              <label className="flex items-center gap-2 text-wb-ink-3 cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={Boolean(sp.is_exit)}
@@ -4187,7 +4338,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                 />
                                 <span>标记为塔楼边界出入口 (is_exit)</span>
                               </label>
-                              <p className="text-[11px] text-slate-500 leading-snug pl-5">
+                              <p className="text-[11px] text-wb-dim leading-snug pl-5">
                                 用于塔楼首尾出入口或暂未搭建目标层，开启后允许目标留空或跨出塔外而不报错误。
                               </p>
                             </div>
@@ -4203,8 +4354,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                             locked: true,
                           };
                         return (
-                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
-                            <label className="block text-slate-400 space-y-1">
+                          <div className="space-y-2 bg-wb-well border border-wb-border-subtle rounded-lg p-2.5">
+                            <label className="block text-wb-muted space-y-1">
                               <span>门锁类型 (lock_type)</span>
                               <select
                                 value={dp.lock_type}
@@ -4225,7 +4376,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                     },
                                   });
                                 }}
-                                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
+                                className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                               >
                                 <option value="yellow">黄门 (yellow)</option>
                                 <option value="blue">蓝门 (blue)</option>
@@ -4236,7 +4387,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                 <option value="none">无锁 (none)</option>
                               </select>
                             </label>
-                            <label className="block text-slate-400 space-y-1">
+                            <label className="block text-wb-muted space-y-1">
                               <span>所需钥匙 ID (required_key_id)</span>
                               <input
                                 type="text"
@@ -4246,7 +4397,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                     door_props: { ...dp, required_key_id: e.target.value },
                                   })
                                 }
-                                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink-strong"
                               />
                             </label>
                           </div>
@@ -4256,7 +4407,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                       {selectedBrush.object_type === 'monster' && (() => {
                         const mp = selectedResolved.monsterProps ?? { hp: 50, atk: 20, def: 2, gold: 5 };
                         return (
-                          <div className="space-y-2 bg-[#0a0d14] border border-white/8 rounded-lg p-2.5">
+                          <div className="space-y-2 bg-wb-well border border-wb-border-subtle rounded-lg p-2.5">
                             <div className="grid grid-cols-2 gap-2">
                               {(
                                 [
@@ -4266,7 +4417,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                   ['gold', '金币'],
                                 ] as const
                               ).map(([field, label]) => (
-                                <label key={field} className="text-slate-400 space-y-1">
+                                <label key={field} className="text-wb-muted space-y-1">
                                   <span>{label}</span>
                                   <input
                                     type="number"
@@ -4276,12 +4427,12 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                                         monster_props: { ...mp, [field]: Number(e.target.value) },
                                       })
                                     }
-                                    className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 font-mono-tabular text-white"
+                                    className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border font-mono-tabular text-wb-ink-strong"
                                   />
                                 </label>
                               ))}
                             </div>
-                            <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+                            <label className="flex items-center gap-2 text-wb-ink-3 cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={Boolean(mp.is_boss)}
@@ -4322,9 +4473,69 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                 </>
               )}
             </div>
+
+            <div className="bg-wb-panel border border-wb-border rounded-xl p-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleExportSingleFloorJson}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs font-medium text-wb-ink-2 cursor-pointer whitespace-nowrap"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>导出单层JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs font-medium text-wb-ink-2 cursor-pointer whitespace-nowrap"
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>导入单层JSON</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportMapPaletteData}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-well hover:bg-wb-hover text-xs font-medium text-wb-ink-2 cursor-pointer whitespace-nowrap"
+              >
+                <Save className="w-3.5 h-3.5 text-wb-accent-text" />
+                <span>导出地图数据</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => mapPaletteInputRef.current?.click()}
+                className="flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-well hover:bg-wb-hover text-xs font-medium text-wb-ink-2 cursor-pointer whitespace-nowrap"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-wb-info-text" />
+                <span>导入地图数据</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,.floor.json"
+                onChange={handleImportSingleFloorFile}
+                className="hidden"
+              />
+              <input
+                ref={mapPaletteInputRef}
+                type="file"
+                accept=".json"
+                onChange={handleImportMapPaletteFile}
+                className="hidden"
+              />
+            </div>
           </aside>
         </div>
       </div>
+
+      <ConfirmActionModal
+        open={Boolean(confirmModal)}
+        title={confirmModal?.title ?? ''}
+        description={confirmModal?.description ?? ''}
+        consequences={confirmModal?.consequences}
+        confirmLabel={confirmModal?.confirmLabel}
+        tone={confirmModal?.tone}
+        onCancel={() => setConfirmModal(null)}
+        onConfirm={() => confirmModal?.onConfirm()}
+      />
 
       {/* Unified Entity Create / Edit Modal */}
       <DatabaseEntityModal
@@ -4342,25 +4553,25 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
       {/* Grid Shrink Confirmation Modal */}
       {pendingResize && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 px-4">
-          <div className="w-full max-w-md rounded-xl border border-amber-500/35 bg-[#111622] p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-wb-backdrop px-4">
+          <div className="w-full max-w-md rounded-xl border border-wb-accent-border bg-wb-panel p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-wb-accent-text shrink-0 mt-0.5" />
               <div className="space-y-1.5">
-                <h3 className="text-sm font-semibold text-white">确认缩小画板尺寸？</h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
+                <h3 className="text-sm font-semibold text-wb-ink-strong">确认缩小画板尺寸？</h3>
+                <p className="text-xs text-wb-ink-3 leading-relaxed">
                   当前画板为{' '}
-                  <span className="font-mono-tabular text-white font-semibold">
+                  <span className="font-mono-tabular text-wb-ink-strong font-semibold">
                     {activeFloor.grid.rows} × {activeFloor.grid.cols}
                   </span>
                   ，即将缩小为{' '}
-                  <span className="font-mono-tabular text-amber-300 font-semibold">
+                  <span className="font-mono-tabular text-wb-accent-text font-semibold">
                     {pendingResize.rows} × {pendingResize.cols}
                   </span>
                   。超出新边界的地块与单格覆盖属性将被永久裁剪。
                 </p>
                 {pendingResize.croppedEntities > 0 && (
-                  <p className="text-xs text-rose-300 font-medium">
+                  <p className="text-xs text-wb-danger-text font-medium">
                     注意：被裁剪区域内包含 {pendingResize.croppedEntities} 个已放置的实体格。
                   </p>
                 )}
@@ -4371,14 +4582,14 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               <button
                 type="button"
                 onClick={handleCancelPendingResize}
-                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-xs font-medium text-wb-ink-2 cursor-pointer whitespace-nowrap"
               >
                 取消并保持原尺寸
               </button>
               <button
                 type="button"
                 onClick={handleConfirmPendingResize}
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
+                className="px-4 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-xs font-semibold text-wb-accent-fg cursor-pointer whitespace-nowrap"
               >
                 确认裁剪并切换
               </button>
@@ -4389,21 +4600,21 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
 
       {/* Import Diagnostics Modal */}
       {importDiagnostics && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 px-4">
-          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111622] p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-wb-backdrop px-4">
+          <div className="w-full max-w-xl rounded-xl border border-wb-border-strong bg-wb-panel p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               {importDiagnostics.ok ? (
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                <AlertTriangle className="w-5 h-5 text-wb-accent-text shrink-0 mt-0.5" />
               ) : (
-                <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                <XCircle className="w-5 h-5 text-wb-danger-text shrink-0 mt-0.5" />
               )}
               <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-semibold text-wb-ink-strong">
                   {importDiagnostics.ok
                     ? `已载入「${importDiagnostics.filename}」（含提示/警告）`
                     : `导入被拦截：「${importDiagnostics.filename}」存在结构或校验错误`}
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-wb-muted">
                   {importDiagnostics.ok
                     ? '项目已成功载入，请检查以下非阻塞提示。'
                     : '工作台拒绝静默覆盖损坏字段，当前编辑中的项目未被修改。'}
@@ -4419,8 +4630,8 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
                   key={issue.id}
                   className={`p-3 rounded-lg border text-xs space-y-1 ${
                     issue.severity === 'error'
-                      ? 'bg-rose-500/10 border-rose-500/35 text-rose-100'
-                      : 'bg-amber-500/10 border-amber-500/35 text-amber-100'
+                      ? 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
+                      : 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -4437,7 +4648,7 @@ export const GridEditorView: React.FC<GridEditorViewProps> = ({
               <button
                 type="button"
                 onClick={() => setImportDiagnostics(null)}
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-xs font-semibold text-wb-accent-fg cursor-pointer"
               >
                 关闭报告
               </button>

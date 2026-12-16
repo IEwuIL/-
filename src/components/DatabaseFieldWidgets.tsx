@@ -30,9 +30,9 @@ export const NullableNumberInput: React.FC<NullableNumberInputProps> = ({
   const display = typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
   return (
     <label className="block space-y-1 text-xs">
-      <span className="text-slate-400 flex items-center justify-between gap-2">
+      <span className="text-wb-muted flex items-center justify-between gap-2">
         <span>{label}</span>
-        {display === '' && <span className="text-[10px] text-amber-400/80">待定</span>}
+        {display === '' && <span className="text-[10px] text-wb-accent-text">待定</span>}
       </span>
       <input
         type="number"
@@ -49,7 +49,7 @@ export const NullableNumberInput: React.FC<NullableNumberInputProps> = ({
           const num = Number(raw);
           if (Number.isFinite(num)) onChange(num);
         }}
-        className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular focus:outline-none focus:border-amber-400"
+        className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink font-mono-tabular focus:outline-none focus:border-wb-accent-border"
       />
     </label>
   );
@@ -84,7 +84,7 @@ export const StringListInput: React.FC<StringListInputProps> = ({
 
   return (
     <div className="space-y-1.5 text-xs">
-      <div className="text-slate-400">{label}</div>
+      <div className="text-wb-muted">{label}</div>
       <div className="flex gap-1.5">
         <input
           type="text"
@@ -97,12 +97,12 @@ export const StringListInput: React.FC<StringListInputProps> = ({
               commitDraft();
             }
           }}
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 focus:outline-none focus:border-amber-400"
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink focus:outline-none focus:border-wb-accent-border"
         />
         <button
           type="button"
           onClick={commitDraft}
-          className="px-2.5 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="px-2.5 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer whitespace-nowrap"
         >
           添加
         </button>
@@ -112,13 +112,13 @@ export const StringListInput: React.FC<StringListInputProps> = ({
           {list.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a0d14] border border-white/12 text-[11px] text-slate-200"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-wb-well border border-wb-border text-[11px] text-wb-ink-2"
             >
               <span>{item}</span>
               <button
                 type="button"
                 onClick={() => onChange(list.filter((x) => x !== item))}
-                className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                className="text-wb-muted hover:text-wb-danger-text cursor-pointer"
                 title="移除"
               >
                 ×
@@ -174,13 +174,13 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
 
     return (
       <div className="space-y-1 text-xs">
-        <div className="flex items-center justify-between text-slate-400">
+        <div className="flex items-center justify-between text-wb-muted">
           <span>{label}</span>
           {hit && onJumpToEntity && (
             <button
               type="button"
               onClick={() => onJumpToEntity(hit.collection, hit.record.id)}
-              className="inline-flex items-center gap-1 text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] text-wb-accent-text hover:text-wb-accent-text cursor-pointer"
             >
               <span>跳转查看</span>
               <ExternalLink className="w-3 h-3" />
@@ -190,8 +190,8 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
         <select
           value={strVal}
           onChange={(e) => onChange(e.target.value)}
-          className={`w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border text-slate-100 ${
-            isMissing ? 'border-rose-500/60' : 'border-white/12'
+          className={`w-full px-2.5 py-1.5 rounded-lg bg-wb-well border text-wb-ink ${
+            isMissing ? 'border-wb-danger-border' : 'border-wb-border'
           }`}
         >
           <option value="">（待定 / 未引用）</option>
@@ -215,12 +215,12 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
 
   return (
     <div className="space-y-1.5 text-xs">
-      <div className="text-slate-400">{label}</div>
+      <div className="text-wb-muted">{label}</div>
       <div className="flex gap-1.5">
         <select
           value={selectedToAdd}
           onChange={(e) => setSelectedToAdd(e.target.value)}
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
         >
           <option value="">
             {availableToAdd.length > 0 ? '选择要关联的对象...' : '暂无更多可选对象'}
@@ -239,7 +239,7 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
             onChange([...arrVal, selectedToAdd]);
             setSelectedToAdd('');
           }}
-          className="px-2.5 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="px-2.5 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer whitespace-nowrap"
         >
           关联
         </button>
@@ -253,18 +253,18 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
                 key={id}
                 className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border text-[11px] ${
                   hit
-                    ? 'bg-[#0a0d14] border-white/12 text-slate-200'
-                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                    ? 'bg-wb-well border-wb-border text-wb-ink-2'
+                    : 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
                 }`}
               >
                 {hit && onJumpToEntity ? (
                   <button
                     type="button"
                     onClick={() => onJumpToEntity(hit.collection, hit.record.id)}
-                    className="hover:text-amber-300 cursor-pointer text-left"
+                    className="hover:text-wb-accent-text cursor-pointer text-left"
                   >
                     {hit.record.name || hit.record.id}{' '}
-                    <span className="font-mono-tabular text-slate-400">({id})</span>
+                    <span className="font-mono-tabular text-wb-muted">({id})</span>
                   </button>
                 ) : (
                   <span>
@@ -274,7 +274,7 @@ export const IdReferencePicker: React.FC<IdReferencePickerProps> = ({
                 <button
                   type="button"
                   onClick={() => onChange(arrVal.filter((x) => x !== id))}
-                  className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                  className="text-wb-muted hover:text-wb-danger-text cursor-pointer"
                   title="移除引用"
                 >
                   ×
@@ -308,12 +308,12 @@ export const FloorReferencePicker: React.FC<FloorReferencePickerProps> = ({
 
   return (
     <div className="space-y-1.5 text-xs">
-      <div className="text-slate-400">{label}</div>
+      <div className="text-wb-muted">{label}</div>
       <div className="flex gap-1.5">
         <select
           value={pick}
           onChange={(e) => setPick(e.target.value)}
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
         >
           <option value="">选择楼层关联...</option>
           {available.map((fl) => (
@@ -330,7 +330,7 @@ export const FloorReferencePicker: React.FC<FloorReferencePickerProps> = ({
             onChange([...arrVal, pick]);
             setPick('');
           }}
-          className="px-2.5 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="px-2.5 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer whitespace-nowrap"
         >
           关联楼层
         </button>
@@ -344,15 +344,15 @@ export const FloorReferencePicker: React.FC<FloorReferencePickerProps> = ({
                 key={fid}
                 className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[11px] font-mono-tabular ${
                   fl
-                    ? 'bg-[#0a0d14] border-white/12 text-slate-200'
-                    : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
+                    ? 'bg-wb-well border-wb-border text-wb-ink-2'
+                    : 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
                 }`}
               >
                 <span>{fl ? `${String(fl.floor_level).padStart(2, '0')}层 (${fid})` : `${fid} [缺失楼层]`}</span>
                 <button
                   type="button"
                   onClick={() => onChange(arrVal.filter((x) => x !== fid))}
-                  className="text-slate-400 hover:text-rose-400 cursor-pointer"
+                  className="text-wb-muted hover:text-wb-danger-text cursor-pointer"
                 >
                   ×
                 </button>
@@ -419,7 +419,7 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
   return (
     <div className="space-y-2 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-slate-300 font-medium">{title}</span>
+        <span className="text-wb-ink-3 font-medium">{title}</span>
         {presetKeys && presetKeys.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {presetKeys
@@ -429,7 +429,7 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
                   key={pk.key}
                   type="button"
                   onClick={() => onChange({ ...obj, [pk.key]: null })}
-                  className="px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-[11px] text-slate-300 cursor-pointer"
+                  className="px-2 py-0.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-[11px] text-wb-ink-3 cursor-pointer"
                 >
                   + {pk.label}
                 </button>
@@ -439,12 +439,12 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
       </div>
 
       {entries.length === 0 ? (
-        <div className="text-[11px] text-slate-500">{emptyHint}</div>
+        <div className="text-[11px] text-wb-dim">{emptyHint}</div>
       ) : (
         <div className="space-y-1.5">
           {entries.map(([k, v]) => (
             <div key={k} className="flex items-center gap-1.5">
-              <span className="w-28 shrink-0 font-mono-tabular text-[11px] text-amber-300 truncate" title={k}>
+              <span className="w-28 shrink-0 font-mono-tabular text-[11px] text-wb-accent-text truncate" title={k}>
                 {k}
               </span>
               <input
@@ -452,7 +452,7 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
                 value={formatVal(v)}
                 placeholder="待定"
                 onChange={(e) => onChange({ ...obj, [k]: parseInputValue(e.target.value) })}
-                className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular"
+                className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink font-mono-tabular"
               />
               <button
                 type="button"
@@ -461,7 +461,7 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
                   delete next[k];
                   onChange(next);
                 }}
-                className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer"
                 title="移除字段"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -477,7 +477,7 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
           value={newKey}
           placeholder="新增属性键名"
           onChange={(e) => setNewKey(e.target.value)}
-          className="w-32 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular"
+          className="w-32 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink font-mono-tabular"
         />
         <input
           type="text"
@@ -490,13 +490,13 @@ export const KeyValueMapEditor: React.FC<KeyValueMapEditorProps> = ({
               handleAdd();
             }
           }}
-          className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-100 font-mono-tabular"
+          className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink font-mono-tabular"
         />
         <button
           type="button"
           onClick={handleAdd}
           disabled={!newKey.trim()}
-          className="flex items-center gap-1 px-2.5 py-1 rounded border border-white/12 bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="flex items-center gap-1 px-2.5 py-1 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-3 h-3" />
           <span>添加</span>
@@ -749,7 +749,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
   return (
     <div className="space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-slate-300 font-medium">{title}</span>
+        <span className="text-wb-ink-3 font-medium">{title}</span>
         <div className="flex flex-wrap gap-1">
           {availableQuickStats.map((stat) => {
             const labelInfo = EQUIPMENT_STAT_DISPLAY_LABELS[stat];
@@ -759,7 +759,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                 type="button"
                 onClick={() => handleQuickAddStat(stat)}
                 title={`添加「${labelInfo?.full ?? stat}」`}
-                className="px-2 py-0.5 rounded bg-white/5 hover:bg-amber-500/20 hover:text-amber-200 border border-white/10 text-[11px] text-slate-200 cursor-pointer"
+                className="px-2 py-0.5 rounded bg-wb-hover hover:bg-wb-accent-soft hover:text-wb-accent-text border border-wb-border text-[11px] text-wb-ink-2 cursor-pointer"
               >
                 {labelInfo?.short ?? stat}
               </button>
@@ -782,9 +782,9 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
             return (
               <div
                 key={`${idx}-${row.stat}`}
-                className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-1.5 rounded-lg bg-[#0a0d14] border border-white/10"
+                className="flex flex-wrap @[640px]:flex-nowrap items-center gap-1.5 p-1.5 rounded-lg bg-wb-well border border-wb-border"
               >
-                <span className="w-6 text-center font-mono-tabular text-[11px] text-slate-400 shrink-0">
+                <span className="w-6 text-center font-mono-tabular text-[11px] text-wb-muted shrink-0">
                   #{idx + 1}
                 </span>
 
@@ -796,7 +796,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     );
                     commitRows(next);
                   }}
-                  className="w-40 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
+                  className="w-40 shrink-0 px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-accent-text font-medium"
                 >
                   {!isKnownStat && (
                     <option value={row.stat}>
@@ -819,8 +819,8 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     );
                     commitRows(next);
                   }}
-                  className={`w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 font-medium ${
-                    row.op === 'sub' ? 'text-rose-300' : 'text-emerald-300'
+                  className={`w-20 shrink-0 px-2 py-1 rounded bg-wb-panel border border-wb-border font-medium ${
+                    row.op === 'sub' ? 'text-wb-danger-text' : 'text-wb-ok-text'
                   }`}
                 >
                   <option value="add">增加</option>
@@ -838,7 +838,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     );
                     commitRows(next);
                   }}
-                  className="flex-1 min-w-[110px] px-2 py-1 rounded bg-[#111622] border border-white/12 text-slate-100 font-mono-tabular focus:outline-none focus:border-amber-400"
+                  className="flex-1 min-w-[110px] px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink font-mono-tabular focus:outline-none focus:border-wb-accent-border"
                 />
 
                 <div className="flex items-center gap-0.5 shrink-0">
@@ -847,7 +847,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     disabled={idx === 0}
                     onClick={() => handleMove(idx, -1)}
                     title="上移"
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 text-wb-muted hover:text-wb-ink-strong disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowUp className="w-3.5 h-3.5" />
                   </button>
@@ -856,7 +856,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     disabled={idx === rows.length - 1}
                     onClick={() => handleMove(idx, 1)}
                     title="下移"
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 text-wb-muted hover:text-wb-ink-strong disabled:opacity-30 cursor-pointer"
                   >
                     <ArrowDown className="w-3.5 h-3.5" />
                   </button>
@@ -864,7 +864,7 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
                     type="button"
                     onClick={() => commitRows(rows.filter((_, i) => i !== idx))}
                     title="移除该属性条目"
-                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                    className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -879,19 +879,19 @@ export const EquipmentBaseStatsEditor: React.FC<EquipmentBaseStatsEditorProps> =
         <button
           type="button"
           onClick={handleAddButtonClick}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-3 h-3" />
           <span>添加</span>
         </button>
         {limitHint && (
-          <span className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/35 rounded px-2.5 py-0.5">
+          <span className="text-[11px] text-wb-accent-text bg-wb-accent-soft border border-wb-accent-border rounded px-2.5 py-0.5">
             {limitHint}
           </span>
         )}
       </div>
 
-      <p className="text-[11px] text-slate-400 leading-relaxed bg-[#0a0d14]/70 border border-white/8 rounded px-2.5 py-1.5">
+      <p className="text-[11px] text-wb-muted leading-relaxed bg-wb-well/80 border border-wb-border-subtle rounded px-2.5 py-1.5">
         同一个词条仅允许出现一次
       </p>
     </div>
@@ -951,11 +951,11 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
   return (
     <div className="space-y-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-slate-300 font-medium">锻造加成 (forging_bonuses)</span>
+        <span className="text-wb-ink-3 font-medium">锻造加成 (forging_bonuses)</span>
         <button
           type="button"
           onClick={handleAddPerLevelBonuses}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 hover:bg-amber-500/20 hover:text-amber-200 border border-white/12 text-slate-200 cursor-pointer"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-hover hover:bg-wb-accent-soft hover:text-wb-accent-text border border-wb-border text-wb-ink-2 cursor-pointer"
         >
           <Plus className="w-3 h-3" />
           <span>每级加成</span>
@@ -963,13 +963,13 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
       </div>
 
       {noticeText && (
-        <div className="px-3 py-2 rounded-lg bg-amber-950/35 border border-amber-500/40 text-amber-200 text-[11px] whitespace-pre-line">
+        <div className="px-3 py-2 rounded-lg bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text text-[11px] whitespace-pre-line">
           {noticeText}
         </div>
       )}
 
       {rows.length === 0 ? (
-        <div className="text-[11px] text-slate-500">暂无锻造加成配置</div>
+        <div className="text-[11px] text-wb-dim">暂无锻造加成配置</div>
       ) : (
         <div className="space-y-2">
           {rows.map((row, idx) => {
@@ -983,7 +983,7 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
             return (
               <div
                 key={`${idx}-${row.stat}`}
-                className="overflow-x-auto p-1.5 rounded-lg bg-[#0a0d14] border border-white/10"
+                className="overflow-x-auto p-1.5 rounded-lg bg-wb-well border border-wb-border"
               >
                 <div className="flex items-center gap-1.5 min-w-max">
                   <select
@@ -994,7 +994,7 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
                       );
                       onChange(next);
                     }}
-                    className="w-28 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-amber-300 font-medium"
+                    className="w-28 shrink-0 px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-accent-text font-medium"
                   >
                     {!isKnownStat && (
                       <option value={row.stat}>
@@ -1017,8 +1017,8 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
                       );
                       onChange(next);
                     }}
-                    className={`w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 font-medium ${
-                      row.op === 'sub' ? 'text-rose-300' : 'text-emerald-300'
+                    className={`w-20 shrink-0 px-2 py-1 rounded bg-wb-panel border border-wb-border font-medium ${
+                      row.op === 'sub' ? 'text-wb-danger-text' : 'text-wb-ok-text'
                     }`}
                   >
                     <option value="add">增加</option>
@@ -1040,7 +1040,7 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
                         );
                         onChange(next);
                       }}
-                      className="w-20 shrink-0 px-2 py-1 rounded bg-[#111622] border border-white/12 text-slate-100 font-mono-tabular text-center focus:outline-none focus:border-amber-400"
+                      className="w-20 shrink-0 px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink font-mono-tabular text-center focus:outline-none focus:border-wb-accent-border"
                     />
                   ))}
 
@@ -1048,7 +1048,7 @@ export const EquipmentForgingBonusesEditor: React.FC<EquipmentForgingBonusesEdit
                     type="button"
                     onClick={() => onChange(rows.filter((_, i) => i !== idx))}
                     title="移除该锻造加成条目"
-                    className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer shrink-0"
+                    className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

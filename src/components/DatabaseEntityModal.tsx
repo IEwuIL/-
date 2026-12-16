@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2, X } from 'lucide-react';
+import { ConfirmActionModal } from './ConfirmActionModal';
 import {
   ChestTier,
   CustomBrush,
@@ -950,15 +951,15 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
   const activeEditingModelMeta = MODEL_CATALOG.find((m) => m.model_id === modelId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop px-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-xl border border-white/15 bg-[#111622] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-xl border border-wb-border-strong bg-wb-panel shadow-2xl overflow-hidden"
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#0d111a]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-wb-border bg-wb-bar">
           <div>
-            <h3 className="text-sm font-semibold text-white">{modalTitle}</h3>
-            <p className="text-[11px] font-mono-tabular text-slate-400 mt-0.5">
+            <h3 className="text-sm font-semibold text-wb-ink-strong">{modalTitle}</h3>
+            <p className="text-[11px] font-mono-tabular text-wb-muted mt-0.5">
               {isBrushMode
                 ? `实体标识: ${autoPreviewId}`
                 : `自动稳定标识 (ID): ${autoPreviewId}`}
@@ -967,7 +968,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-lg text-wb-muted hover:text-wb-ink-strong hover:bg-wb-hover-strong cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -977,8 +978,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {/* Category switcher when opened from Map Editor "全部" tab */}
           {allowCategorySwitch && (
             <div className="space-y-1">
-              <span className="text-slate-400 block">选择新建实体类型</span>
-              <div className="grid grid-cols-5 gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/10">
+              <span className="text-wb-muted block">选择新建实体类型</span>
+              <div className="grid grid-cols-5 gap-1 bg-wb-well p-1 rounded-lg border border-wb-border">
                 {CREATE_CATEGORY_PILLS.map((pill) => (
                   <button
                     key={pill.key}
@@ -986,8 +987,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     onClick={() => handleSwitchCreateCategory(pill.key)}
                     className={`py-1.5 px-2 rounded text-xs cursor-pointer transition-colors ${
                       selectedCategory === pill.key
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'text-slate-300 hover:text-white hover:bg-white/5'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'text-wb-ink-3 hover:text-wb-ink-strong hover:bg-wb-hover'
                     }`}
                   >
                     {pill.label}
@@ -999,7 +1000,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
           {/* Sub-type switcher for chest_items or spring_altars when creating from Map Editor */}
           {isNew && initialCategory && selectedCategory === 'chest_items' && (
-            <div className="grid grid-cols-2 gap-1.5 bg-[#0a0d14] p-1 rounded-lg border border-white/10">
+            <div className="grid grid-cols-2 gap-1.5 bg-wb-well p-1 rounded-lg border border-wb-border">
               <button
                 type="button"
                 onClick={() => {
@@ -1008,8 +1009,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 }}
                 className={`py-1.5 rounded text-xs cursor-pointer ${
                   chestItemsSubCol === 'chests_and_nodes'
-                    ? 'bg-slate-700 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 宝箱 / 资源点
@@ -1022,8 +1023,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 }}
                 className={`py-1.5 rounded text-xs cursor-pointer ${
                   chestItemsSubCol === 'items'
-                    ? 'bg-slate-700 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 道具 / 钥匙
@@ -1032,7 +1033,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           )}
 
           {isNew && initialCategory && selectedCategory === 'spring_altars' && (
-            <div className="grid grid-cols-2 gap-1.5 bg-[#0a0d14] p-1 rounded-lg border border-white/10">
+            <div className="grid grid-cols-2 gap-1.5 bg-wb-well p-1 rounded-lg border border-wb-border">
               <button
                 type="button"
                 onClick={() => {
@@ -1041,8 +1042,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 }}
                 className={`py-1.5 rounded text-xs cursor-pointer ${
                   springAltarsSubCol === 'chests_and_nodes'
-                    ? 'bg-slate-700 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 伊西斯 / 努特圣泉
@@ -1055,8 +1056,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 }}
                 className={`py-1.5 rounded text-xs cursor-pointer ${
                   springAltarsSubCol === 'altars'
-                    ? 'bg-slate-700 text-white font-semibold'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                    : 'text-wb-muted hover:text-wb-ink-strong'
                 }`}
               >
                 祝福 / 诅咒祭坛
@@ -1068,11 +1069,11 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           <div
             className={
               showColorPicker
-                ? 'grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end'
+                ? 'grid grid-cols-1 @[640px]:grid-cols-[1fr_auto] gap-3 items-end'
                 : 'space-y-3'
             }
           >
-            <label className="text-slate-300 space-y-1 block">
+            <label className="text-wb-ink-3 space-y-1 block">
               <span>{isBrushMode ? '实体名称' : '中文名 (name_zh)'}</span>
               <input
                 ref={nameInputRef}
@@ -1083,7 +1084,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 placeholder={
                   allowBlankName ? '输入实体名称（可先留空作为草稿）' : '输入实体名称'
                 }
-                className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white focus:outline-none focus:border-amber-400"
+                className="w-full px-3 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong focus:outline-none focus:border-wb-accent-border"
               />
             </label>
 
@@ -1093,7 +1094,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   type="color"
                   value={isRainbowTint(tintColor) ? '#f43f5e' : tintColor}
                   onChange={(e) => setTintColor(e.target.value)}
-                  className="w-8 h-8 rounded bg-[#0a0d14] border border-white/12 cursor-pointer"
+                  className="w-8 h-8 rounded bg-wb-well border border-wb-border cursor-pointer"
                 />
                 <button
                   type="button"
@@ -1102,8 +1103,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   }
                   className={`px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer whitespace-nowrap ${
                     isRainbowTint(tintColor)
-                      ? 'border-white text-white font-semibold'
-                      : 'border-white/12 bg-[#0a0d14] text-slate-300'
+                      ? 'border-white text-wb-ink-strong font-semibold'
+                      : 'border-wb-border bg-wb-well text-wb-ink-3'
                   }`}
                   style={
                     isRainbowTint(tintColor) ? getSwatchBackgroundStyle(RAINBOW_TINT) : undefined
@@ -1118,7 +1119,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {/* Map Brush mode (Terrain, Doors/Stairs, or standalone Brush edit) */}
           {isBrushMode && (
             <>
-              <label className="text-slate-300 space-y-1 block">
+              <label className="text-wb-ink-3 space-y-1 block">
                 <span>3D 模型样式</span>
                 <select
                   value={modelId}
@@ -1136,7 +1137,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     if (nextId === 'door_rainbow') setDoorLockType('rainbow');
                     if (nextId === 'door_iron') setDoorLockType('iron');
                   }}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {brushModelOptions.map((m) => (
                     <option key={m.model_id} value={m.model_id}>
@@ -1147,12 +1148,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               </label>
 
               {activeEditingModelMeta?.object_type === 'door' && (
-                <label className="block text-slate-300 space-y-1">
+                <label className="block text-wb-ink-3 space-y-1">
                   <span>门锁属性 (lock_type)</span>
                   <select
                     value={doorLockType}
                     onChange={(e) => setDoorLockType(e.target.value as LockType)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="yellow">黄锁</option>
                     <option value="blue">蓝锁</option>
@@ -1167,25 +1168,25 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {activeEditingModelMeta?.object_type === 'stairs' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>楼梯方向 (direction)</span>
                     <select
                       value={stairDirection}
                       onChange={(e) => setStairDirection(e.target.value as 'up' | 'down')}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="up">上楼</option>
                       <option value="down">下楼</option>
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>目标楼层标识 (ID)</span>
                     <input
                       type="text"
                       list="modal-floor-id-list"
                       value={stairTargetFloor}
                       onChange={(e) => setStairTargetFloor(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                     />
                     <datalist id="modal-floor-id-list">
                       {project.map.floors.map((fl) => (
@@ -1199,12 +1200,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
               )}
 
               {activeEditingModelMeta?.model_id === 'key' && (
-                <label className="block text-slate-300 space-y-1">
+                <label className="block text-wb-ink-3 space-y-1">
                   <span>钥匙颜色标识 (key_color)</span>
                   <select
                     value={keyColor}
                     onChange={(e) => setKeyColor(e.target.value as KeyColor)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="yellow">黄钥匙</option>
                     <option value="blue">蓝钥匙</option>
@@ -1222,7 +1223,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {!isBrushMode && effectiveDbCollection === 'monsters' && (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>三维模型 (3D 模型)</span>
                   <select
                     value={modelId}
@@ -1234,7 +1235,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                         setMonCategory('boss');
                       }
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     {monsterModels.map((m) => (
                       <option key={m.model_id} value={m.model_id}>
@@ -1243,7 +1244,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     ))}
                   </select>
                 </label>
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>定位分级</span>
                   <select
                     value={isBoss ? 'boss' : monCategory}
@@ -1252,7 +1253,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       setMonCategory(v);
                       setIsBoss(v === 'boss');
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="minion">普通怪物</option>
                     <option value="elite">精英怪物</option>
@@ -1261,40 +1262,40 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 </label>
               </div>
               <div className="grid grid-cols-4 gap-2">
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>生命 (HP)</span>
                   <input
                     type="number"
                     value={hp}
                     onChange={(e) => setHp(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>攻击</span>
                   <input
                     type="number"
                     value={atk}
                     onChange={(e) => setAtk(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>防御</span>
                   <input
                     type="number"
                     value={def}
                     onChange={(e) => setDef(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>金币</span>
                   <input
                     type="number"
                     value={gold}
                     onChange={(e) => setGold(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
               </div>
@@ -1305,7 +1306,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {!isBrushMode && effectiveDbCollection === 'chests_and_nodes' && (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>资源点类型</span>
                   <select
                     value={nodeKind}
@@ -1326,7 +1327,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                         setTintColor('#d97706');
                       }
                     }}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="chest">宝箱（普通/白银/黄金/彩虹/首领红）</option>
                     <option value="spring">圣泉（伊西斯 / 努特）</option>
@@ -1336,7 +1337,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 </label>
 
                 {nodeKind === 'chest' ? (
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>宝箱品阶</span>
                     <select
                       value={chestTier}
@@ -1345,7 +1346,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                         setChestTier(tier);
                         setTintColor(defaultTintForChestTier(tier));
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="normal">普通宝箱</option>
                       <option value="silver">白银宝箱</option>
@@ -1355,7 +1356,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     </select>
                   </label>
                 ) : nodeKind === 'spring' ? (
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>圣泉类型</span>
                     <select
                       value={springKind}
@@ -1365,20 +1366,20 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                         setTintColor(defaultTintForSpringKind(sk));
                         setModelId(sk === 'nut' ? 'spring_nut' : 'spring_isis');
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="isis">伊西斯圣泉</option>
                       <option value="nut">努特圣泉</option>
                     </select>
                   </label>
                 ) : (
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>数值 / 收益权重</span>
                     <input
                       type="number"
                       value={value}
                       onChange={(e) => setValue(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                     />
                   </label>
                 )}
@@ -1386,12 +1387,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {nodeKind === 'chest' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>开启所需钥匙（可选）</span>
                     <select
                       value={requiredKeyId}
                       onChange={(e) => setRequiredKeyId(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="">无需钥匙</option>
                       {project.databases.items.map((it) => (
@@ -1401,13 +1402,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>金币/基础价值</span>
                     <input
                       type="number"
                       value={value}
                       onChange={(e) => setValue(Number(e.target.value))}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                     />
                   </label>
                 </div>
@@ -1415,8 +1416,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {lootCandidates.length > 0 && (
                 <div className="space-y-1.5">
-                  <span className="text-slate-300 block">关联掉落条目（从项目库勾选）</span>
-                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-lg bg-[#0a0d14] border border-white/10">
+                  <span className="text-wb-ink-3 block">关联掉落条目（从项目库勾选）</span>
+                  <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-lg bg-wb-well border border-wb-border">
                     {lootCandidates.map((it) => {
                       const active = lootIds.includes(it.id);
                       return (
@@ -1430,8 +1431,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                           }
                           className={`px-2 py-1 rounded border text-[11px] cursor-pointer ${
                             active
-                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                              : 'bg-white/5 border-white/10 text-slate-300'
+                              ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                              : 'bg-wb-hover border-wb-border text-wb-ink-3'
                           }`}
                         >
                           {it.name || it.id}
@@ -1447,7 +1448,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {/* DB Entity: Altars */}
           {!isBrushMode && effectiveDbCollection === 'altars' && (
             <>
-              <label className="text-slate-300 space-y-1 block">
+              <label className="text-wb-ink-3 space-y-1 block">
                 <span>祭坛派系与模型</span>
                 <select
                   value={altarKind}
@@ -1457,7 +1458,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     setModelId(defaultModelForAltarKind(ak));
                     setTintColor(defaultTintForAltarKind(ak));
                   }}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   <option value="curse">诅咒祭坛</option>
                   <option value="blessing">祝福祭坛</option>
@@ -1466,31 +1467,31 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 </select>
               </label>
               <div className="grid grid-cols-3 gap-2">
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>消耗金币</span>
                   <input
                     type="number"
                     value={costGold}
                     onChange={(e) => setCostGold(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>消耗生命</span>
                   <input
                     type="number"
                     value={costHp}
                     onChange={(e) => setCostHp(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>消耗理智</span>
                   <input
                     type="number"
                     value={costSanity}
                     onChange={(e) => setCostSanity(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
               </div>
@@ -1500,12 +1501,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {/* DB Entity: Items */}
           {!isBrushMode && effectiveDbCollection === 'items' && (
             <div className="grid grid-cols-3 gap-2">
-              <label className="text-slate-300 space-y-1 block">
+              <label className="text-wb-ink-3 space-y-1 block">
                 <span>模型样式</span>
                 <select
                   value={modelId}
                   onChange={(e) => setModelId(e.target.value as ModelId)}
-                  className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {itemModels.map((m) => (
                     <option key={m.model_id} value={m.model_id}>
@@ -1514,12 +1515,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   ))}
                 </select>
               </label>
-              <label className="text-slate-300 space-y-1 block">
+              <label className="text-wb-ink-3 space-y-1 block">
                 <span>子类型</span>
                 <select
                   value={itemSubtype}
                   onChange={(e) => setItemSubtype(e.target.value)}
-                  className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   <option value="key">钥匙</option>
                   <option value="potion">药水</option>
@@ -1530,12 +1531,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                 </select>
               </label>
               {itemSubtype === 'key' ? (
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>钥匙颜色</span>
                   <select
                     value={keyColor}
                     onChange={(e) => setKeyColor(e.target.value as KeyColor)}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="yellow">黄钥匙</option>
                     <option value="blue">蓝钥匙</option>
@@ -1546,13 +1547,13 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                   </select>
                 </label>
               ) : (
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>数值</span>
                   <input
                     type="number"
                     value={value}
                     onChange={(e) => setValue(Number(e.target.value))}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                   />
                 </label>
               )}
@@ -1563,22 +1564,22 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           {!isBrushMode && !is3DEntityCollection(effectiveDbCollection) && (
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>英文名 (name_en)</span>
                   <input
                     type="text"
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
                     placeholder="可选英文名"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-300 space-y-1 block">
+                <label className="text-wb-ink-3 space-y-1 block">
                   <span>草稿状态 (draft_status)</span>
                   <select
                     value={draftStatus}
                     onChange={(e) => setDraftStatus(e.target.value as RecordDraftStatus)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="draft">设计草稿</option>
                     <option value="confirmed">已定稿</option>
@@ -1588,7 +1589,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'equipments' && (
                 <div className="grid grid-cols-3 gap-2">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>装备类型 (equipment_kind)</span>
                     <select
                       value={genericRole}
@@ -1607,14 +1608,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                           setGenericTertiary('excellent');
                         }
                       }}
-                      className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="weapon">武器</option>
                       <option value="armor">防具</option>
                       <option value="accessory">饰品</option>
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>装备槽位 (slot)</span>
                     <select
                       value={genericSecondary || 'weapon'}
@@ -1637,7 +1638,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                           setGenericTertiary('excellent');
                         }
                       }}
-                      className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_SLOT_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1646,7 +1647,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>品质 (quality)</span>
                     <select
                       value={
@@ -1658,7 +1659,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                           : genericTertiary || 'common'
                       }
                       onChange={(e) => setGenericTertiary(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {(genericRole === 'accessory'
                         ? ACCESSORY_QUALITY_OPTIONS
@@ -1675,12 +1676,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'characters' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>职能定位 (role)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_ROLE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1689,12 +1690,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>武器类型 (weapon_type)</span>
                     <select
                       value={genericTertiary || 'melee_weapons'}
                       onChange={(e) => setGenericTertiary(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_WEAPON_TYPE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1708,12 +1709,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'classes' && (
                 <div className="space-y-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>职能定位 (role)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_ROLE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1723,7 +1724,7 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                     </select>
                   </label>
                   <div className="space-y-1.5">
-                    <span className="text-slate-300 block">可用武器类型 (weapon_types)</span>
+                    <span className="text-wb-ink-3 block">可用武器类型 (weapon_types)</span>
                     <div className="flex flex-wrap gap-2">
                       {CA_WEAPON_TYPE_OPTIONS.map((opt) => {
                         const active = classWeaponTypes.includes(opt.value);
@@ -1740,8 +1741,8 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                             }
                             className={`px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
                               active
-                                ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 font-medium'
-                                : 'bg-[#0a0d14] border-white/12 text-slate-300'
+                                ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text font-medium'
+                                : 'bg-wb-well border-wb-border text-wb-ink-3'
                             }`}
                           >
                             {opt.label}
@@ -1755,24 +1756,24 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'skills' && (
                 <div className="grid grid-cols-3 gap-2.5">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>技能分类 (skill_kind)</span>
                     <select
                       value={genericTertiary || 'active'}
                       onChange={(e) => setGenericTertiary(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="active">常规技能</option>
                       <option value="trait">特性</option>
                       <option value="divine_trait">神性</option>
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>归属角色 (owner_character_id)</span>
                     <select
                       value={genericSecondary}
                       onChange={(e) => setGenericSecondary(e.target.value)}
-                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="">（通用 / 待定）</option>
                       {project.databases.characters.map((ch) => (
@@ -1782,14 +1783,14 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>习得等级 (learn_level)</span>
                     <input
                       type="number"
                       min={1}
                       value={genericNumber}
                       onChange={(e) => setGenericNumber(Math.max(1, Number(e.target.value) || 1))}
-                      className="w-full px-2 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-white"
+                      className="w-full px-2 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink-strong"
                     />
                   </label>
                 </div>
@@ -1797,26 +1798,26 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'buffs' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>效果极性 (polarity)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       <option value="buff">正面增益</option>
                       <option value="debuff">负面减益</option>
                       <option value="curse">深渊诅咒</option>
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>持续规则 (duration)</span>
                     <input
                       type="text"
                       value={genericSecondary}
                       onChange={(e) => setGenericSecondary(e.target.value)}
                       placeholder="如：3回合 / 本层永久"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
                 </div>
@@ -1824,12 +1825,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
 
               {effectiveDbCollection === 'materials' && (
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>锻造材料线 (material_line)</span>
                     <select
                       value={genericRole}
                       onChange={(e) => setGenericRole(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_MATERIAL_LINE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1838,12 +1839,12 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
                       ))}
                     </select>
                   </label>
-                  <label className="text-slate-300 space-y-1 block">
+                  <label className="text-wb-ink-3 space-y-1 block">
                     <span>品质 (quality)</span>
                     <select
                       value={genericTertiary || 'common'}
                       onChange={(e) => setGenericTertiary(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {CA_QUALITY_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1858,52 +1859,30 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
           )}
 
           {!isBrushMode && (
-            <label className="text-slate-300 space-y-1 block">
+            <label className="text-wb-ink-3 space-y-1 block">
               <span>内部备注 (notes)</span>
               <textarea
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="填写内部备注、标签、条目设定说明或协作注释..."
-                className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white resize-y"
+                className="w-full px-3 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong resize-y"
               />
             </label>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2.5 px-5 py-3.5 border-t border-white/10 bg-[#0d111a]">
+        <div className="flex items-center justify-between gap-2.5 px-5 py-3.5 border-t border-wb-border bg-wb-bar">
           <div>
             {isEditingBrush && editingBrush && !editingBrush.builtin && onDeleteBrush && (
-              confirmDeleteBrush ? (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDeleteBrush(editingBrush.id);
-                      onClose();
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    确认删除
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteBrush(false)}
-                    className="px-2 py-1.5 rounded-lg text-xs text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteBrush(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>删除实体</span>
-                </button>
-              )
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteBrush(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>删除实体</span>
+              </button>
             )}
           </div>
 
@@ -1911,19 +1890,39 @@ export const DatabaseEntityModal: React.FC<DatabaseEntityModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
             >
               取消
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-xs font-semibold text-wb-accent-fg cursor-pointer"
             >
               {isNew ? '确认新建实体' : '保存实体修改'}
             </button>
           </div>
         </div>
       </form>
+
+      <ConfirmActionModal
+        open={Boolean(confirmDeleteBrush && isEditingBrush && editingBrush && onDeleteBrush)}
+        title={`删除自定义实体「${editingBrush?.name ?? ''}」`}
+        description="即将从调色板中删除此自定义实体，是否确认执行？"
+        consequences={[
+          '调色板中将移除该实体画笔。',
+          '全项目所有楼层上已放置该实体的格位将全部还原为普通地牢地板（可通过 Ctrl+Z 撤销）。',
+        ]}
+        confirmLabel="确认删除实体"
+        tone="danger"
+        onCancel={() => setConfirmDeleteBrush(false)}
+        onConfirm={() => {
+          if (editingBrush && onDeleteBrush) {
+            setConfirmDeleteBrush(false);
+            onDeleteBrush(editingBrush.id);
+            onClose();
+          }
+        }}
+      />
     </div>
   );
 };

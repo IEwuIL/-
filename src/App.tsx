@@ -18,6 +18,7 @@ import {
   buildRuntimeExport,
   deleteFloor,
   duplicateActiveFloor,
+  duplicateFloorToLevel,
   formatFloorTag,
   resizeFloorGrid,
   updateFloorInProject,
@@ -25,6 +26,7 @@ import {
 import { validateMagicTowerProject } from './schema/validationEngine';
 import {
   applyMapProjectUpdate,
+  applyThemeToDocument,
   ApprovalAuditRecord,
   auditUnknownFields,
   canRedo,
@@ -50,6 +52,7 @@ import {
   loadProjectCollaborationState,
   loadRecoveryDraft,
   loadSavedProjectRecord,
+  loadUiSettings,
   ProjectCollaborationState,
   ProjectExportIssue,
   ProjectSourceKind,
@@ -58,17 +61,19 @@ import {
   redoHistory,
   replacePresentWithoutHistory,
   resetHistoryState,
-  saveCaContractToDiskFile,
+  saveDatabaseToDiskFile,
   saveProjectCollaborationState,
   saveProjectRecord,
   saveProjectToDiskFile,
   saveRecoveryDraft,
+  saveUiSettings,
   setActiveStorageId,
   toLegacyMapProjectView,
   undoHistory,
   validateWorkbenchProject,
   WorkbenchDatabaseCollectionKey,
   WorkbenchHistoryState,
+  WorkbenchUiSettings,
   WorkbenchValidationIssue,
 } from './workbench';
 import { MagicTowerViewport } from './components/MagicTowerViewport';
@@ -78,6 +83,7 @@ import { SchemaContractView } from './components/SchemaContractView';
 import { DatabaseWorkspaceView } from './components/DatabaseWorkspaceView';
 import { DshCollaborationView } from './components/DshCollaborationView';
 import { SystemsWorkspaceView } from './components/SystemsWorkspaceView';
+import { SettingsWorkspaceView } from './components/SettingsWorkspaceView';
 import {
   ExternalPuzzleWorkspaceJump,
   MazePuzzleWorkspaceView,
@@ -90,10 +96,20 @@ import {
 } from './components/WorkbenchProjectBar';
 import { ProjectManagerModal } from './components/ProjectManagerModal';
 import { ExportWarningModal } from './components/ExportWarningModal';
+import { ConfirmActionModal } from './components/ConfirmActionModal';
 import { createDungeonTextures } from './three/proceduralTextures';
 import { buildMagicTowerFromProject, exportProjectRootToGLB } from './three/magicTowerBuilder';
 
-type WorkspaceTab = 'editor' | 'puzzle' | 'database' | 'systems' | 'dsh' | 'viewport3d' | 'schema' | 'godot';
+type WorkspaceTab =
+  | 'editor'
+  | 'puzzle'
+  | 'database'
+  | 'systems'
+  | 'dsh'
+  | 'viewport3d'
+  | 'schema'
+  | 'godot'
+  | 'settings';
 
 const LEGACY_V2_LS_KEY = 'cthulhu_abyss_workbench_v2';
 const LEGACY_V1_LS_KEY = 'magic_tower_editor_project_v1';
@@ -245,6 +261,7 @@ export default function App() {
     open: false,
     tab: 'recent',
   });
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [floorIdPrompt, setFloorIdPrompt] = useState<FloorIdPromptState | null>(null);
   const [pendingExportWarning, setPendingExportWarning] = useState<{
     label: string;
@@ -266,6 +283,21 @@ export default function App() {
     createEmptyCollaborationState(DEFAULT_STORAGE_ID)
   );
   const sceneRootRef = useRef<THREE.Group | null>(null);
+
+  // UI skin settings
+  const [uiSettings, setUiSettings] = useState<WorkbenchUiSettings>(() => loadUiSettings());
+
+  const handleUpdateUiSettings = useCallback((patch: Partial<WorkbenchUiSettings>) => {
+    setUiSettings((prev) => ({
+      ...prev,
+      ...patch,
+    }));
+  }, []);
+
+  useEffect(() => {
+    applyThemeToDocument(uiSettings.theme);
+    saveUiSettings(uiSettings);
+  }, [uiSettings]);
 
   const workbenchProject = history.present;
   const officialFingerprint = useMemo(
@@ -1040,42 +1072,6 @@ export default function App() {
     [handleImportWorkbenchProject, showNotice]
   );
 
-  const handleSaveAsNewLocal = useCallback(
-    async (params: { name: string; projectId: string }) => {
-      const nextStorageId = createNewStorageId(params.projectId);
-      const cloned: CthulhuAbyssProject = {
-        ...workbenchProject,
-        meta: {
-          ...workbenchProject.meta,
-          name: params.name,
-          project_id: params.projectId,
-          updated_at: new Date().toISOString(),
-        },
-      };
-      const saved = await saveProjectRecord({
-        storageId: nextStorageId,
-        project: cloned,
-        sourceKind: 'local',
-      });
-      if (!saved.ok) {
-        setSaveError(saved.error);
-        showNotice(`另存为失败：${saved.error}`);
-        return;
-      }
-      await activateLoadedProject({
-        storageId: nextStorageId,
-        project: saved.data.project,
-        committedFingerprint: saved.data.committedFingerprint,
-        committedBaseline: saved.data.project,
-        savedAt: saved.data.savedAt,
-        sourceKind: 'local',
-        historyLabel: `另存为：${params.name}`,
-      });
-      showNotice(`已另存为新本地项目「${params.name}」`);
-    },
-    [workbenchProject, activateLoadedProject, showNotice]
-  );
-
   const executeSaveAsDiskFile = useCallback(
     async (projectToSave: CthulhuAbyssProject, suggestedName: string) => {
       const res = await saveProjectToDiskFile(projectToSave, suggestedName);
@@ -1148,28 +1144,20 @@ export default function App() {
     [workbenchProject, executeSaveAsDiskFile, runWithExportWarning]
   );
 
-  const handleExportCaContractDiskFile = useCallback(
+  const handleExportDatabaseJson = useCallback(
     async (suggestedName: string) => {
-      runWithExportWarning(
-        '导出 CA 数据契约 (.json)',
-        async () => {
-          const res = await saveCaContractToDiskFile(workbenchProject, suggestedName);
-          if (!res.ok) {
-            if (res.cancelled) {
-              showNotice('已取消 CA 数据契约导出');
-              return;
-            }
-            showNotice(`CA 数据契约导出失败：${res.error}`);
+      runWithExportWarning('导出数据库 JSON', async () => {
+        const res = await saveDatabaseToDiskFile(workbenchProject, suggestedName);
+        if (!res.ok) {
+          if (res.cancelled) {
+            showNotice('已取消导出数据库 JSON');
             return;
           }
-          const warnSuffix =
-            res.validation && (res.validation.errorCount > 0 || res.validation.warningCount > 0)
-              ? `（校验：${res.validation.errorCount} 错误，${res.validation.warningCount} 警告）`
-              : '（契约校验通过）';
-          showNotice(`${res.note}${warnSuffix}`);
-        },
-        { includeCaContractCheck: true }
-      );
+          showNotice(`数据库 JSON 导出失败：${res.error}`);
+          return;
+        }
+        showNotice(`${res.note}（共 ${res.recordCount ?? 0} 条数据库记录）`);
+      });
     },
     [workbenchProject, showNotice, runWithExportWarning]
   );
@@ -1245,7 +1233,7 @@ export default function App() {
   const handleRequestSwitchTab = useCallback(
     (nextTab: WorkspaceTab) => {
       if (nextTab === activeTab) return;
-      if (nextTab !== 'editor') {
+      if (nextTab !== 'editor' && nextTab !== 'settings') {
         const issues = findFloorIdIssues(workbenchProject);
         if (issues.length > 0) {
           setFloorIdPrompt({
@@ -1335,43 +1323,6 @@ export default function App() {
     );
   };
 
-  const handleChangeFloorLevel = (floorId: string, nextLevelRaw: number) => {
-    const clamped = Math.max(
-      MIN_FLOOR_LEVEL,
-      Math.min(MAX_FLOOR_LEVEL, Math.round(Number(nextLevelRaw) || 0))
-    );
-    handleUpdateMapProject(
-      (prev) => {
-        const conflict = prev.floors.find(
-          (f) => f.floor_id !== floorId && f.floor_level === clamped
-        );
-        if (conflict) {
-          showNotice(
-            `无法改为 ${formatFloorTag(clamped)}：已被「${conflict.floor_name}」占用`
-          );
-          return prev;
-        }
-        const nextFloors = prev.floors
-          .map((f) =>
-            f.floor_id === floorId
-              ? {
-                  ...f,
-                  floor_level: clamped,
-                }
-              : f
-          )
-          .sort((a, b) => a.floor_level - b.floor_level);
-        showNotice(`已将当前楼层编号调整为 ${formatFloorTag(clamped)}`);
-        return {
-          ...prev,
-          floors: nextFloors,
-          updated_at: new Date().toISOString(),
-        };
-      },
-      { label: `修改楼层序号为 ${formatFloorTag(clamped)}`, scope: 'map' }
-    );
-  };
-
   const handleDuplicateFloor = () => {
     handleUpdateMapProject(
       (prev) => {
@@ -1381,6 +1332,29 @@ export default function App() {
         return next;
       },
       { label: '复制当前楼层', scope: 'map' }
+    );
+  };
+
+  const handleDuplicateFloorToLevel = (levelRaw: number) => {
+    const level = Math.max(MIN_FLOOR_LEVEL, Math.min(MAX_FLOOR_LEVEL, Math.round(levelRaw)));
+    handleUpdateMapProject(
+      (prev) => {
+        const active = getActiveFloor(prev);
+        if (level === active.floor_level) {
+          showNotice(`目标层号与当前所在层（${formatFloorTag(level)}）相同`);
+          return prev;
+        }
+        const existed = prev.floors.some((f) => f.floor_level === level);
+        const next = duplicateFloorToLevel(prev, level);
+        const created = getActiveFloor(next);
+        showNotice(
+          existed
+            ? `已将本层覆盖复制至 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`
+            : `已将本层复制并新建至 ${formatFloorTag(created.floor_level)}（${created.floor_name}）`
+        );
+        return next;
+      },
+      { label: `复制本层至 ${formatFloorTag(level)}`, scope: 'map' }
     );
   };
 
@@ -1486,15 +1460,18 @@ export default function App() {
     );
   };
 
-  const executeExportAllFloors = async () => {
+  const executeExportAllFloors = async (customPrefix?: string) => {
     if (exporting) return;
     setExporting(true);
     const textures = createDungeonTextures(4);
     try {
       const slug = sanitizeIdentifier(project.project_id || 'magic_tower');
+      const cleanedPrefix = (customPrefix ?? '').trim().replace(/[\\/:*?"<>|]+/g, '_');
       for (const floor of project.floors) {
         const floorSlug = floor.floor_id || `floor_${floor.floor_level}`;
-        const baseName = `${slug}_${floorSlug}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
+        const baseName = cleanedPrefix
+          ? `${cleanedPrefix}_${floorSlug}`
+          : `${slug}_${floorSlug}_${floor.grid.rows}x${floor.grid.cols}_v${project.map_version}`;
         const built = buildMagicTowerFromProject(
           project,
           textures,
@@ -1525,449 +1502,482 @@ export default function App() {
     if (exporting) return;
     runWithExportWarning(
       `批量导出全部 ${project.floors.length} 层 GLB + JSON`,
-      executeExportAllFloors
+      () => executeExportAllFloors()
+    );
+  };
+
+  const handleExportProjectGlbAndJson = (filePrefix: string) => {
+    if (exporting) return;
+    runWithExportWarning(
+      `导出项目 GLB + JSON (${project.floors.length} 层)`,
+      () => executeExportAllFloors(filePrefix)
     );
   };
 
   return (
-    <div className="flex flex-col w-full h-screen bg-[#0b0e14] text-slate-100 overflow-hidden">
-      {/* Strict 3-Zone Top Bar Contract */}
-      <header className="flex items-center justify-between gap-8 px-6 h-14 border-b border-white/10 bg-[#0d111a] shrink-0">
-        <span className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-          克苏鲁深渊工作台
-        </span>
-
-        <nav className="flex items-center gap-4 xl:gap-5 text-[13px] xl:text-sm font-medium overflow-x-auto">
-          {(
-            [
-              ['editor', '地图编辑'],
-              ['database', '数据库'],
-              ['puzzle', '迷宫谜题'],
-              ['viewport3d', '3D 预览'],
-              ['systems', '遭遇与资源'],
-              [
-                'dsh',
-                collabState.batches.some((b) => b.items.some((i) => i.decision === 'pending'))
-                  ? `DSH 协作 (${collabState.batches.reduce(
-                      (acc, b) => acc + b.items.filter((i) => i.decision === 'pending').length,
-                      0
-                    )})`
-                  : 'DSH 协作',
-              ],
-              ['schema', '数据契约'],
-              ['godot', 'Godot 导出'],
-            ] as Array<[WorkspaceTab, string]>
-          ).map(([id, label]) => {
-            const isActive = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => handleRequestSwitchTab(id)}
-                className={`py-1 transition-colors border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'text-amber-400 border-amber-400'
-                    : 'text-slate-400 border-transparent hover:text-slate-100'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex items-center gap-3 shrink-0">
-          <span className="hidden xl:inline text-xs font-mono-tabular text-slate-400 whitespace-nowrap shrink-0">
-            {formatFloorTag(activeFloor.floor_level)} · {project.floors.length} 层 · v{workbenchProject.schema_version}
+    <div className="w-full h-screen @container wb-shell flex flex-col bg-wb-bg text-wb-ink overflow-hidden">
+        {/* Strict 3-Zone Top Bar Contract */}
+        <header className="flex items-center justify-between gap-4 @[1200px]:gap-7 px-4 @[1200px]:px-6 h-14 border-b border-wb-border bg-wb-bar shrink-0">
+          <span className="text-base font-bold tracking-tight text-wb-ink-strong whitespace-nowrap shrink-0">
+            克苏鲁深渊工作台
           </span>
-          <button
-            type="button"
-            onClick={handleExportCurrentFloor}
-            disabled={exporting}
-            className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {exporting ? '正在导出...' : `导出 ${formatFloorTag(activeFloor.floor_level)} GLB + JSON`}
-          </button>
-        </div>
-      </header>
 
-      {/* Batch 2: Unified Project Lifecycle + Undo/Redo Bar */}
-      <WorkbenchProjectBar
-        project={workbenchProject}
-        storageId={storageId}
-        linkedFileName={linkedFileName}
-        isDirty={isDirty}
-        saving={saving}
-        lastSavedAt={lastSavedAt}
-        saveError={saveError}
-        autoSaveStatus={autoSaveStatus}
-        canUndo={canUndo(history)}
-        canRedo={canRedo(history)}
-        undoLabel={history.presentMeta.label}
-        redoLabel={history.future[0]?.label}
-        undoCount={history.past.length}
-        redoCount={history.future.length}
-        onUndo={handleUndo}
-        onRedo={handleRedo}
-        onSave={() => void handleSaveProject()}
-        onOpenModal={(tab) => setProjectModal({ open: true, tab })}
-      />
+          <nav className="flex-1 min-w-0 flex items-center gap-3.5 @[1240px]:gap-5 text-[13px] @[1240px]:text-sm font-medium overflow-x-auto">
+            {(
+              [
+                ['editor', '地图编辑'],
+                ['database', '数据库'],
+                ['viewport3d', '3D 预览'],
+                ['puzzle', '迷宫谜题'],
+                ['systems', '遭遇与资源'],
+                [
+                  'dsh',
+                  collabState.batches.some((b) => b.items.some((i) => i.decision === 'pending'))
+                    ? `DSH 协作 (${collabState.batches.reduce(
+                        (acc, b) => acc + b.items.filter((i) => i.decision === 'pending').length,
+                        0
+                      )})`
+                    : 'DSH 协作',
+                ],
+                ['schema', '数据契约'],
+                ['godot', 'Godot 导出'],
+                ['settings', '设置'],
+              ] as Array<[WorkspaceTab, string]>
+            ).map(([id, label]) => {
+              const isActive = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleRequestSwitchTab(id)}
+                  className={`py-1 transition-colors border-b-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'text-wb-accent-text border-wb-accent font-semibold'
+                      : 'text-wb-muted border-transparent hover:text-wb-ink-strong'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </nav>
 
-      {storageError && (
-        <div className="bg-rose-950/90 border-b border-rose-500/40 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-100 shrink-0">
-          <div className="space-y-0.5">
-            <div className="font-semibold">
-              数据源 ({storageError.sourceKey}) 校验未通过，已暂停自动写入以免覆盖原数据：
-            </div>
-            <div className="text-rose-200/90 font-mono-tabular">
-              {storageError.issues.slice(0, 2).map((i) => `[${i.path}] ${i.title}: ${i.detail}`).join(' ｜ ')}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setStorageError(null)}
-              className="px-3 py-1.5 rounded border border-rose-400/40 bg-rose-900/50 hover:bg-rose-900 text-rose-100 cursor-pointer whitespace-nowrap"
-            >
-              关闭提示
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleResetProject()}
-              className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer whitespace-nowrap"
-            >
-              放弃异常缓存并启用默认项目
-            </button>
-          </div>
-        </div>
-      )}
-
-      {recoveryBanner && !storageError && (
-        <div className="bg-amber-950/80 border-b border-amber-500/35 px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100 shrink-0">
-          <div>
-            <span className="font-semibold">已恢复上次未保存的工作：</span>
-            <span className="text-amber-200/90">
-              草稿保存于 {new Date(recoveryBanner.updatedAt).toLocaleString('zh-CN', { hour12: false })}
-              （最后操作：{recoveryBanner.label}）。
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden @[1180px]:inline text-xs font-mono-tabular text-wb-muted whitespace-nowrap shrink-0">
+              {formatFloorTag(activeFloor.floor_level)} · {project.floors.length} 层 · v{workbenchProject.schema_version}
             </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {recoveryBanner.canRevertToSaved && (
-              <button
-                type="button"
-                onClick={() => void handleDiscardRecoveryDraft()}
-                className="px-2.5 py-1 rounded border border-amber-400/35 bg-black/25 hover:bg-black/40 text-amber-200 cursor-pointer whitespace-nowrap"
-              >
-                丢弃草稿并还原上次保存
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => void handleSaveProject()}
-              className="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer whitespace-nowrap"
+              onClick={handleExportCurrentFloor}
+              disabled={exporting}
+              className="px-3.5 @[1200px]:px-4 py-2 text-xs font-semibold text-wb-accent-fg bg-wb-accent hover:bg-wb-accent-hover disabled:opacity-60 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              立即正式保存
-            </button>
-            <button
-              type="button"
-              onClick={() => setRecoveryBanner(null)}
-              className="px-2.5 py-1 rounded text-amber-300 hover:text-white cursor-pointer whitespace-nowrap"
-            >
-              继续编辑
+              {exporting ? '正在导出...' : `导出 ${formatFloorTag(activeFloor.floor_level)} GLB + JSON`}
             </button>
           </div>
-        </div>
-      )}
+        </header>
 
-      <main className="relative flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'editor' && (
-          <GridEditorView
-            project={project}
-            workbenchProject={workbenchProject}
-            unknownFieldsCount={unknownFields.length}
-            validation={validation}
-            externalMapFocus={mapFocusTarget}
-            onUpdateProject={handleUpdateMapProject}
-            onCommitWorkbenchChange={commitWorkbenchChange}
-            onImportWorkbenchProject={(proj, fName) => void handleImportWorkbenchProject(proj, fName)}
-            onSaveDiskFile={() => void handleSaveAsDiskFile(`${sanitizeIdentifier(workbenchProject.meta.project_id)}.abyss.json`)}
-            onSelectFloor={handleSelectFloor}
-            onAddFloor={handleAddFloor}
-            onAddFloorAtLevel={handleAddFloorAtLevel}
-            onChangeFloorLevel={handleChangeFloorLevel}
-            onDuplicateFloor={handleDuplicateFloor}
-            onDeleteFloor={handleDeleteFloor}
-            onResizeGrid={handleResizeGrid}
-            onResetProject={() => void handleResetProject()}
-            onJumpToPuzzleWorkspace={(subTab: PuzzleWorkspaceSubTab, targetId?: string) => {
-              setPuzzleWorkspaceJump({ subTab, targetId, nonce: Date.now() });
-              handleRequestSwitchTab('puzzle');
-            }}
-            onNotice={showNotice}
-          />
-        )}
-        {activeTab === 'puzzle' && (
-          <MazePuzzleWorkspaceView
-            project={workbenchProject}
-            externalJumpTarget={puzzleWorkspaceJump}
-            onCommitWorkbenchChange={commitWorkbenchChange}
-            onJumpToMapFocus={(focus) => {
-              if (focus.floorId) {
-                handleSelectFloor(focus.floorId);
-              }
-              setMapFocusTarget({ ...focus, nonce: Date.now() });
-              setActiveTab('editor');
-            }}
-            onNotice={showNotice}
-          />
-        )}
-        {activeTab === 'database' && (
-          <DatabaseWorkspaceView
-            project={workbenchProject}
-            validation={workbenchValidation}
-            externalJumpTarget={dbJumpTarget}
-            onCommitWorkbenchChange={commitWorkbenchChange}
-            onJumpToMapFloor={(floorId) => {
-              handleSelectFloor(floorId);
-              setActiveTab('editor');
-            }}
-            onNotice={showNotice}
-          />
-        )}
-        {activeTab === 'systems' && (
-          <SystemsWorkspaceView
-            project={workbenchProject}
-            validation={workbenchValidation}
-            onCommitWorkbenchChange={commitWorkbenchChange}
-            onJumpToDatabaseEntity={(collection, id) => {
-              setDbJumpTarget({ collection, id, nonce: Date.now() });
-              setActiveTab('database');
-            }}
-            onJumpToMapFloor={(floorId) => {
-              handleSelectFloor(floorId);
-              setActiveTab('editor');
-            }}
-            onNotice={showNotice}
-          />
-        )}
-        {activeTab === 'dsh' && (
-          <DshCollaborationView
-            project={workbenchProject}
-            officialFingerprint={officialFingerprint}
-            batches={collabState.batches}
-            auditLogs={collabState.auditLogs}
-            stagedExports={collabState.stagedExports}
-            authorizedIntegrations={collabState.authorizedIntegrations}
-            onUpdateBatches={handleUpdateDshBatches}
-            onApproveCommit={handleApproveDshCommit}
-            onJumpToGodotExport={() => setActiveTab('godot')}
-            onRequestExportWithCheck={runWithExportWarning}
-            onNotice={showNotice}
-          />
-        )}
-        {activeTab === 'viewport3d' && (
-          <MagicTowerViewport
-            project={project}
-            databases={workbenchProject.databases}
-            onSelectFloor={handleSelectFloor}
-            onExportSuccess={showNotice}
-            onRequestExportWithCheck={runWithExportWarning}
-            sceneRootRef={sceneRootRef}
-          />
-        )}
-        {activeTab === 'schema' && (
-          <SchemaContractView
-            project={project}
-            workbenchProject={workbenchProject}
-            workbenchValidation={workbenchValidation}
-            unknownFields={unknownFields}
-            onRequestExportWithCheck={runWithExportWarning}
-          />
-        )}
-        {activeTab === 'godot' && (
-          <GodotExportView
-            project={project}
-            workbenchProject={workbenchProject}
-            validation={validation}
-            stagedExports={collabState.stagedExports}
-            authorizedIntegrations={collabState.authorizedIntegrations}
-            onRecordStagedExport={handleRecordStagedExport}
-            onRecordAuthorizedIntegration={handleRecordAuthorizedIntegration}
-            onExportCurrentFloor={handleExportCurrentFloor}
-            onExportAllFloors={handleExportAllFloors}
-            onRequestExportWithCheck={runWithExportWarning}
-            onNotice={showNotice}
-            exporting={exporting}
-          />
-        )}
+        {/* Batch 2: Unified Project Lifecycle + Undo/Redo Bar */}
+        <WorkbenchProjectBar
+          project={workbenchProject}
+          storageId={storageId}
+          linkedFileName={linkedFileName}
+          isDirty={isDirty}
+          saving={saving}
+          lastSavedAt={lastSavedAt}
+          saveError={saveError}
+          autoSaveStatus={autoSaveStatus}
+          canUndo={canUndo(history)}
+          canRedo={canRedo(history)}
+          undoLabel={history.presentMeta.label}
+          redoLabel={history.future[0]?.label}
+          undoCount={history.past.length}
+          redoCount={history.future.length}
+          onUndo={handleUndo}
+          onRedo={handleRedo}
+          onSave={() => void handleSaveProject()}
+          onOpenModal={(tab) => setProjectModal({ open: true, tab })}
+          onGoToExportSettings={() => handleRequestSwitchTab('settings')}
+        />
 
-        {notice && (
-          <div className="pointer-events-none fixed bottom-6 right-6 z-30 bg-[#141b29] border border-amber-500/40 text-amber-100 text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl">
-            {notice}
-          </div>
-        )}
-      </main>
-
-      <ProjectManagerModal
-        open={projectModal.open}
-        initialTab={projectModal.tab}
-        project={workbenchProject}
-        storageId={storageId}
-        sourceKind={sourceKind}
-        linkedFileName={linkedFileName}
-        committedFingerprint={committedFingerprint}
-        lastSavedAt={lastSavedAt}
-        isDirty={isDirty}
-        recentProjects={recentProjects}
-        recentLoadError={recentLoadError}
-        onClose={() => setProjectModal((prev) => ({ ...prev, open: false }))}
-        onCreateNewProject={handleCreateNewProject}
-        onOpenRecentProject={handleOpenRecentProject}
-        onDeleteRecentProject={handleDeleteRecentProject}
-        onOpenFromDiskText={handleOpenFromDiskText}
-        onSaveCurrentBeforeSwitch={handleSaveProject}
-        onSaveAsNewLocal={handleSaveAsNewLocal}
-        onSaveAsDiskFile={handleSaveAsDiskFile}
-        onExportCaContractDiskFile={handleExportCaContractDiskFile}
-        onUpdateProjectMeta={handleUpdateProjectMeta}
-      />
-
-      {floorIdPrompt?.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-lg rounded-xl border border-amber-500/40 bg-[#111622] shadow-2xl overflow-hidden text-xs">
-            <div className="px-5 py-3.5 border-b border-white/10 bg-[#0d111a] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-amber-300">
-                楼层 ID (floor_id) 未填写或格式不标准
-              </h3>
-              <span className="text-[11px] font-mono-tabular text-slate-400">
-                {floorIdPrompt.issues.length} 项提示
-              </span>
-            </div>
-
-            <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
-              <p className="text-slate-300 leading-relaxed">
-                {floorIdPrompt.mode === 'switch_tab'
-                  ? '检测到以下楼层的 floor_id 为空、重复或未按标准命名（小写字母开头，仅含小写字母、数字和下划线，如 floor_01）。切换模块前建议先填写规范，以免影响跨楼层引用或导出。'
-                  : '保存项目时检测到以下楼层的 floor_id 为空、重复或未按标准命名。为空或重复会导致持久化校验与重新载入失败。'}
-              </p>
-
-              <div className="space-y-1.5">
-                {floorIdPrompt.issues.map((issue) => (
-                  <div
-                    key={`${issue.floorIndex}_${issue.floorLevel}`}
-                    className="rounded-lg border border-white/10 bg-[#0a0d14] px-3 py-2 space-y-0.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-100">
-                        {formatFloorTag(issue.floorLevel)} · {issue.floorName || '未命名楼层'}
-                      </span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular ${
-                          issue.kind === 'nonstandard'
-                            ? 'bg-amber-500/20 text-amber-300'
-                            : 'bg-rose-500/20 text-rose-300'
-                        }`}
-                      >
-                        {issue.kind === 'empty'
-                          ? '未填写'
-                          : issue.kind === 'duplicate'
-                          ? 'ID 重复'
-                          : '非标准格式'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-400">{issue.reason}</p>
-                  </div>
-                ))}
+        {storageError && (
+          <div className="bg-wb-danger-soft border-b border-wb-danger-border px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-wb-danger-text shrink-0">
+            <div className="space-y-0.5">
+              <div className="font-semibold">
+                数据源 ({storageError.sourceKey}) 校验未通过，已暂停自动写入以免覆盖原数据：
+              </div>
+              <div className="opacity-90 font-mono-tabular">
+                {storageError.issues.slice(0, 2).map((i) => `[${i.path}] ${i.title}: ${i.detail}`).join(' ｜ ')}
               </div>
             </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-white/10 bg-[#0d111a]">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const first = floorIdPrompt.issues[0];
-                  if (first) {
-                    const targetFloor = workbenchProject.map.floors[first.floorIndex];
-                    if (targetFloor) {
-                      handleSelectFloor(targetFloor.floor_id);
-                    }
-                  }
-                  setActiveTab('editor');
-                  setFloorIdPrompt(null);
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+                onClick={() => setStorageError(null)}
+                className="px-3 py-1.5 rounded border border-wb-danger-border bg-wb-panel hover:bg-wb-hover text-wb-danger-text cursor-pointer whitespace-nowrap"
               >
-                返回地图编辑填写
+                关闭提示
               </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(true)}
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer whitespace-nowrap"
+              >
+                放弃异常缓存并启用默认项目
+              </button>
+            </div>
+          </div>
+        )}
 
-              {floorIdPrompt.mode === 'switch_tab' && (
+        {recoveryBanner && !storageError && (
+          <div className="bg-wb-accent-soft border-b border-wb-accent-border px-6 py-2 flex flex-wrap items-center justify-between gap-3 text-xs text-wb-ink shrink-0">
+            <div>
+              <span className="font-semibold text-wb-accent-text">已恢复上次未保存的工作：</span>
+              <span className="text-wb-ink-2">
+                草稿保存于 {new Date(recoveryBanner.updatedAt).toLocaleString('zh-CN', { hour12: false })}
+                （最后操作：{recoveryBanner.label}）。
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {recoveryBanner.canRevertToSaved && (
+                <button
+                  type="button"
+                  onClick={() => void handleDiscardRecoveryDraft()}
+                  className="px-2.5 py-1 rounded border border-wb-accent-border bg-wb-panel hover:bg-wb-hover text-wb-ink cursor-pointer whitespace-nowrap"
+                >
+                  丢弃草稿并还原上次保存
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleSaveProject()}
+                className="px-3 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg font-semibold cursor-pointer whitespace-nowrap"
+              >
+                立即正式保存
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecoveryBanner(null)}
+                className="px-2.5 py-1 rounded text-wb-accent-text hover:text-wb-ink-strong cursor-pointer whitespace-nowrap"
+              >
+                继续编辑
+              </button>
+            </div>
+          </div>
+        )}
+
+        <main className="relative flex-1 min-h-0 overflow-hidden">
+          {activeTab === 'editor' && (
+            <GridEditorView
+              project={project}
+              workbenchProject={workbenchProject}
+              unknownFieldsCount={unknownFields.length}
+              validation={validation}
+              externalMapFocus={mapFocusTarget}
+              onUpdateProject={handleUpdateMapProject}
+              onCommitWorkbenchChange={commitWorkbenchChange}
+              onSelectFloor={handleSelectFloor}
+              onAddFloor={handleAddFloor}
+              onAddFloorAtLevel={handleAddFloorAtLevel}
+              onDuplicateFloor={handleDuplicateFloor}
+              onDuplicateFloorToLevel={handleDuplicateFloorToLevel}
+              onDeleteFloor={handleDeleteFloor}
+              onResizeGrid={handleResizeGrid}
+              onResetProject={() => setConfirmResetOpen(true)}
+              onJumpToPuzzleWorkspace={(subTab: PuzzleWorkspaceSubTab, targetId?: string) => {
+                setPuzzleWorkspaceJump({ subTab, targetId, nonce: Date.now() });
+                handleRequestSwitchTab('puzzle');
+              }}
+              onNotice={showNotice}
+            />
+          )}
+          {activeTab === 'puzzle' && (
+            <MazePuzzleWorkspaceView
+              project={workbenchProject}
+              externalJumpTarget={puzzleWorkspaceJump}
+              onCommitWorkbenchChange={commitWorkbenchChange}
+              onJumpToMapFocus={(focus) => {
+                if (focus.floorId) {
+                  handleSelectFloor(focus.floorId);
+                }
+                setMapFocusTarget({ ...focus, nonce: Date.now() });
+                setActiveTab('editor');
+              }}
+              onNotice={showNotice}
+            />
+          )}
+          {activeTab === 'database' && (
+            <DatabaseWorkspaceView
+              project={workbenchProject}
+              validation={workbenchValidation}
+              externalJumpTarget={dbJumpTarget}
+              onCommitWorkbenchChange={commitWorkbenchChange}
+              onJumpToMapFloor={(floorId) => {
+                handleSelectFloor(floorId);
+                setActiveTab('editor');
+              }}
+              onNotice={showNotice}
+            />
+          )}
+          {activeTab === 'systems' && (
+            <SystemsWorkspaceView
+              project={workbenchProject}
+              validation={workbenchValidation}
+              onCommitWorkbenchChange={commitWorkbenchChange}
+              onJumpToDatabaseEntity={(collection, id) => {
+                setDbJumpTarget({ collection, id, nonce: Date.now() });
+                setActiveTab('database');
+              }}
+              onJumpToMapFloor={(floorId) => {
+                handleSelectFloor(floorId);
+                setActiveTab('editor');
+              }}
+              onNotice={showNotice}
+            />
+          )}
+          {activeTab === 'dsh' && (
+            <DshCollaborationView
+              project={workbenchProject}
+              officialFingerprint={officialFingerprint}
+              batches={collabState.batches}
+              auditLogs={collabState.auditLogs}
+              stagedExports={collabState.stagedExports}
+              authorizedIntegrations={collabState.authorizedIntegrations}
+              onUpdateBatches={handleUpdateDshBatches}
+              onApproveCommit={handleApproveDshCommit}
+              onJumpToGodotExport={() => setActiveTab('godot')}
+              onRequestExportWithCheck={runWithExportWarning}
+              onNotice={showNotice}
+            />
+          )}
+          {activeTab === 'viewport3d' && (
+            <MagicTowerViewport
+              project={project}
+              databases={workbenchProject.databases}
+              theme={uiSettings.theme}
+              onSelectFloor={handleSelectFloor}
+              onExportSuccess={showNotice}
+              onRequestExportWithCheck={runWithExportWarning}
+              sceneRootRef={sceneRootRef}
+            />
+          )}
+          {activeTab === 'schema' && (
+            <SchemaContractView
+              project={project}
+              workbenchProject={workbenchProject}
+              workbenchValidation={workbenchValidation}
+              unknownFields={unknownFields}
+              onRequestExportWithCheck={runWithExportWarning}
+            />
+          )}
+          {activeTab === 'godot' && (
+            <GodotExportView
+              project={project}
+              workbenchProject={workbenchProject}
+              validation={validation}
+              stagedExports={collabState.stagedExports}
+              authorizedIntegrations={collabState.authorizedIntegrations}
+              onRecordStagedExport={handleRecordStagedExport}
+              onRecordAuthorizedIntegration={handleRecordAuthorizedIntegration}
+              onExportCurrentFloor={handleExportCurrentFloor}
+              onExportAllFloors={handleExportAllFloors}
+              onRequestExportWithCheck={runWithExportWarning}
+              onNotice={showNotice}
+              exporting={exporting}
+            />
+          )}
+          {activeTab === 'settings' && (
+            <SettingsWorkspaceView
+              settings={uiSettings}
+              workbenchProject={workbenchProject}
+              exporting={exporting}
+              onUpdateSettings={handleUpdateUiSettings}
+              onExportProjectJson={handleSaveAsDiskFile}
+              onExportProjectGlbAndJson={handleExportProjectGlbAndJson}
+              onExportDatabaseJson={handleExportDatabaseJson}
+            />
+          )}
+
+          {notice && (
+            <div className="pointer-events-none absolute bottom-6 right-6 z-30 bg-wb-panel border border-wb-accent-border text-wb-ink-strong text-xs font-medium px-4 py-2.5 rounded-lg shadow-xl">
+              {notice}
+            </div>
+          )}
+        </main>
+
+        <ProjectManagerModal
+          open={projectModal.open}
+          initialTab={projectModal.tab}
+          project={workbenchProject}
+          storageId={storageId}
+          sourceKind={sourceKind}
+          linkedFileName={linkedFileName}
+          committedFingerprint={committedFingerprint}
+          lastSavedAt={lastSavedAt}
+          isDirty={isDirty}
+          recentProjects={recentProjects}
+          recentLoadError={recentLoadError}
+          onClose={() => setProjectModal((prev) => ({ ...prev, open: false }))}
+          onCreateNewProject={handleCreateNewProject}
+          onOpenRecentProject={handleOpenRecentProject}
+          onDeleteRecentProject={handleDeleteRecentProject}
+          onOpenFromDiskText={handleOpenFromDiskText}
+          onSaveCurrentBeforeSwitch={handleSaveProject}
+          onUpdateProjectMeta={handleUpdateProjectMeta}
+        />
+
+        {floorIdPrompt?.open && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+            <div className="w-full max-w-lg rounded-xl border border-wb-accent-border bg-wb-panel shadow-2xl overflow-hidden text-xs">
+              <div className="px-5 py-3.5 border-b border-wb-border bg-wb-bar flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-wb-accent-text">
+                  楼层 ID (floor_id) 未填写或格式不标准
+                </h3>
+                <span className="text-[11px] font-mono-tabular text-wb-muted">
+                  {floorIdPrompt.issues.length} 项提示
+                </span>
+              </div>
+
+              <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+                <p className="text-wb-ink-2 leading-relaxed">
+                  {floorIdPrompt.mode === 'switch_tab'
+                    ? '检测到以下楼层的 floor_id 为空、重复或未按标准命名（小写字母开头，仅含小写字母、数字和下划线，如 floor_01）。切换模块前建议先填写规范，以免影响跨楼层引用或导出。'
+                    : '保存项目时检测到以下楼层的 floor_id 为空、重复或未按标准命名。为空或重复会导致持久化校验与重新载入失败。'}
+                </p>
+
+                <div className="space-y-1.5">
+                  {floorIdPrompt.issues.map((issue) => (
+                    <div
+                      key={`${issue.floorIndex}_${issue.floorLevel}`}
+                      className="rounded-lg border border-wb-border bg-wb-well px-3 py-2 space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-wb-ink-strong">
+                          {formatFloorTag(issue.floorLevel)} · {issue.floorName || '未命名楼层'}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono-tabular ${
+                            issue.kind === 'nonstandard'
+                              ? 'bg-wb-accent-soft text-wb-accent-text'
+                              : 'bg-wb-danger-soft text-wb-danger-text'
+                          }`}
+                        >
+                          {issue.kind === 'empty'
+                            ? '未填写'
+                            : issue.kind === 'duplicate'
+                            ? 'ID 重复'
+                            : '非标准格式'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-wb-muted">{issue.reason}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-wb-border bg-wb-bar">
                 <button
                   type="button"
                   onClick={() => {
-                    const target = floorIdPrompt.targetTab;
+                    const first = floorIdPrompt.issues[0];
+                    if (first) {
+                      const targetFloor = workbenchProject.map.floors[first.floorIndex];
+                      if (targetFloor) {
+                        handleSelectFloor(targetFloor.floor_id);
+                      }
+                    }
+                    setActiveTab('editor');
                     setFloorIdPrompt(null);
-                    setActiveTab(target);
                   }}
-                  className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg font-semibold cursor-pointer"
                 >
-                  暂不修改，继续切换
+                  返回地图编辑填写
                 </button>
-              )}
 
-              {floorIdPrompt.mode !== 'switch_tab' &&
-                floorIdPrompt.issues.every((i) => i.kind === 'nonstandard') && (
+                {floorIdPrompt.mode === 'switch_tab' && (
                   <button
                     type="button"
                     onClick={() => {
-                      const prompt = floorIdPrompt;
+                      const target = floorIdPrompt.targetTab;
                       setFloorIdPrompt(null);
-                      if (prompt.mode === 'save_local') {
-                        void executeSaveProjectRecord(workbenchProject);
-                      } else if (prompt.mode === 'save_disk') {
-                        void executeSaveAsDiskFile(workbenchProject, prompt.suggestedName);
-                      }
+                      setActiveTab(target);
                     }}
-                    className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-wb-ink cursor-pointer"
                   >
-                    仍要保存
+                    暂不修改，继续切换
                   </button>
                 )}
 
-              {floorIdPrompt.mode !== 'switch_tab' &&
-                floorIdPrompt.issues.some((i) => i.kind === 'empty' || i.kind === 'duplicate') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const prompt = floorIdPrompt;
-                      const fixed = handleAutoFixEmptyOrInvalidFloorIds(false);
-                      setFloorIdPrompt(null);
-                      if (prompt.mode === 'save_local') {
-                        void executeSaveProjectRecord(fixed);
-                      } else if (prompt.mode === 'save_disk') {
-                        void executeSaveAsDiskFile(fixed, prompt.suggestedName);
-                      }
-                    }}
-                    className="px-3.5 py-1.5 rounded-lg border border-sky-400/35 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 cursor-pointer"
-                  >
-                    按层号填入标准 ID 并保存
-                  </button>
-                )}
+                {floorIdPrompt.mode !== 'switch_tab' &&
+                  floorIdPrompt.issues.every((i) => i.kind === 'nonstandard') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prompt = floorIdPrompt;
+                        setFloorIdPrompt(null);
+                        if (prompt.mode === 'save_local') {
+                          void executeSaveProjectRecord(workbenchProject);
+                        } else if (prompt.mode === 'save_disk') {
+                          void executeSaveAsDiskFile(workbenchProject, prompt.suggestedName);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-wb-ink cursor-pointer"
+                    >
+                      仍要保存
+                    </button>
+                  )}
+
+                {floorIdPrompt.mode !== 'switch_tab' &&
+                  floorIdPrompt.issues.some((i) => i.kind === 'empty' || i.kind === 'duplicate') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prompt = floorIdPrompt;
+                        const fixed = handleAutoFixEmptyOrInvalidFloorIds(false);
+                        setFloorIdPrompt(null);
+                        if (prompt.mode === 'save_local') {
+                          void executeSaveProjectRecord(fixed);
+                        } else if (prompt.mode === 'save_disk') {
+                          void executeSaveAsDiskFile(fixed, prompt.suggestedName);
+                        }
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg border border-wb-info-border bg-wb-info-soft hover:bg-wb-hover-strong text-wb-info-text cursor-pointer"
+                    >
+                      按层号填入标准 ID 并保存
+                    </button>
+                  )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <ExportWarningModal
-        open={Boolean(pendingExportWarning)}
-        exportLabel={pendingExportWarning?.label ?? ''}
-        issues={pendingExportWarning?.issues ?? []}
-        busy={exportWarningBusy}
-        onCancel={() => {
-          setPendingExportWarning(null);
-          showNotice('已取消导出，请修正提示问题后重试');
-        }}
-        onForceExport={() => void handleConfirmForceExport()}
-      />
+        <ExportWarningModal
+          open={Boolean(pendingExportWarning)}
+          exportLabel={pendingExportWarning?.label ?? ''}
+          issues={pendingExportWarning?.issues ?? []}
+          busy={exportWarningBusy}
+          onCancel={() => {
+            setPendingExportWarning(null);
+            showNotice('已取消导出，请修正提示问题后重试');
+          }}
+          onForceExport={() => void handleConfirmForceExport()}
+        />
+
+        <ConfirmActionModal
+          open={confirmResetOpen}
+          title="确认放弃异常缓存并重置为默认项目？"
+          description="即将用默认示例项目覆盖当前本地存储中的项目记录。"
+          consequences={[
+            '当前本地缓存中的所有地图、数据库与未导出改动将被重置。',
+            '此操作会立即写入本地项目库并清空当前撤销/重做历史。',
+          ]}
+          confirmLabel="确认重置默认项目"
+          onCancel={() => setConfirmResetOpen(false)}
+          onConfirm={() => {
+            setConfirmResetOpen(false);
+            void handleResetProject();
+          }}
+        />
     </div>
   );
 }

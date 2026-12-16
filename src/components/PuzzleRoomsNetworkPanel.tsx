@@ -34,6 +34,7 @@ import {
   SpecialAreaGroup,
 } from '../workbench/types';
 import { ExternalMapFocusRequest } from './GridEditorView';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 type RoomConnectionKind = RoomAreaConnection['connection_kind'];
 
@@ -87,6 +88,13 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
     origY: number;
   } | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'area_group'; id: string; name: string }
+    | { kind: 'room_connection'; id: string; name: string }
+    | { kind: 'room'; id: string; name: string }
+    | { kind: 'entrance_exit'; roomId: string; eeId: string; name: string }
+    | null
+  >(null);
 
   const visibleRooms = useMemo(
     () =>
@@ -250,15 +258,15 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
     : null;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[310px_1fr_410px] gap-4 h-full min-h-0">
+    <div className="grid grid-cols-1 @[1240px]:grid-cols-[310px_1fr_410px] gap-4 h-full min-h-0">
       {/* Left: Room List + Multi-Room Special Area Groups */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">房间与特殊空间 ({pd.rooms.length})</h2>
+          <h2 className="text-sm font-semibold text-wb-ink-strong">房间与特殊空间 ({pd.rooms.length})</h2>
           <button
             type="button"
             onClick={handleCreateRoom}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>新建房间</span>
@@ -268,7 +276,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
         <select
           value={floorFilter}
           onChange={(e) => setFloorFilter(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-xs text-slate-200"
+          className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-xs text-wb-ink-2"
         >
           <option value="all">显示全部楼层 ({pd.rooms.length})</option>
           {project.map.floors.map((fl) => (
@@ -279,7 +287,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
         </select>
 
         {visibleRooms.length === 0 ? (
-          <p className="text-xs text-slate-500 py-3">
+          <p className="text-xs text-wb-dim py-3">
             当前筛选范围内暂无特殊房间。可点击「新建房间」或在地图编辑器的「房间」标签直接框选建房。
           </p>
         ) : (
@@ -295,8 +303,8 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                   onClick={() => setSelectedRoomId(rm.id)}
                   className={`w-full text-left p-2 rounded-lg border text-xs space-y-1 cursor-pointer ${
                     isSel
-                      ? 'bg-sky-500/15 border-sky-400 text-white'
-                      : 'bg-[#0a0d14] border-white/8 text-slate-300 hover:border-white/20'
+                      ? 'bg-wb-info-soft border-wb-info-border text-wb-info-text'
+                      : 'bg-wb-well border-wb-border-subtle text-wb-ink-3 hover:border-wb-border-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -305,7 +313,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                       {statusMeta.label}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                  <div className="text-[11px] text-wb-muted flex items-center justify-between">
                     <span>
                       {fl ? formatFloorTag(fl.floor_level) : rm.floor_id} · {ROOM_CATEGORY_LABELS[rm.room_type]}
                     </span>
@@ -318,16 +326,16 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
         )}
 
         {/* Multi-Room Special Area Groups */}
-        <div className="pt-3 border-t border-white/10 space-y-2">
+        <div className="pt-3 border-t border-wb-border space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-purple-400" />
+            <h3 className="text-xs font-semibold text-wb-ink-2 flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-wb-purple-text" />
               <span>连续特殊区域群 / 任务区 ({pd.area_groups.length})</span>
             </h3>
             <button
               type="button"
               onClick={handleCreateAreaGroup}
-              className="px-2 py-0.5 rounded bg-purple-500/20 hover:bg-purple-500/30 text-[11px] text-purple-200 cursor-pointer"
+              className="px-2 py-0.5 rounded bg-wb-purple-soft hover:bg-wb-purple-soft text-[11px] text-wb-purple-text cursor-pointer"
             >
               + 区域群
             </button>
@@ -341,15 +349,15 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                 onClick={() => setSelectedAreaGroupId(ag.id)}
                 className={`w-full text-left px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer ${
                   ag.id === selectedAreaGroupId
-                    ? 'bg-purple-500/18 border-purple-400 text-purple-100'
-                    : 'bg-[#0a0d14] border-white/8 text-slate-300 hover:border-white/20'
+                    ? 'bg-wb-purple-soft border-wb-purple-border text-wb-purple-text'
+                    : 'bg-wb-well border-wb-border-subtle text-wb-ink-3 hover:border-wb-border-strong'
                 }`}
               >
                 <div className="flex items-center justify-between">
                   <span className="font-medium truncate">{ag.name}</span>
-                  <span className="text-[10px] text-slate-400">{ag.room_ids.length} 房</span>
+                  <span className="text-[10px] text-wb-muted">{ag.room_ids.length} 房</span>
                 </div>
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[10px] text-wb-muted">
                   {ag.is_circular ? '环形回环区域' : '连续特殊区域'} · {ag.quest_ids.length} 任务
                 </div>
               </button>
@@ -357,7 +365,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
           </div>
 
           {selectedAreaGroup && (
-            <div className="bg-[#0a0d14] border border-purple-500/30 rounded-lg p-2.5 space-y-2 text-xs">
+            <div className="bg-wb-well border border-wb-purple-border rounded-lg p-2.5 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
@@ -374,27 +382,23 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                       { label: '编辑特殊区域群', scope: 'project', coalesceKey: `ag_${selectedAreaGroup.id}` }
                     )
                   }
-                  className="flex-1 px-2 py-1 rounded bg-[#111622] border border-white/12 text-white"
+                  className="flex-1 px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                 />
                 <button
                   type="button"
-                  onClick={() => {
-                    onCommitWorkbenchChange(
-                      (prev) =>
-                        updatePuzzleDesignData(prev, (cur) => ({
-                          ...cur,
-                          area_groups: cur.area_groups.filter((g) => g.id !== selectedAreaGroup.id),
-                        })),
-                      { label: `删除特殊区域群 ${selectedAreaGroup.id}`, scope: 'project' }
-                    );
-                    setSelectedAreaGroupId(null);
-                  }}
-                  className="p-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer"
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: 'area_group',
+                      id: selectedAreaGroup.id,
+                      name: selectedAreaGroup.name,
+                    })
+                  }
+                  className="p-1 rounded bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <label className="flex items-center gap-2 text-slate-300 cursor-pointer">
+              <label className="flex items-center gap-2 text-wb-ink-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={selectedAreaGroup.is_circular}
@@ -434,7 +438,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                     { label: '编辑区域通行规则', scope: 'project', coalesceKey: `ag_tr_${selectedAreaGroup.id}` }
                   )
                 }
-                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white text-[11px]"
+                className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink-strong text-[11px]"
               />
               <textarea
                 rows={2}
@@ -454,7 +458,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                     { label: '编辑区域群条件说明', scope: 'project', coalesceKey: `ag_n_${selectedAreaGroup.id}` }
                   )
                 }
-                className="w-full px-2 py-1 rounded bg-[#111622] border border-white/12 text-white text-[11px]"
+                className="w-full px-2 py-1 rounded bg-wb-panel border border-wb-border text-wb-ink-strong text-[11px]"
               />
             </div>
           )}
@@ -462,11 +466,11 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
       </aside>
 
       {/* Center: Draggable Interactive Room Topology Network */}
-      <section className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-[480px]">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+      <section className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-[480px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-wb-border pb-2.5">
           <div>
-            <h2 className="text-sm font-semibold text-white">房间连通与跨区拓扑网络</h2>
-            <p className="text-[11px] text-slate-400">
+            <h2 className="text-sm font-semibold text-wb-ink-strong">房间连通与跨区拓扑网络</h2>
+            <p className="text-[11px] text-wb-muted">
               拖拽房间节点排布结构，点击「建立连接」点选起终点建立相邻门、单向路、传送、钥匙锁、状态通路或旋转对位关系。
             </p>
           </div>
@@ -475,7 +479,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
               <button
                 type="button"
                 onClick={() => setConnectSourceRoomId(null)}
-                className="px-3 py-1.5 rounded bg-sky-500 text-slate-950 text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded bg-wb-info-solid text-white text-xs font-semibold cursor-pointer"
               >
                 取消连接（正在选择目标房间...）
               </button>
@@ -489,7 +493,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                     onNotice(`已选起点房间「${selectedRoom.name}」，请点击拓扑图中的目标房间`);
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-sky-500/20 hover:bg-sky-500/30 disabled:opacity-40 text-sky-200 text-xs font-medium cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-wb-info-soft hover:bg-wb-info-soft disabled:opacity-40 text-wb-info-text text-xs font-medium cursor-pointer"
               >
                 <Link2 className="w-3.5 h-3.5" />
                 <span>从当前房间连线</span>
@@ -503,7 +507,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
           onMouseMove={handleCanvasMouseMove}
           onMouseUp={() => setDraggingNode(null)}
           onMouseLeave={() => setDraggingNode(null)}
-          className="relative flex-1 min-h-[380px] rounded-lg border border-white/10 bg-[#070a0f] overflow-auto select-none"
+          className="relative flex-1 min-h-[380px] rounded-lg border border-wb-border bg-wb-well overflow-auto select-none"
         >
           <div className="relative min-w-[920px] min-h-[560px]">
             <svg className="absolute inset-0 w-full h-full pointer-events-none">
@@ -589,19 +593,19 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                   }}
                   className={`absolute w-[176px] rounded-lg border px-3 py-2 cursor-move transition-colors ${
                     isConnectSrc
-                      ? 'bg-sky-500/25 border-sky-300 shadow-lg'
+                      ? 'bg-wb-info-soft border-wb-info-border shadow-lg'
                       : isSel
-                      ? 'bg-[#172136] border-amber-400 shadow-lg'
-                      : 'bg-[#111622]/95 border-white/15 hover:border-white/35'
+                      ? 'bg-wb-hover-strong border-wb-accent-border shadow-lg'
+                      : 'bg-wb-panel/95 border-wb-border-strong hover:border-wb-border-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5 text-xs">
-                    <span className="font-semibold text-white truncate">{rm.name}</span>
-                    <span className="font-mono-tabular text-[10px] text-amber-300 shrink-0">
+                    <span className="font-semibold text-wb-ink-strong truncate">{rm.name}</span>
+                    <span className="font-mono-tabular text-[10px] text-wb-accent-text shrink-0">
                       {fl ? formatFloorTag(fl.floor_level) : rm.floor_id}
                     </span>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-wb-muted">
                     <span>{ROOM_CATEGORY_LABELS[rm.room_type]}</span>
                     <span>{rm.camera_view === 'side_view' ? '平视' : rm.camera_view === 'top_down' ? '俯视' : rm.camera_view}</span>
                   </div>
@@ -612,14 +616,14 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
         </div>
 
         {/* Connections List & Selected Connection Editor */}
-        <div className="bg-[#0a0d14] border border-white/10 rounded-lg p-3 space-y-2 text-xs">
-          <div className="flex items-center justify-between text-slate-300 font-medium">
+        <div className="bg-wb-well border border-wb-border rounded-lg p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between text-wb-ink-3 font-medium">
             <span>房间连通边清单 ({pd.room_connections.length})</span>
           </div>
           {pd.room_connections.length === 0 ? (
-            <p className="text-[11px] text-slate-500">暂无房间连接边，请选中房间后点击「从当前房间连线」。</p>
+            <p className="text-[11px] text-wb-dim">暂无房间连接边，请选中房间后点击「从当前房间连线」。</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-2">
               <div className="space-y-1 max-h-[120px] overflow-y-auto pr-1">
                 {pd.room_connections.map((c) => {
                   const rFrom = pd.rooms.find((r) => r.id === c.from_room_id);
@@ -631,15 +635,15 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                       onClick={() => setSelectedConnectionId(c.id)}
                       className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded border text-left cursor-pointer ${
                         c.id === selectedConnectionId
-                          ? 'bg-amber-500/15 border-amber-400 text-amber-100'
-                          : 'bg-[#111622] border-white/8 text-slate-300'
+                          ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                          : 'bg-wb-panel border-wb-border-subtle text-wb-ink-3'
                       }`}
                     >
                       <span className="truncate">
-                        {rFrom?.name ?? c.from_room_id} <ArrowRight className="w-3 h-3 inline text-sky-400" />{' '}
+                        {rFrom?.name ?? c.from_room_id} <ArrowRight className="w-3 h-3 inline text-wb-info-text" />{' '}
                         {rTo?.name ?? c.to_room_id}
                       </span>
-                      <span className="text-[10px] text-slate-400 shrink-0">
+                      <span className="text-[10px] text-wb-muted shrink-0">
                         {CONNECTION_KIND_LABELS[c.connection_kind]}
                       </span>
                     </button>
@@ -648,7 +652,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
               </div>
 
               {selectedConnection && (
-                <div className="bg-[#111622] border border-white/10 rounded p-2 space-y-1.5">
+                <div className="bg-wb-panel border border-wb-border rounded p-2 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <select
                       value={selectedConnection.connection_kind}
@@ -666,7 +670,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           { label: '修改房间连接类型', scope: 'project' }
                         )
                       }
-                      className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {(Object.keys(CONNECTION_KIND_LABELS) as RoomConnectionKind[]).map((ck) => (
                         <option key={ck} value={ck}>
@@ -676,26 +680,20 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                     </select>
                     <button
                       type="button"
-                      onClick={() => {
-                        onCommitWorkbenchChange(
-                          (prev) =>
-                            updatePuzzleDesignData(prev, (cur) => ({
-                              ...cur,
-                              room_connections: cur.room_connections.filter(
-                                (x) => x.id !== selectedConnection.id
-                              ),
-                            })),
-                          { label: '删除房间连接', scope: 'project' }
-                        );
-                        setSelectedConnectionId(null);
-                      }}
-                      className="p-1 rounded bg-rose-500/15 text-rose-300 cursor-pointer"
+                      onClick={() =>
+                        setPendingDelete({
+                          kind: 'room_connection',
+                          id: selectedConnection.id,
+                          name: CONNECTION_KIND_LABELS[selectedConnection.connection_kind],
+                        })
+                      }
+                      className="p-1 rounded bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                   <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-1 text-slate-300 cursor-pointer">
+                    <label className="flex items-center gap-1 text-wb-ink-3 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={selectedConnection.bidirectional}
@@ -735,7 +733,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           { label: '编辑连接条件', scope: 'project', coalesceKey: `rc_${selectedConnection.id}` }
                         )
                       }
-                      className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white text-[11px]"
+                      className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong text-[11px]"
                     />
                   </div>
                 </div>
@@ -746,18 +744,18 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
       </section>
 
       {/* Right: Full Room Property & Contained Entities & Rules Inspector */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
         {!selectedRoom ? (
-          <div className="text-slate-400 space-y-2">
-            <Compass className="w-6 h-6 text-slate-500" />
+          <div className="text-wb-muted space-y-2">
+            <Compass className="w-6 h-6 text-wb-dim" />
             <p>请在左侧或中间拓扑图选择房间，或点击「新建房间」开始定义特殊空间、视角与规则。</p>
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="flex items-center justify-between border-b border-wb-border pb-2.5">
               <div>
-                <h3 className="text-sm font-semibold text-white">{selectedRoom.name}</h3>
-                <span className="font-mono-tabular text-[11px] text-sky-300">{selectedRoom.id}</span>
+                <h3 className="text-sm font-semibold text-wb-ink-strong">{selectedRoom.name}</h3>
+                <span className="font-mono-tabular text-[11px] text-wb-info-text">{selectedRoom.id}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <button
@@ -770,7 +768,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                       rightTab: 'room',
                     })
                   }
-                  className="flex items-center gap-1 px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200 cursor-pointer"
+                  className="flex items-center gap-1 px-2 py-1 rounded bg-wb-info-soft hover:bg-wb-info-soft text-wb-info-text cursor-pointer"
                 >
                   <MapPin className="w-3.5 h-3.5" />
                   <span>地图定位</span>
@@ -779,15 +777,21 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                   type="button"
                   title="复制房间"
                   onClick={() => handleDuplicateRoom(selectedRoom)}
-                  className="p-1.5 rounded bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
+                  className="p-1.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-3 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   title="删除房间"
-                  onClick={() => handleDeleteRoom(selectedRoom.id)}
-                  className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: 'room',
+                      id: selectedRoom.id,
+                      name: selectedRoom.name,
+                    })
+                  }
+                  className="p-1.5 rounded bg-wb-danger-soft hover:bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -795,21 +799,21 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>房间名称</span>
                 <input
                   type="text"
                   value={selectedRoom.name}
                   onChange={(e) => updateRoom(selectedRoom.id, { name: e.target.value })}
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 />
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>所在楼层</span>
                 <select
                   value={selectedRoom.floor_id}
                   onChange={(e) => updateRoom(selectedRoom.id, { floor_id: e.target.value })}
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {project.map.floors.map((fl) => (
                     <option key={fl.floor_id} value={fl.floor_id}>
@@ -821,12 +825,12 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>房间类型 (room_type)</span>
                 <select
                   value={selectedRoom.room_type}
                   onChange={(e) => updateRoom(selectedRoom.id, { room_type: e.target.value as RoomCategory })}
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(ROOM_CATEGORY_LABELS) as RoomCategory[]).map((rk) => (
                     <option key={rk} value={rk}>
@@ -835,14 +839,14 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                   ))}
                 </select>
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>视角设置 (camera_view)</span>
                 <select
                   value={selectedRoom.camera_view}
                   onChange={(e) =>
                     updateRoom(selectedRoom.id, { camera_view: e.target.value as RoomCameraView })
                   }
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(CAMERA_VIEW_LABELS) as RoomCameraView[]).map((cv) => (
                     <option key={cv} value={cv}>
@@ -854,14 +858,14 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>设计状态</span>
                 <select
                   value={selectedRoom.design_status}
                   onChange={(e) =>
                     updateRoom(selectedRoom.id, { design_status: e.target.value as DesignDocStatus })
                   }
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(DESIGN_STATUS_LABELS) as DesignDocStatus[]).map((ds) => (
                     <option key={ds} value={ds}>
@@ -870,14 +874,14 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                   ))}
                 </select>
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>所属连续区域群</span>
                 <select
                   value={selectedRoom.area_group_id ?? ''}
                   onChange={(e) =>
                     updateRoom(selectedRoom.id, { area_group_id: e.target.value || undefined })
                   }
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   <option value="">独立房间</option>
                   {pd.area_groups.map((ag) => (
@@ -890,9 +894,9 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
             </div>
 
             {containedInSelected && (
-              <div className="bg-[#0a0d14] border border-white/10 rounded-lg p-2.5 space-y-1">
-                <div className="text-slate-300 font-medium">包含对象实时读取</div>
-                <p className="text-[11px] text-slate-400">
+              <div className="bg-wb-well border border-wb-border rounded-lg p-2.5 space-y-1">
+                <div className="text-wb-ink-3 font-medium">包含对象实时读取</div>
+                <p className="text-[11px] text-wb-muted">
                   怪物 ({containedInSelected.monsters.length}) · 机关 ({containedInSelected.gimmicks.length}) ·
                   门/箱/梯/道具 ({containedInSelected.doorsAndChests.length})
                 </p>
@@ -900,9 +904,9 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
             )}
 
             {/* Entrances / Exits / Doors */}
-            <div className="bg-[#0a0d14] border border-white/10 rounded-lg p-2.5 space-y-2">
+            <div className="bg-wb-well border border-wb-border rounded-lg p-2.5 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-slate-300 font-medium">
+                <span className="text-wb-ink-3 font-medium">
                   出入口与门控 ({selectedRoom.entrances_exits.length})
                 </span>
                 <button
@@ -918,13 +922,13 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                       entrances_exits: [...selectedRoom.entrances_exits, ee],
                     });
                   }}
-                  className="text-sky-300 hover:underline cursor-pointer"
+                  className="text-wb-info-text hover:underline cursor-pointer"
                 >
                   + 新增出入口
                 </button>
               </div>
               {selectedRoom.entrances_exits.map((ee) => (
-                <div key={ee.id} className="bg-[#111622] border border-white/8 rounded p-2 space-y-1.5">
+                <div key={ee.id} className="bg-wb-panel border border-wb-border-subtle rounded p-2 space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     <input
                       type="text"
@@ -936,7 +940,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           ),
                         })
                       }
-                      className="flex-1 px-2 py-0.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="flex-1 px-2 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                     <select
                       value={ee.passage_rule}
@@ -952,7 +956,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           ),
                         })
                       }
-                      className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/12 text-sky-200"
+                      className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-info-text"
                     >
                       <option value="open">自由通行</option>
                       <option value="one_way_in">单向进</option>
@@ -964,11 +968,14 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                     <button
                       type="button"
                       onClick={() =>
-                        updateRoom(selectedRoom.id, {
-                          entrances_exits: selectedRoom.entrances_exits.filter((x) => x.id !== ee.id),
+                        setPendingDelete({
+                          kind: 'entrance_exit',
+                          roomId: selectedRoom.id,
+                          eeId: ee.id,
+                          name: ee.label,
                         })
                       }
-                      className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                      className="text-wb-dim hover:text-wb-danger-text cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -985,7 +992,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           ),
                         })
                       }
-                      className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-300 text-[11px]"
+                      className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-3 text-[11px]"
                     >
                       <option value="">无需钥匙</option>
                       {keyItems.map((it) => (
@@ -1005,7 +1012,7 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                           ),
                         })
                       }
-                      className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-300 text-[11px]"
+                      className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-3 text-[11px]"
                     >
                       <option value="">无解锁机关</option>
                       {allGimmicks.map((item) => (
@@ -1019,50 +1026,50 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
               ))}
             </div>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>首次进入提示文本 (first_enter_hint)</span>
               <textarea
                 rows={2}
                 value={selectedRoom.first_enter_hint}
                 onChange={(e) => updateRoom(selectedRoom.id, { first_enter_hint: e.target.value })}
-                className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>完成条件 (completion_condition)</span>
               <input
                 type="text"
                 value={selectedRoom.completion_condition}
                 onChange={(e) => updateRoom(selectedRoom.id, { completion_condition: e.target.value })}
-                className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>重置规则 (reset_rule)</span>
                 <input
                   type="text"
                   value={selectedRoom.reset_rule}
                   onChange={(e) => updateRoom(selectedRoom.id, { reset_rule: e.target.value })}
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 />
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>奖励规则 (reward_rule)</span>
                 <input
                   type="text"
                   value={selectedRoom.reward_rule}
                   onChange={(e) => updateRoom(selectedRoom.id, { reward_rule: e.target.value })}
-                  className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 />
               </label>
             </div>
 
             {allQuests.length > 0 && (
               <div className="space-y-1">
-                <span className="text-slate-400">关联剧情/任务 ({selectedRoom.quest_ids.length})</span>
+                <span className="text-wb-muted">关联剧情/任务 ({selectedRoom.quest_ids.length})</span>
                 <div className="flex flex-wrap gap-1">
                   {allQuests.map((q) => {
                     const active = selectedRoom.quest_ids.includes(q.id);
@@ -1078,8 +1085,8 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
                         }}
                         className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
                           active
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                            : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                            ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                            : 'bg-wb-well border-wb-border text-wb-muted'
                         }`}
                       >
                         {q.name}
@@ -1090,18 +1097,79 @@ export const PuzzleRoomsNetworkPanel: React.FC<PuzzleRoomsNetworkPanelProps> = (
               </div>
             )}
 
-            <label className="block text-slate-400 space-y-1">
+            <label className="block text-wb-muted space-y-1">
               <span>备注说明 (notes)</span>
               <textarea
                 rows={3}
                 value={selectedRoom.notes}
                 onChange={(e) => updateRoom(selectedRoom.id, { notes: e.target.value })}
-                className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
               />
             </label>
           </>
         )}
       </aside>
+
+      <ConfirmActionModal
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === 'room'
+            ? `删除房间「${pendingDelete.name}」`
+            : pendingDelete?.kind === 'area_group'
+            ? `删除特殊区域群「${pendingDelete.name}」`
+            : pendingDelete?.kind === 'room_connection'
+            ? `删除房间连接「${pendingDelete.name}」`
+            : `移除出入口「${pendingDelete?.name ?? ''}」`
+        }
+        description="即将移除该房间网络配置项，是否确认继续？"
+        consequences={[
+          pendingDelete?.kind === 'room'
+            ? '该房间涂抹区域、出入口配置以及所有与该房间相连的拓扑边和区域群成员引用均会被同步清理。'
+            : pendingDelete?.kind === 'area_group'
+            ? '连续特殊区域群规则会被删除，下属房间将保留为独立房间。'
+            : pendingDelete?.kind === 'room_connection'
+            ? '两个房间之间的拓扑连接边及开启条件说明将被移除。'
+            : '该出入口与门控规则条目将被移除。',
+          '支持通过 Ctrl+Z 撤销恢复。',
+        ]}
+        confirmLabel="确认删除"
+        tone="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'room') {
+            handleDeleteRoom(pendingDelete.id);
+          } else if (pendingDelete.kind === 'area_group') {
+            onCommitWorkbenchChange(
+              (prev) =>
+                updatePuzzleDesignData(prev, (cur) => ({
+                  ...cur,
+                  area_groups: cur.area_groups.filter((g) => g.id !== pendingDelete.id),
+                })),
+              { label: `删除特殊区域群 ${pendingDelete.id}`, scope: 'project' }
+            );
+            setSelectedAreaGroupId(null);
+          } else if (pendingDelete.kind === 'room_connection') {
+            onCommitWorkbenchChange(
+              (prev) =>
+                updatePuzzleDesignData(prev, (cur) => ({
+                  ...cur,
+                  room_connections: cur.room_connections.filter((x) => x.id !== pendingDelete.id),
+                })),
+              { label: '删除房间连接', scope: 'project' }
+            );
+            setSelectedConnectionId(null);
+          } else if (pendingDelete.kind === 'entrance_exit') {
+            const rm = pd.rooms.find((r) => r.id === pendingDelete.roomId);
+            if (rm) {
+              updateRoom(rm.id, {
+                entrances_exits: rm.entrances_exits.filter((x) => x.id !== pendingDelete.eeId),
+              });
+            }
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

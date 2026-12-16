@@ -24,6 +24,7 @@ import {
   DesignDocStatus,
   DesignNoteEntry,
 } from '../workbench/types';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 const NOTE_CATEGORY_LABELS: Record<DesignNoteEntry['category'], string> = {
   puzzle: '谜题设计文档',
@@ -84,6 +85,11 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
         ? initialTargetId
         : pd.combat_docs[0]?.id ?? null
   );
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'design_note' | 'combat_doc';
+    id: string;
+    title: string;
+  } | null>(null);
 
   const filteredNotes = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -217,17 +223,17 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[320px_1fr] gap-4 h-full min-h-0">
+    <div className="grid grid-cols-1 @[1240px]:grid-cols-[320px_1fr] gap-4 h-full min-h-0">
       {/* Left: Section Switcher, Search/Status Filter, Document List */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
-        <div className="grid grid-cols-2 gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
+        <div className="grid grid-cols-2 gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
           <button
             type="button"
             onClick={() => setDocSection('design_notes')}
             className={`flex items-center justify-center gap-1 py-1.5 rounded font-medium cursor-pointer ${
               docSection === 'design_notes'
-                ? 'bg-amber-500 text-slate-950 font-semibold'
-                : 'text-slate-300'
+                ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                : 'text-wb-ink-3'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -238,8 +244,8 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
             onClick={() => setDocSection('combat_docs')}
             className={`flex items-center justify-center gap-1 py-1.5 rounded font-medium cursor-pointer ${
               docSection === 'combat_docs'
-                ? 'bg-rose-500 text-slate-950 font-semibold'
-                : 'text-slate-300'
+                ? 'bg-rose-600 text-white font-semibold'
+                : 'text-wb-ink-3'
             }`}
           >
             <Swords className="w-3.5 h-3.5" />
@@ -249,19 +255,19 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
 
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2" />
+            <Search className="w-3.5 h-3.5 text-wb-dim absolute left-2.5 top-2" />
             <input
               type="text"
               placeholder="筛选标题、分类或说明..."
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              className="w-full pl-8 pr-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+              className="w-full pl-8 pr-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as DesignDocStatus | 'all')}
-            className="px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-200"
+            className="px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-2"
           >
             <option value="all">全部状态</option>
             {(Object.keys(DESIGN_STATUS_LABELS) as DesignDocStatus[]).map((ds) => (
@@ -275,7 +281,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
         <button
           type="button"
           onClick={docSection === 'design_notes' ? handleCreateDesignNote : handleCreateCombatDoc}
-          className="flex items-center justify-center gap-1 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+          className="flex items-center justify-center gap-1 py-1.5 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg font-semibold cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>{docSection === 'design_notes' ? '新建设计资料文档' : '新建战斗/技能设计记录'}</span>
@@ -284,7 +290,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
         <div className="space-y-1.5 overflow-y-auto pr-1 flex-1">
           {docSection === 'design_notes' ? (
             filteredNotes.length === 0 ? (
-              <p className="text-slate-500 py-3">暂无设计资料记录。</p>
+              <p className="text-wb-dim py-3">暂无设计资料记录。</p>
             ) : (
               filteredNotes.map((n) => {
                 const stMeta = DESIGN_STATUS_LABELS[n.design_status];
@@ -295,8 +301,8 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                     onClick={() => setSelectedNoteId(n.id)}
                     className={`w-full text-left p-2.5 rounded-lg border space-y-1 cursor-pointer ${
                       n.id === selectedNoteId
-                        ? 'bg-amber-500/15 border-amber-400 text-white'
-                        : 'bg-[#0a0d14] border-white/8 text-slate-300'
+                        ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                        : 'bg-wb-well border-wb-border-subtle text-wb-ink-3'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -305,7 +311,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                         {stMeta.label}
                       </span>
                     </div>
-                    <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                    <div className="text-[10px] text-wb-muted flex items-center justify-between">
                       <span>{NOTE_CATEGORY_LABELS[n.category]}</span>
                       <span className="font-mono-tabular">{n.id}</span>
                     </div>
@@ -314,7 +320,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
               })
             )
           ) : filteredCombatDocs.length === 0 ? (
-            <p className="text-slate-500 py-3">暂无战斗与技能设计记录。</p>
+            <p className="text-wb-dim py-3">暂无战斗与技能设计记录。</p>
           ) : (
             filteredCombatDocs.map((c) => {
               const stMeta = DESIGN_STATUS_LABELS[c.design_status];
@@ -325,8 +331,8 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   onClick={() => setSelectedCombatDocId(c.id)}
                   className={`w-full text-left p-2.5 rounded-lg border space-y-1 cursor-pointer ${
                     c.id === selectedCombatDocId
-                      ? 'bg-rose-500/15 border-rose-400 text-white'
-                      : 'bg-[#0a0d14] border-white/8 text-slate-300'
+                      ? 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
+                      : 'bg-wb-well border-wb-border-subtle text-wb-ink-3'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -335,7 +341,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                       {stMeta.label}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                  <div className="text-[10px] text-wb-muted flex items-center justify-between">
                     <span>{COMBAT_DOC_TYPE_LABELS[c.doc_kind]}</span>
                     <span className="font-mono-tabular">{c.id}</span>
                   </div>
@@ -347,19 +353,19 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
       </aside>
 
       {/* Right: Structured Document Editor */}
-      <section className="bg-[#111622] border border-white/10 rounded-xl p-5 overflow-y-auto space-y-4 text-xs">
+      <section className="bg-wb-panel border border-wb-border rounded-xl p-5 overflow-y-auto space-y-4 text-xs">
         {docSection === 'design_notes' ? (
           !selectedNote ? (
-            <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-slate-500 space-y-2">
-              <FileText className="w-7 h-7 text-slate-600" />
+            <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-wb-dim space-y-2">
+              <FileText className="w-7 h-7 text-wb-dim" />
               <p>选择或新建一篇设计资料文档，沉淀参考作品、设计目的、教学目标、规则与待讨论/待补充状态。</p>
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-wb-border pb-3">
                 <div>
-                  <h2 className="text-base font-semibold text-white">{selectedNote.title}</h2>
-                  <span className="font-mono-tabular text-[11px] text-amber-300">{selectedNote.id}</span>
+                  <h2 className="text-base font-semibold text-wb-ink-strong">{selectedNote.title}</h2>
+                  <span className="font-mono-tabular text-[11px] text-wb-accent-text">{selectedNote.id}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <button
@@ -376,42 +382,38 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                       );
                       setSelectedNoteId(copy.id);
                     }}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 hover:bg-white/12 text-slate-300 cursor-pointer"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-3 cursor-pointer"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>复制</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onCommitWorkbenchChange(
-                        (prev) =>
-                          updatePuzzleDesignData(prev, (cur) => ({
-                            ...cur,
-                            design_notes: cur.design_notes.filter((n) => n.id !== selectedNote.id),
-                          })),
-                        { label: `删除设计资料 ${selectedNote.title}`, scope: 'project' }
-                      );
-                      setSelectedNoteId(null);
-                    }}
-                    className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                    onClick={() =>
+                      setPendingDelete({
+                        kind: 'design_note',
+                        id: selectedNote.id,
+                        title: selectedNote.title,
+                      })
+                    }
+                    className="p-1.5 rounded bg-wb-danger-soft hover:bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <label className="text-slate-400 space-y-1">
+              <div className="grid grid-cols-1 @[768px]:grid-cols-3 gap-3">
+                <label className="text-wb-muted space-y-1">
                   <span>资料标题</span>
                   <input
                     type="text"
                     value={selectedNote.title}
                     onChange={(e) => updateNote(selectedNote.id, { title: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   />
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>资料分类 (category)</span>
                   <select
                     value={selectedNote.category}
@@ -420,7 +422,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                         category: e.target.value as DesignNoteEntry['category'],
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     {(Object.keys(NOTE_CATEGORY_LABELS) as DesignNoteEntry['category'][]).map((cat) => (
                       <option key={cat} value={cat}>
@@ -429,7 +431,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                     ))}
                   </select>
                 </label>
-                <label className="text-slate-400 space-y-1">
+                <label className="text-wb-muted space-y-1">
                   <span>状态标记 (design_status)</span>
                   <select
                     value={selectedNote.design_status}
@@ -438,7 +440,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                         design_status: e.target.value as DesignDocStatus,
                       })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     {(Object.keys(DESIGN_STATUS_LABELS) as DesignDocStatus[]).map((ds) => (
                       <option key={ds} value={ds}>
@@ -450,7 +452,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
               </div>
 
               <div className="space-y-1">
-                <span className="text-slate-400">关联楼层</span>
+                <span className="text-wb-muted">关联楼层</span>
                 <div className="flex flex-wrap gap-1">
                   {project.map.floors.map((fl) => {
                     const active = selectedNote.linked_floor_ids.includes(fl.floor_id);
@@ -466,8 +468,8 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                         }}
                         className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
                           active
-                            ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                            : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                            ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                            : 'bg-wb-well border-wb-border text-wb-muted'
                         }`}
                       >
                         {formatFloorTag(fl.floor_level)}
@@ -477,7 +479,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-3">
                 {(
                   [
                     ['description', '机制描述 (description)'],
@@ -492,13 +494,13 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                     ['notes', '补充备注 (notes)'],
                   ] as const
                 ).map(([fieldKey, label]) => (
-                  <label key={fieldKey} className="block text-slate-400 space-y-1">
+                  <label key={fieldKey} className="block text-wb-muted space-y-1">
                     <span>{label}</span>
                     <textarea
                       rows={3}
                       value={selectedNote[fieldKey]}
                       onChange={(e) => updateNote(selectedNote.id, { [fieldKey]: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
                 ))}
@@ -506,20 +508,20 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
             </>
           )
         ) : !selectedCombatDoc ? (
-          <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-slate-500 space-y-2">
-            <Swords className="w-7 h-7 text-slate-600" />
+          <div className="flex flex-col items-center justify-center h-full min-h-[360px] text-wb-dim space-y-2">
+            <Swords className="w-7 h-7 text-wb-dim" />
             <p>选择或新建「战斗与技能设计记录」（纯文档梳理，不构建数值战斗演算或替代 Godot 正式系统）。</p>
           </div>
         ) : (
           <>
-            <div className="bg-rose-500/10 border border-rose-500/25 rounded-lg px-3 py-2 text-[11px] text-rose-200">
+            <div className="bg-wb-danger-soft border border-wb-danger-border rounded-lg px-3 py-2 text-[11px] text-wb-danger-text">
               本模块仅用于整理《克苏鲁深渊》战斗类型、战前逃跑/补给规则、技能机制文字说明与演出 UI/台词动画需求，不进行伤害公式计算，也不写入正式 Godot 战斗脚本。
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-wb-border pb-3">
               <div>
-                <h2 className="text-base font-semibold text-white">{selectedCombatDoc.title}</h2>
-                <span className="font-mono-tabular text-[11px] text-rose-300">
+                <h2 className="text-base font-semibold text-wb-ink-strong">{selectedCombatDoc.title}</h2>
+                <span className="font-mono-tabular text-[11px] text-wb-danger-text">
                   {selectedCombatDoc.id}
                 </span>
               </div>
@@ -538,33 +540,29 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                     );
                     setSelectedCombatDocId(copy.id);
                   }}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 hover:bg-white/12 text-slate-300 cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-3 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>复制</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    onCommitWorkbenchChange(
-                      (prev) =>
-                        updatePuzzleDesignData(prev, (cur) => ({
-                          ...cur,
-                          combat_docs: cur.combat_docs.filter((c) => c.id !== selectedCombatDoc.id),
-                        })),
-                      { label: `删除战斗记录 ${selectedCombatDoc.title}`, scope: 'project' }
-                    );
-                    setSelectedCombatDocId(null);
-                  }}
-                  className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: 'combat_doc',
+                      id: selectedCombatDoc.id,
+                      title: selectedCombatDoc.title,
+                    })
+                  }
+                  className="p-1.5 rounded bg-wb-danger-soft hover:bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-              <label className="text-slate-400 space-y-1 md:col-span-2">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-4 gap-3">
+              <label className="text-wb-muted space-y-1 @[768px]:col-span-2">
                 <span>记录标题</span>
                 <input
                   type="text"
@@ -572,10 +570,10 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   onChange={(e) =>
                     updateCombatDoc(selectedCombatDoc.id, { title: e.target.value })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 />
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>记录类型</span>
                 <select
                   value={selectedCombatDoc.doc_kind}
@@ -584,7 +582,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                       doc_kind: e.target.value as CombatAndSkillDesignDoc['doc_kind'],
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(COMBAT_DOC_TYPE_LABELS) as CombatAndSkillDesignDoc['doc_kind'][]).map(
                     (dt) => (
@@ -595,7 +593,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   )}
                 </select>
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>设计状态</span>
                 <select
                   value={selectedCombatDoc.design_status}
@@ -604,7 +602,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                       design_status: e.target.value as DesignDocStatus,
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(DESIGN_STATUS_LABELS) as DesignDocStatus[]).map((ds) => (
                     <option key={ds} value={ds}>
@@ -615,8 +613,8 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
               </label>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end bg-[#0a0d14] border border-white/8 rounded-lg p-3">
-              <label className="text-slate-400 space-y-1">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-3 gap-3 items-end bg-wb-well border border-wb-border-subtle rounded-lg p-3">
+              <label className="text-wb-muted space-y-1">
                 <span>战斗分类 (normal / puzzle / elite / boss / other)</span>
                 <select
                   value={selectedCombatDoc.battle_category}
@@ -625,7 +623,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                       battle_category: e.target.value as CombatAndSkillDesignDoc['battle_category'],
                     })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                 >
                   {(Object.keys(BATTLE_CATEGORY_LABELS) as Array<keyof typeof BATTLE_CATEGORY_LABELS>).map(
                     (bc) => (
@@ -636,7 +634,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   )}
                 </select>
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>撤退 / 脱离战斗规则</span>
                 <input
                   type="text"
@@ -645,10 +643,10 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   onChange={(e) =>
                     updateCombatDoc(selectedCombatDoc.id, { retreat_rule: e.target.value })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                 />
               </label>
-              <label className="text-slate-400 space-y-1">
+              <label className="text-wb-muted space-y-1">
                 <span>战败/脱离重置规则</span>
                 <input
                   type="text"
@@ -656,12 +654,12 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   onChange={(e) =>
                     updateCombatDoc(selectedCombatDoc.id, { reset_rule: e.target.value })
                   }
-                  className="w-full px-2.5 py-1.5 rounded bg-[#111622] border border-white/12 text-white"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-panel border border-wb-border text-wb-ink-strong"
                 />
               </label>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-3">
               {(
                 [
                   ['design_goal', '设计目标与战斗定位 (design_goal)'],
@@ -675,7 +673,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                   ['notes', '其他设计备注'],
                 ] as const
               ).map(([fieldKey, label]) => (
-                <label key={fieldKey} className="block text-slate-400 space-y-1">
+                <label key={fieldKey} className="block text-wb-muted space-y-1">
                   <span>{label}</span>
                   <textarea
                     rows={3}
@@ -683,7 +681,7 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
                     onChange={(e) =>
                       updateCombatDoc(selectedCombatDoc.id, { [fieldKey]: e.target.value })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   />
                 </label>
               ))}
@@ -691,6 +689,50 @@ export const PuzzleDesignDocsPanel: React.FC<PuzzleDesignDocsPanelProps> = ({
           </>
         )}
       </section>
+
+      <ConfirmActionModal
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === 'design_note'
+            ? `删除设计资料「${pendingDelete.title}」`
+            : `删除战斗记录「${pendingDelete?.title ?? ''}」`
+        }
+        description="即将从谜题与关卡文档库中移除该记录，是否确认继续？"
+        consequences={[
+          pendingDelete?.kind === 'design_note'
+            ? '该机制文档的内容与关联标签将被移除。'
+            : '该战斗/技能设计笔记及规则文本将被移除。',
+          '支持通过 Ctrl+Z 撤销恢复。',
+        ]}
+        confirmLabel="确认删除"
+        tone="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'design_note') {
+            onCommitWorkbenchChange(
+              (prev) =>
+                updatePuzzleDesignData(prev, (cur) => ({
+                  ...cur,
+                  design_notes: cur.design_notes.filter((n) => n.id !== pendingDelete.id),
+                })),
+              { label: `删除设计资料 ${pendingDelete.title}`, scope: 'project' }
+            );
+            setSelectedNoteId(null);
+          } else {
+            onCommitWorkbenchChange(
+              (prev) =>
+                updatePuzzleDesignData(prev, (cur) => ({
+                  ...cur,
+                  combat_docs: cur.combat_docs.filter((c) => c.id !== pendingDelete.id),
+                })),
+              { label: `删除战斗记录 ${pendingDelete.title}`, scope: 'project' }
+            );
+            setSelectedCombatDocId(null);
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

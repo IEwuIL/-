@@ -613,40 +613,40 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
   };
 
   return (
-    <div className="w-full h-full overflow-y-auto bg-[#0b0e14] px-6 py-8">
-      <div className="max-w-[1260px] mx-auto space-y-6">
+    <div className="w-full h-full overflow-y-auto bg-wb-bg px-6 py-8">
+      <div className="w-[80%] mx-auto space-y-6">
         {/* Validation Gate & Existing Map Export Actions */}
         <div
-          className={`flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border p-4 ${
+          className={`flex flex-col @[1160px]:flex-row @[1160px]:items-center justify-between gap-4 rounded-xl border p-4 ${
             validation.valid
-              ? 'bg-emerald-500/8 border-emerald-500/30'
-              : 'bg-rose-500/10 border-rose-500/35'
+              ? 'bg-wb-ok-soft border-wb-ok-border'
+              : 'bg-wb-danger-soft border-wb-danger-border'
           }`}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 min-w-0">
             {validation.valid ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-5 h-5 text-wb-ok-text shrink-0 mt-0.5" />
             ) : (
-              <XCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <XCircle className="w-5 h-5 text-wb-danger-text shrink-0 mt-0.5" />
             )}
-            <div className="space-y-1 text-xs">
-              <div className="font-semibold text-sm text-white">
+            <div className="space-y-1 text-xs min-w-0">
+              <div className="font-semibold text-sm text-wb-ink-strong break-words">
                 {formatFloorTag(activeFloor.floor_level)} · {activeFloor.floor_name} —{' '}
                 {validation.valid
                   ? '单层导出前校验通过：连通性、门锁钥匙、楼梯目标与合法格子检查正常'
                   : `发现 ${validation.errorCount} 个阻断性校验错误（建议先在画板编辑器修复）`}
               </div>
-              <div className="text-slate-300 font-mono-tabular">
+              <div className="text-wb-ink-3 font-mono-tabular break-all leading-relaxed">
                 schema_version {SCHEMA_VERSION}
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 <span>
                   可达格 {validation.stats.reachableWalkable}/{validation.stats.totalWalkable}
                 </span>
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 <span>总楼层 {project.floors.length} 层</span>
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 <span>正式版本 v{workbenchProject.meta.version || '0.1.0'}</span>
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 <span>本层哈希 {fingerprint}</span>
               </div>
             </div>
@@ -656,7 +656,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
             <button
               type="button"
               onClick={handleDownloadRuntimeJson}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs font-medium text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-xs font-medium text-wb-ink-2 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
               <span>下载本层 JSON</span>
@@ -665,7 +665,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               type="button"
               onClick={onExportCurrentFloor}
               disabled={exporting}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-xs font-semibold text-slate-950 transition-colors cursor-pointer whitespace-nowrap"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-wb-accent hover:bg-wb-accent-hover disabled:opacity-60 text-xs font-semibold text-wb-accent-fg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Download className="w-4 h-4" />
               <span>{exporting ? '打包 GLB 中...' : '导出本层 GLB + JSON'}</span>
@@ -675,7 +675,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 type="button"
                 onClick={onExportAllFloors}
                 disabled={exporting}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 disabled:opacity-60 text-xs font-semibold text-amber-300 transition-colors cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-wb-accent-border bg-wb-accent-soft hover:bg-wb-accent-soft disabled:opacity-60 text-xs font-semibold text-wb-accent-text transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Layers className="w-4 h-4" />
                 <span>批量导出全部 {project.floors.length} 层</span>
@@ -685,26 +685,26 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
         </div>
 
         {/* Batch 7: Staged Godot Candidate vs Authorized Integration Gate */}
-        <section className="bg-[#111622] border border-white/10 rounded-xl p-5 space-y-5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-white font-semibold text-sm">
-                <Database className="w-4 h-4 text-sky-400" />
-                <span>阶段 4 → 阶段 5：统一游戏数据库与多楼层候选导出隔离流程</span>
+        <section className="bg-wb-panel border border-wb-border rounded-xl p-5 space-y-5">
+          <div className="flex flex-col @[1240px]:flex-row @[1240px]:items-center justify-between gap-4">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2 text-wb-ink-strong font-semibold text-sm">
+                <Database className="w-4 h-4 text-wb-info-text shrink-0" />
+                <span className="break-words">阶段 4 → 阶段 5：统一游戏数据库与多楼层候选导出隔离流程</span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-wb-muted leading-relaxed break-words">
                 规则强制约束：DSH 批准写入正式版本后<strong>不会自动修改 Godot 工程</strong>。须先输出至候选隔离目录{' '}
-                <code className="text-amber-300">{candidateBundle.stagingRoot}</code>，通过转换检查并经人工确认授权后才可接入{' '}
-                <code className="text-emerald-300">res://maps/</code> 与{' '}
-                <code className="text-emerald-300">res://data/</code>。
+                <code className="text-wb-accent-text break-all">{candidateBundle.stagingRoot}</code>，通过转换检查并经人工确认授权后才可接入{' '}
+                <code className="text-wb-ok-text">res://maps/</code> 与{' '}
+                <code className="text-wb-ok-text">res://data/</code>。
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={handleDownloadDatabaseRuntimeJson}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>仅下载数据库 JSON</span>
@@ -717,7 +717,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                     handleGenerateCandidateBundle(false)
                   )
                 }
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-xs font-semibold text-amber-200 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-wb-accent-border bg-wb-accent-soft hover:bg-wb-accent-soft disabled:opacity-50 text-xs font-semibold text-wb-accent-text cursor-pointer whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{stagingBusy ? '生成中...' : '阶段 4：生成候选成果包'}</span>
@@ -730,7 +730,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                     handleGenerateCandidateBundle(true)
                   )
                 }
-                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky-500/35 bg-sky-500/12 hover:bg-sky-500/20 disabled:opacity-50 text-xs font-medium text-sky-200 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-wb-info-border bg-wb-info-soft hover:bg-wb-info-soft disabled:opacity-50 text-xs font-medium text-wb-info-text cursor-pointer whitespace-nowrap"
               >
                 <FolderInput className="w-3.5 h-3.5" />
                 <span>写入本地 _candidates 目录</span>
@@ -741,7 +741,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                   setAuthCheckbox(false);
                   setAuthModalOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>阶段 5：授权接入正式工程</span>
@@ -750,14 +750,14 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
           </div>
 
           {/* Conversion Audit Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 bg-[#0a0d14] border border-white/8 rounded-lg p-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-200">转换审计与数据库覆盖情况</span>
+          <div className="grid grid-cols-1 @[1024px]:grid-cols-12 gap-4">
+            <div className="@[1024px]:col-span-5 min-w-0 bg-wb-well border border-wb-border-subtle rounded-lg p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-wb-ink-2">转换审计与数据库覆盖情况</span>
                 {candidateBundle.allErrors.length === 0 ? (
-                  <span className="text-emerald-300 font-mono-tabular">0 转换错误</span>
+                  <span className="text-wb-ok-text font-mono-tabular">0 转换错误</span>
                 ) : (
-                  <span className="text-rose-300 font-mono-tabular font-semibold">
+                  <span className="text-wb-danger-text font-mono-tabular font-semibold">
                     {candidateBundle.allErrors.length} 转换错误（阻断接入）
                   </span>
                 )}
@@ -767,31 +767,31 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 {DATABASE_COLLECTIONS.map((col) => (
                   <div
                     key={col.key}
-                    className="flex items-center justify-between px-2.5 py-1 rounded bg-[#111622] border border-white/6"
+                    className="flex items-center justify-between gap-1.5 px-2.5 py-1 rounded bg-wb-panel border border-wb-border-subtle min-w-0"
                   >
-                    <span className="text-slate-300">{col.label}</span>
-                    <span className="text-sky-300">
+                    <span className="text-wb-ink-3 truncate">{col.label}</span>
+                    <span className="text-wb-info-text shrink-0">
                       {candidateBundle.databaseExport.counts_by_collection[col.key] ?? 0}
                     </span>
                   </div>
                 ))}
               </div>
 
-              <div className="text-[11px] font-mono-tabular text-slate-400 space-y-1 pt-1 border-t border-white/8">
+              <div className="text-[11px] font-mono-tabular text-wb-muted space-y-1 pt-1 border-t border-wb-border-subtle break-all">
                 <div>实体总数：{totalDbRecords} 条 · 稳定 ID 索引：{Object.keys(candidateBundle.databaseExport.id_index).length}</div>
                 <div>待定空值/TBD 保留：{candidateBundle.databaseExport.tbd_fields.length} 处 · 未知集合：{Object.keys(candidateBundle.databaseExport.unknown_collections).length}</div>
                 <div>候选清单哈希：{candidateBundle.manifestFingerprint} · 数据库哈希：{candidateBundle.databaseFingerprint}</div>
               </div>
 
               {(candidateBundle.allErrors.length > 0 || candidateBundle.allWarnings.length > 0) && (
-                <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1 border-t border-white/8">
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1 border-t border-wb-border-subtle break-words">
                   {candidateBundle.allErrors.map((err) => (
-                    <div key={err.id} className="text-[11px] text-rose-300">
+                    <div key={err.id} className="text-[11px] text-wb-danger-text break-words">
                       [错误 {err.path}] {err.message}
                     </div>
                   ))}
                   {candidateBundle.allWarnings.slice(0, 6).map((w) => (
-                    <div key={w.id} className="text-[11px] text-amber-300/90">
+                    <div key={w.id} className="text-[11px] text-wb-accent-text break-words">
                       [提示 {w.path}] {w.message}
                     </div>
                   ))}
@@ -799,16 +799,16 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               )}
             </div>
 
-            <div className="lg:col-span-7 bg-[#0a0d14] border border-white/8 rounded-lg p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs">
+            <div className="@[1024px]:col-span-7 min-w-0 bg-wb-well border border-wb-border-subtle rounded-lg p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setBundlePreviewTab('database')}
                     className={`px-2.5 py-1 rounded cursor-pointer ${
                       bundlePreviewTab === 'database'
-                        ? 'bg-sky-500 text-slate-950 font-semibold'
-                        : 'bg-[#111622] text-slate-300 hover:text-white'
+                        ? 'bg-wb-info-solid text-white font-semibold'
+                        : 'bg-wb-panel text-wb-ink-3 hover:text-wb-ink-strong'
                     }`}
                   >
                     database.runtime.json 预览
@@ -818,21 +818,21 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                     onClick={() => setBundlePreviewTab('manifest')}
                     className={`px-2.5 py-1 rounded cursor-pointer ${
                       bundlePreviewTab === 'manifest'
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'bg-[#111622] text-slate-300 hover:text-white'
+                        ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                        : 'bg-wb-panel text-wb-ink-3 hover:text-wb-ink-strong'
                     }`}
                   >
                     candidate.manifest.json 预览
                   </button>
                 </div>
-                <span className="text-[11px] font-mono-tabular text-slate-400">
+                <span className="text-[11px] font-mono-tabular text-wb-muted break-all">
                   {bundlePreviewTab === 'database'
                     ? `data/${candidateBundle.slug}.database.runtime.json`
                     : `${candidateBundle.stagingRoot}manifest.runtime.json`}
                 </span>
               </div>
 
-              <pre className="bg-[#06080c] border border-white/6 rounded p-3 text-[11px] font-mono-tabular text-slate-300 overflow-auto max-h-64 leading-relaxed">
+              <pre className="bg-wb-well border border-wb-border-subtle rounded p-3 text-[11px] font-mono-tabular text-wb-ink-3 overflow-auto max-h-64 leading-relaxed">
                 {bundlePreviewTab === 'database'
                   ? candidateBundle.databaseJsonText.slice(0, 4500) +
                     (candidateBundle.databaseJsonText.length > 4500 ? '\n... (下载查看完整 JSON)' : '')
@@ -843,24 +843,24 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
 
           {/* Staging & Authorized Integration History */}
           {(stagedExports.length > 0 || authorizedIntegrations.length > 0) && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-white/8 text-xs">
-              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-1.5">
-                <div className="font-semibold text-amber-200">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-4 pt-2 border-t border-wb-border-subtle text-xs">
+              <div className="bg-wb-well border border-wb-border-subtle rounded-lg p-3 space-y-1.5 min-w-0">
+                <div className="font-semibold text-wb-accent-text">
                   阶段 4 · 最近候选导出记录 ({stagedExports.length})
                 </div>
                 {stagedExports.slice(0, 3).map((rec) => (
-                  <div key={rec.staging_id} className="text-[11px] text-slate-300 font-mono-tabular">
+                  <div key={rec.staging_id} className="text-[11px] text-wb-ink-3 font-mono-tabular break-all">
                     {new Date(rec.created_at).toLocaleString('zh-CN', { hour12: false })} · v
                     {rec.official_version} · {rec.manifest_fingerprint} ({rec.delivery_mode})
                   </div>
                 ))}
               </div>
-              <div className="bg-[#0a0d14] border border-white/8 rounded-lg p-3 space-y-1.5">
-                <div className="font-semibold text-emerald-300">
+              <div className="bg-wb-well border border-wb-border-subtle rounded-lg p-3 space-y-1.5 min-w-0">
+                <div className="font-semibold text-wb-ok-text">
                   阶段 5 · 用户授权接入记录 ({authorizedIntegrations.length})
                 </div>
                 {authorizedIntegrations.slice(0, 3).map((rec) => (
-                  <div key={rec.integration_id} className="text-[11px] text-slate-300 font-mono-tabular">
+                  <div key={rec.integration_id} className="text-[11px] text-wb-ink-3 font-mono-tabular break-all">
                     {new Date(rec.authorized_at).toLocaleString('zh-CN', { hour12: false })} · v
                     {rec.official_version} → {rec.target_root} ({rec.manifest_fingerprint})
                   </div>
@@ -871,23 +871,23 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
         </section>
 
         {/* res://maps/ & res://data/ Placement Clarification */}
-        <div className="bg-[#111622] border border-sky-500/25 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <FolderInput className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
-            <div className="space-y-1 text-xs">
-              <div className="font-semibold text-slate-100">
+        <div className="bg-wb-panel border border-wb-info-border rounded-xl p-4 flex flex-col @[768px]:flex-row @[768px]:items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <FolderInput className="w-5 h-5 text-wb-info-text shrink-0 mt-0.5" />
+            <div className="space-y-1 text-xs min-w-0">
+              <div className="font-semibold text-wb-ink break-words">
                 关于 Godot 项目目录 res://maps/ 与 res://data/ 的文件放置说明
               </div>
-              <p className="text-slate-300 leading-relaxed">
+              <p className="text-wb-ink-3 leading-relaxed break-words">
                 在阶段 5 中若浏览器环境支持目录选择器，可直接写入您选定的本地 Godot 工程目录；若在受限沙箱 iframe 中运行，则会安全回退为浏览器下载。请将地图文件放入{' '}
-                <code className="text-sky-300">res://maps/</code>、将数据库文件放入{' '}
-                <code className="text-sky-300">res://data/</code> 后挂载右侧脚本：
+                <code className="text-wb-info-text">res://maps/</code>、将数据库文件放入{' '}
+                <code className="text-wb-info-text">res://data/</code> 后挂载右侧脚本：
               </p>
-              <div className="font-mono-tabular text-[11px] text-amber-300 pt-0.5">
+              <div className="font-mono-tabular text-[11px] text-wb-accent-text pt-0.5 break-all">
                 res://maps/{baseName}.glb
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 res://maps/{baseName}.runtime.json
-                <span className="mx-2 text-slate-500">·</span>
+                <span className="mx-2 text-wb-dim">·</span>
                 res://data/{slug}.database.runtime.json
               </div>
             </div>
@@ -895,26 +895,26 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
         </div>
 
         {validation.issues.length > 0 && (
-          <div className="bg-[#111622] border border-white/10 rounded-xl p-4 space-y-2">
-            <div className="text-xs font-semibold text-slate-200">
+          <div className="bg-wb-panel border border-wb-border rounded-xl p-4 space-y-2">
+            <div className="text-xs font-semibold text-wb-ink-2">
               本层校验详情 ({validation.issues.length} 项)
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-2">
               {validation.issues.map((issue) => (
                 <div
                   key={issue.id}
-                  className="flex items-start gap-2 text-xs p-2.5 rounded-lg bg-[#0a0d14] border border-white/8 text-slate-300"
+                  className="flex items-start gap-2 text-xs p-2.5 rounded-lg bg-wb-well border border-wb-border-subtle text-wb-ink-3 min-w-0"
                 >
                   {issue.severity === 'error' ? (
-                    <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+                    <XCircle className="w-3.5 h-3.5 text-wb-danger-text shrink-0 mt-0.5" />
                   ) : issue.severity === 'warning' ? (
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-wb-accent-text shrink-0 mt-0.5" />
                   ) : (
-                    <Info className="w-3.5 h-3.5 text-sky-400 shrink-0 mt-0.5" />
+                    <Info className="w-3.5 h-3.5 text-wb-info-text shrink-0 mt-0.5" />
                   )}
-                  <div>
-                    <div className="font-semibold text-slate-100">{issue.title}</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">{issue.detail}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-wb-ink break-words">{issue.title}</div>
+                    <div className="text-[11px] text-wb-muted mt-0.5 break-words">{issue.detail}</div>
                   </div>
                 </div>
               ))}
@@ -923,14 +923,14 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
         )}
 
         {/* Hierarchy + Godot 4 GDScripts */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <section className="lg:col-span-5 bg-[#111622] border border-white/10 rounded-xl p-5 space-y-4">
-            <div className="flex items-center gap-2 text-slate-100">
-              <Layers className="w-4 h-4 text-amber-400" />
+        <div className="grid grid-cols-1 @[1024px]:grid-cols-12 gap-6">
+          <section className="@[1024px]:col-span-5 min-w-0 bg-wb-panel border border-wb-border rounded-xl p-5 space-y-4">
+            <div className="flex items-center gap-2 text-wb-ink">
+              <Layers className="w-4 h-4 text-wb-accent-text shrink-0" />
               <h2 className="text-sm font-semibold">01. GLB 分层与占位颜色约定</h2>
             </div>
 
-            <pre className="bg-[#0a0d14] border border-white/8 rounded-lg p-4 text-xs font-mono-tabular text-slate-300 leading-relaxed overflow-x-auto">
+            <pre className="bg-wb-well border border-wb-border-subtle rounded-lg p-4 text-xs font-mono-tabular text-wb-ink-3 leading-relaxed overflow-x-auto">
 {`MT_MapRoot (原点居中, Y=0 为地板表面)
 ├── MT_Static                   # EditorScenePostImport 自动生成 Trimesh 碰撞
 │   ├── MT_Static_Floor
@@ -949,7 +949,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
         └── Item_<BrushId>_r<RR>_c<CC>`}
             </pre>
 
-            <div className="text-xs text-slate-400 space-y-1.5 leading-relaxed">
+            <div className="text-xs text-wb-muted space-y-1.5 leading-relaxed">
               <p>1. 先运行验证脚本确认实体 glb_node_name 为 0 缺失。</p>
               <p>2. 0 缺失确认后，可视化脚本自动在对应节点位置生成黄/蓝/红/绿方块标识。</p>
               <p>3. 使用 PostImport 脚本为 MT_Static 下的地板和墙体生成 Trimesh 静态碰撞。</p>
@@ -957,16 +957,16 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
             </div>
           </section>
 
-          <section className="lg:col-span-7 bg-[#111622] border border-white/10 rounded-xl p-5 space-y-4">
+          <section className="@[1024px]:col-span-7 min-w-0 bg-wb-panel border border-wb-border rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+              <div className="flex flex-wrap items-center gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
                 <button
                   type="button"
                   onClick={() => setScriptTab('verify_nodes')}
                   className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
                     scriptTab === 'verify_nodes'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                      : 'text-wb-ink-3 hover:text-wb-ink-strong'
                   }`}
                 >
                   1. 节点验证脚本
@@ -976,8 +976,8 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                   onClick={() => setScriptTab('visualizer')}
                   className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
                     scriptTab === 'visualizer'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                      : 'text-wb-ink-3 hover:text-wb-ink-strong'
                   }`}
                 >
                   2. 可视化占位脚本
@@ -987,8 +987,8 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                   onClick={() => setScriptTab('post_import')}
                   className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
                     scriptTab === 'post_import'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                      : 'text-wb-ink-3 hover:text-wb-ink-strong'
                   }`}
                 >
                   3. 静态碰撞 PostImport
@@ -998,8 +998,8 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                   onClick={() => setScriptTab('database_loader')}
                   className={`px-2.5 py-1 rounded text-xs font-medium cursor-pointer whitespace-nowrap ${
                     scriptTab === 'database_loader'
-                      ? 'bg-amber-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:text-white'
+                      ? 'bg-wb-accent text-wb-accent-fg font-semibold'
+                      : 'text-wb-ink-3 hover:text-wb-ink-strong'
                   }`}
                 >
                   4. 数据库加载脚本
@@ -1009,20 +1009,20 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <button
                 type="button"
                 onClick={handleCopyScript}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer whitespace-nowrap"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer whitespace-nowrap"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-wb-ok-text" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? '已复制' : '复制 GDScript'}</span>
               </button>
             </div>
 
-            <pre className="bg-[#0a0d14] border border-white/8 rounded-lg p-4 text-xs font-mono-tabular text-slate-300 leading-relaxed overflow-auto max-h-[420px]">
+            <pre className="bg-wb-well border border-wb-border-subtle rounded-lg p-4 text-xs font-mono-tabular text-wb-ink-3 leading-relaxed overflow-auto max-h-[420px]">
               {activeScript}
             </pre>
 
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <FileCode2 className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>
+            <div className="flex items-start gap-2 text-xs text-wb-muted min-w-0">
+              <FileCode2 className="w-4 h-4 text-wb-dim shrink-0 mt-0.5" />
+              <span className="break-all leading-relaxed">
                 脚本已自动预填当前楼层路径 res://maps/{baseName}.glb/.runtime.json 与 res://data/{slug}.database.runtime.json。
               </span>
             </div>
@@ -1032,23 +1032,23 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
 
       {/* Stage 5 Explicit Authorization Modal */}
       {authModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 shadow-2xl text-xs">
+        <div className="fixed inset-0 z-50 bg-wb-backdrop flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-xl border border-wb-border-strong bg-wb-panel p-5 space-y-4 shadow-2xl text-xs">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold text-white">
-                <FolderCheck className="w-4 h-4 text-emerald-400" />
+              <div className="flex items-center gap-2 text-sm font-bold text-wb-ink-strong">
+                <FolderCheck className="w-4 h-4 text-wb-ok-text" />
                 <span>阶段 5：授权写入正式 Godot 工程确认</span>
               </div>
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="text-wb-muted hover:text-wb-ink-strong cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-lg bg-[#0a0d14] border border-white/10 p-3 space-y-1.5 font-mono-tabular text-slate-300">
+            <div className="rounded-lg bg-wb-well border border-wb-border p-3 space-y-1.5 font-mono-tabular text-wb-ink-3">
               <div>正式项目版本：v{candidateBundle.manifest.official_version}（map v{candidateBundle.manifest.map_version}）</div>
               <div>清单指纹：{candidateBundle.manifestFingerprint}</div>
               <div>数据库指纹：{candidateBundle.databaseFingerprint}</div>
@@ -1056,18 +1056,18 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
             </div>
 
             {candidateBundle.allErrors.length > 0 ? (
-              <div className="rounded-lg border border-rose-500/40 bg-rose-950/60 p-3 text-rose-100 space-y-1">
+              <div className="rounded-lg border border-wb-danger-border bg-wb-danger-soft p-3 text-wb-danger-text space-y-1">
                 <div className="font-semibold">
                   检测到 {candidateBundle.allErrors.length} 项转换/校验错误，当前禁止授权接入正式工程：
                 </div>
                 {candidateBundle.allErrors.slice(0, 4).map((e) => (
-                  <div key={e.id} className="text-[11px] text-rose-200">
+                  <div key={e.id} className="text-[11px] text-wb-danger-text">
                     • [{e.path}] {e.message}
                   </div>
                 ))}
               </div>
             ) : (
-              <label className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-950/30 p-3 text-emerald-100 cursor-pointer">
+              <label className="flex items-start gap-2 rounded-lg border border-wb-ok-border bg-wb-ok-soft p-3 text-wb-ok-text cursor-pointer">
                 <input
                   type="checkbox"
                   checked={authCheckbox}
@@ -1084,7 +1084,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
               <button
                 type="button"
                 onClick={() => setAuthModalOpen(false)}
-                className="px-3.5 py-2 rounded-lg border border-white/15 text-slate-300 cursor-pointer"
+                className="px-3.5 py-2 rounded-lg border border-wb-border-strong text-wb-ink-3 cursor-pointer"
               >
                 取消
               </button>
@@ -1092,7 +1092,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 type="button"
                 disabled={!authCheckbox || candidateBundle.allErrors.length > 0 || stagingBusy}
                 onClick={() => void handleConfirmAuthorizedIntegration(false)}
-                className="px-3.5 py-2 rounded-lg border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-45 text-emerald-200 font-medium cursor-pointer"
+                className="px-3.5 py-2 rounded-lg border border-wb-ok-border bg-wb-ok-soft hover:bg-wb-ok-soft disabled:opacity-45 text-wb-ok-text font-medium cursor-pointer"
               >
                 授权并下载正式包
               </button>
@@ -1100,7 +1100,7 @@ export const GodotExportView: React.FC<GodotExportViewProps> = ({
                 type="button"
                 disabled={!authCheckbox || candidateBundle.allErrors.length > 0 || stagingBusy}
                 onClick={() => void handleConfirmAuthorizedIntegration(true)}
-                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-45 text-slate-950 font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-45 text-white font-semibold cursor-pointer"
               >
                 {stagingBusy ? '正在写入...' : '选择 Godot 根目录直写 (res://)'}
               </button>

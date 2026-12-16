@@ -5,7 +5,11 @@ import {
   exportWorkbenchToCaContract,
 } from './caContractCodec';
 import type { ApprovalAuditRecord, DshCandidateBatch } from './dshCollaboration';
-import type { GodotAuthorizedIntegrationRecord, GodotStagedExportRecord } from './godotExporter';
+import {
+  buildGodotDatabaseRuntimeExport,
+  type GodotAuthorizedIntegrationRecord,
+  type GodotStagedExportRecord,
+} from './godotExporter';
 import { exportWorkbenchProject, importWorkbenchProject } from './projectSerializer';
 import { CthulhuAbyssProject, WorkbenchValidationIssue } from './types';
 
@@ -690,6 +694,45 @@ export async function saveCaContractToDiskFile(
     ['.json']
   );
   return { ...res, validation };
+}
+
+export type DatabaseDiskSaveOutcome = DiskSaveOutcome & {
+  recordCount?: number;
+};
+
+export async function saveDatabaseToDiskFile(
+  project: CthulhuAbyssProject,
+  suggestedFileName?: string
+): Promise<DatabaseDiskSaveOutcome> {
+  const rawName = (suggestedFileName ?? '').trim();
+  const baseDefault = `${sanitizeIdentifier(project.meta.project_id || 'cthulhu_abyss')}_database.json`;
+  const fileName = rawName
+    ? rawName.toLowerCase().endsWith('.json')
+      ? rawName
+      : `${rawName}.json`
+    : baseDefault;
+
+  let jsonText: string;
+  let recordCount = 0;
+  try {
+    const exported = buildGodotDatabaseRuntimeExport(project);
+    jsonText = exported.jsonText;
+    recordCount = Object.keys(exported.runtimeExport.id_index).length;
+    JSON.parse(jsonText);
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatStorageError(err, '生成数据库 JSON 失败'),
+    };
+  }
+
+  const res = await writeJsonTextToDiskFile(
+    jsonText,
+    fileName,
+    'Cthulhu Abyss Unified Database (.json)',
+    ['.json']
+  );
+  return { ...res, recordCount };
 }
 
 // --- Batch 7: DSH Collaboration Queue, Audit Logs & Godot Integration Records ---

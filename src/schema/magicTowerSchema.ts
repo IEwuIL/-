@@ -267,6 +267,8 @@ export interface TowerFloor {
   floor_id: string;
   floor_name: string;
   floor_level: number;
+  /** 所属区域编号 (1~5 对应 A01~A05) */
+  ca_region_id?: number;
   grid: {
     rows: number;
     cols: number;

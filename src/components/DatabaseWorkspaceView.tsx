@@ -640,12 +640,12 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
     filteredRecords.length > 0 && filteredRecords.every((r) => checkedIds.includes(r.id));
 
   return (
-    <div className="flex h-full min-h-0 bg-[#0b0e14] text-slate-100">
+    <div className="flex h-full min-h-0 bg-wb-bg text-wb-ink">
       {/* Left Sidebar: Collection Selector */}
-      <aside className="w-56 shrink-0 border-r border-white/10 bg-[#0d111a] flex flex-col min-h-0">
-        <div className="px-4 py-3 border-b border-white/10">
-          <div className="text-xs font-semibold text-white">核心游戏数据库</div>
-          <div className="text-[11px] font-mono-tabular text-slate-400 mt-0.5">
+      <aside className="w-44 @[1100px]:w-56 shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+        <div className="px-4 py-3 border-b border-wb-border">
+          <div className="text-xs font-semibold text-wb-ink-strong">核心游戏数据库</div>
+          <div className="text-[11px] font-mono-tabular text-wb-muted mt-0.5">
             {validation.stats.totalEntities} 条实体 · {validation.errorCount} 错误 ·{' '}
             {validation.warningCount} 警告
           </div>
@@ -654,7 +654,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
         <div className="flex-1 overflow-y-auto p-2 space-y-4">
           {COLLECTION_GROUPS.map((group) => (
             <div key={group.title} className="space-y-1">
-              <div className="px-2 text-[11px] font-medium text-slate-500">{group.title}</div>
+              <div className="px-2 text-[11px] font-medium text-wb-dim">{group.title}</div>
               {group.keys.map((key) => {
                 const desc = collectionMap.get(key);
                 if (!desc) return null;
@@ -668,18 +668,18 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     onClick={() => switchCollection(key)}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-amber-500/15 text-amber-200 border border-amber-400/35'
-                        : 'text-slate-300 border border-transparent hover:bg-white/5 hover:text-white'
+                        ? 'bg-wb-accent-soft text-wb-accent-text border border-wb-accent-border'
+                        : 'text-wb-ink-3 border border-transparent hover:bg-wb-hover hover:text-wb-ink-strong'
                     }`}
                   >
                     <span className="truncate">{desc.label}</span>
                     <span className="flex items-center gap-1.5 font-mono-tabular text-[11px]">
                       {errCount > 0 && (
-                        <span className="text-rose-400" title={`${errCount} 条存在校验错误`}>
+                        <span className="text-wb-danger-text" title={`${errCount} 条存在校验错误`}>
                           !{errCount}
                         </span>
                       )}
-                      <span className="text-slate-400">{count}</span>
+                      <span className="text-wb-muted">{count}</span>
                     </span>
                   </button>
                 );
@@ -688,15 +688,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
           ))}
         </div>
 
-        <div className="p-3 border-t border-white/10 space-y-1.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setImportModalOpen(true)}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5 text-amber-400" />
-            <span>批量导入 (Excel / CSV / JSON)</span>
-          </button>
+        <div className="p-3 border-t border-wb-border space-y-1.5 text-xs">
           <button
             type="button"
             onClick={() => {
@@ -704,33 +696,41 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               triggerCsvDownload(`${activeCollection}_${project.meta.project_id}.csv`, csv);
               onNotice(`已导出「${activeColDesc.label}」为 CSV 表格`);
             }}
-            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/10 bg-[#0a0d14] hover:bg-white/5 text-slate-300 cursor-pointer"
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>导出当前集合 CSV</span>
+            <Download className="w-3.5 h-3.5 text-wb-accent-text" />
+            <span>导出当前大类CSV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-well hover:bg-wb-hover text-wb-ink-3 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>导入当前大类CSV</span>
           </button>
         </div>
       </aside>
 
       {/* Middle Column: Search, Filters, Batch Actions, and Record Table */}
-      <section className="w-[380px] xl:w-[430px] shrink-0 border-r border-white/10 bg-[#0f141f] flex flex-col min-h-0">
-        <div className="p-3 border-b border-white/10 space-y-2.5">
+      <section className="w-[17rem] @[1120px]:w-[20.5rem] @[1280px]:w-[25rem] shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+        <div className="p-3 border-b border-wb-border space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 className="text-sm font-semibold text-wb-ink-strong">
                 {activeColDesc.label}
-                <span className="ml-2 text-xs font-mono-tabular text-slate-400">
+                <span className="ml-2 text-xs font-mono-tabular text-wb-muted">
                   ({filteredRecords.length}/{records.length})
                 </span>
               </h2>
-              <div className="text-[11px] font-mono-tabular text-slate-500">
+              <div className="text-[11px] font-mono-tabular text-wb-dim">
                 标识前缀 (ID): {activeColDesc.defaultPrefix}-001
               </div>
             </div>
             <button
               type="button"
               onClick={handleOpenCreateEntity}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-xs font-semibold text-wb-accent-fg cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>新建实体</span>
@@ -738,13 +738,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
           </div>
 
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-wb-dim absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               placeholder="搜索 ID / 中文名 / 英文名 / 标签 / 区域..."
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-wb-well border border-wb-border text-xs text-wb-ink focus:outline-none focus:border-wb-accent-border"
             />
           </div>
 
@@ -752,7 +752,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'all' | RecordDraftStatus)}
-              className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-200"
+              className="px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-2"
             >
               <option value="all">全部状态</option>
               <option value="confirmed">已定稿</option>
@@ -763,7 +763,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               <select
                 value={subFilter}
                 onChange={(e) => setSubFilter(e.target.value)}
-                className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-200 max-w-[130px]"
+                className="px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-2 max-w-[130px]"
               >
                 <option value="all">全部分类</option>
                 {subFilterOptions.map((opt) => (
@@ -777,27 +777,27 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'id' | 'name' | 'status')}
-              className="px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-slate-200"
+              className="px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-2"
             >
               <option value="id">按编号排序</option>
               <option value="name">按名称排序</option>
               <option value="status">草稿优先</option>
             </select>
 
-            <label className="inline-flex items-center gap-1 px-2 py-1 rounded border border-white/10 bg-[#0a0d14] text-slate-300 cursor-pointer">
+            <label className="inline-flex items-center gap-1 px-2 py-1 rounded border border-wb-border bg-wb-well text-wb-ink-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyIssues}
                 onChange={(e) => setOnlyIssues(e.target.checked)}
               />
-              <Filter className="w-3 h-3 text-amber-400" />
+              <Filter className="w-3 h-3 text-wb-accent-text" />
               <span>仅看问题</span>
             </label>
           </div>
 
           {/* Multi-select & Batch Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-            <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-wb-ink-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allVisibleChecked}
@@ -817,7 +817,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={handleBatchClone}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                 >
                   <Copy className="w-3 h-3" />
                   <span>批量复制</span>
@@ -825,7 +825,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setBatchEditOpen(true)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                 >
                   <Edit3 className="w-3 h-3" />
                   <span>批量改字段</span>
@@ -836,7 +836,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     disabled={compareEquipments.length < 2 || compareEquipments.length > 4}
                     onClick={() => setCompareModalOpen(true)}
                     title="勾选 2~4 件装备即可横向对比"
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/35 disabled:opacity-40 text-amber-200 cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-accent-soft hover:bg-wb-accent-soft border border-wb-accent-border disabled:opacity-40 text-wb-accent-text cursor-pointer"
                   >
                     <Scale className="w-3 h-3" />
                     <span>对比({compareEquipments.length})</span>
@@ -845,7 +845,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteDialogIds([...checkedIds])}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-danger-soft hover:bg-wb-danger-soft border border-wb-danger-border text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3 h-3" />
                   <span>批量删除</span>
@@ -856,22 +856,22 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
         </div>
 
         {/* Record List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-white/5">
+        <div className="flex-1 overflow-y-auto divide-y divide-wb-border-subtle">
           {filteredRecords.length === 0 ? (
-            <div className="p-8 text-center space-y-2 text-xs text-slate-400">
+            <div className="p-8 text-center space-y-2 text-xs text-wb-muted">
               <div>当前条件下暂无{activeColDesc.label}记录</div>
               <div className="flex items-center justify-center gap-2 pt-2">
                 <button
                   type="button"
                   onClick={handleOpenCreateEntity}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg font-semibold cursor-pointer"
                 >
                   + 新建实体
                 </button>
                 <button
                   type="button"
                   onClick={() => setImportModalOpen(true)}
-                  className="px-3 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
                 >
                   批量粘贴 / 导入
                 </button>
@@ -895,7 +895,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   }}
                   onClick={() => setSelectedId(rec.id)}
                   className={`flex items-start gap-2.5 px-3 py-2.5 cursor-pointer transition-colors ${
-                    isSelected ? 'bg-amber-500/12' : 'hover:bg-white/[0.03]'
+                    isSelected ? 'bg-wb-accent-soft' : 'hover:bg-wb-hover'
                   }`}
                 >
                   <input
@@ -917,24 +917,24 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                       <div className="flex items-center gap-1.5 min-w-0">
                         {tint && (
                           <span
-                            className="w-2.5 h-2.5 rounded-sm border border-white/25 shrink-0"
+                            className="w-2.5 h-2.5 rounded-sm border border-wb-border-strong shrink-0"
                             style={getSwatchBackgroundStyle(tint)}
                           />
                         )}
-                        <span className="text-xs font-medium text-white truncate">
+                        <span className="text-xs font-medium text-wb-ink-strong truncate">
                           {rec.name?.trim() || '（未命名草稿）'}
                         </span>
                       </div>
-                      <span className="text-[11px] font-mono-tabular text-amber-300/90 shrink-0">
+                      <span className="text-[11px] font-mono-tabular text-wb-accent-text shrink-0">
                         {rec.id}
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-wb-muted">
                       <span className="truncate">{summarizeRecord(activeCollection, rec)}</span>
                       <span className="shrink-0 flex items-center gap-1.5 font-mono-tabular">
-                        {isDraft && <span className="text-slate-500">草稿</span>}
-                        {hasErr && <span className="text-rose-400">错误</span>}
+                        {isDraft && <span className="text-wb-dim">草稿</span>}
+                        {hasErr && <span className="text-wb-danger-text">错误</span>}
                       </span>
                     </div>
                   </div>
@@ -946,28 +946,28 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
       </section>
 
       {/* Right Column: Unified Detail Inspector */}
-      <section className="flex-1 min-w-0 flex flex-col bg-[#0b0e14] min-h-0">
+      <section className="flex-1 min-w-0 flex flex-col bg-wb-bg min-h-0">
         {!activeRecord ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <FileSpreadsheet className="w-10 h-10 text-slate-600" />
-            <div className="text-sm font-medium text-slate-300">
+            <FileSpreadsheet className="w-10 h-10 text-wb-dim" />
+            <div className="text-sm font-medium text-wb-ink-3">
               当前集合（{activeColDesc.label}）尚无记录
             </div>
-            <p className="text-xs text-slate-500 max-w-md">
+            <p className="text-xs text-wb-dim max-w-md">
               可以新建空白设计草稿（未定字段可保留空值），或从 Excel / 飞书表格 / CSV / JSON 批量粘贴导入。
             </p>
             <div className="flex items-center gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={handleOpenCreateEntity}
-                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-semibold text-slate-950 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-wb-accent hover:bg-wb-accent-hover text-xs font-semibold text-wb-accent-fg cursor-pointer"
               >
                 + 新建实体
               </button>
               <button
                 type="button"
                 onClick={() => setImportModalOpen(true)}
-                className="px-4 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                className="px-4 py-2 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
               >
                 批量导入表格 / JSON
               </button>
@@ -976,17 +976,17 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
         ) : (
           <>
             {/* Inspector Sticky Header */}
-            <div className="px-6 py-3.5 border-b border-white/10 bg-[#0d111a] flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="px-6 py-3.5 border-b border-wb-border bg-wb-bar flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono-tabular text-xs font-semibold text-amber-300">
+                  <span className="font-mono-tabular text-xs font-semibold text-wb-accent-text">
                     {activeRecord.id}
                   </span>
-                  <span className="text-slate-600">·</span>
-                  <h3 className="text-sm font-semibold text-white truncate">
+                  <span className="text-wb-dim">·</span>
+                  <h3 className="text-sm font-semibold text-wb-ink-strong truncate">
                     {activeRecord.name?.trim() || '未命名设计草稿'}
                   </h3>
-                  <span className="text-slate-600">·</span>
+                  <span className="text-wb-dim">·</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -997,15 +997,15 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     }
                     className={`text-xs cursor-pointer ${
                       activeRecord.draft_status === 'draft'
-                        ? 'text-amber-300 hover:text-amber-200'
-                        : 'text-emerald-300 hover:text-emerald-200'
+                        ? 'text-wb-accent-text hover:text-wb-accent-text'
+                        : 'text-wb-ok-text hover:text-wb-ok-text'
                     }`}
                     title="点击切换定稿 / 草稿状态"
                   >
                     {activeRecord.draft_status === 'draft' ? '状态: 设计草稿（待定）' : '状态: 已定稿'}
                   </button>
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-wb-muted mt-0.5">
                   稳定唯一 ID 锁定不可改 · 修改显示名称不会破坏任何引用关系
                 </div>
               </div>
@@ -1014,7 +1014,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleCloneSingle(activeRecord.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>复制此记录</span>
@@ -1022,7 +1022,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteDialogIds([activeRecord.id])}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>删除</span>
@@ -1040,19 +1040,19 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                       key={issue.id}
                       className={`px-3.5 py-2 rounded-lg border text-xs flex items-start gap-2 ${
                         issue.severity === 'error'
-                          ? 'bg-rose-950/40 border-rose-500/40 text-rose-100'
+                          ? 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
                           : issue.severity === 'warning'
-                          ? 'bg-amber-950/35 border-amber-500/35 text-amber-100'
-                          : 'bg-slate-900/80 border-white/10 text-slate-300'
+                          ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                          : 'bg-wb-well border-wb-border text-wb-ink-3'
                       }`}
                     >
                       <AlertTriangle
                         className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
                           issue.severity === 'error'
-                            ? 'text-rose-400'
+                            ? 'text-wb-danger-text'
                             : issue.severity === 'warning'
-                            ? 'text-amber-400'
-                            : 'text-sky-400'
+                            ? 'text-wb-accent-text'
+                            : 'text-wb-info-text'
                         }`}
                       />
                       <div>
@@ -1065,13 +1065,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               )}
 
               {/* Common Identity & Notes Block */}
-              <div className="p-4 rounded-xl bg-[#111622] border border-white/10 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-wb-panel border border-wb-border space-y-3 text-xs">
                 {supportsQuick3DModal && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-wb-border">
                     <button
                       type="button"
                       onClick={() => setQuick3DModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-wb-accent-border bg-wb-accent-soft hover:bg-wb-accent-soft text-wb-accent-text cursor-pointer"
                     >
                       <Palette className="w-3.5 h-3.5" />
                       <span>快速配置与3D模型</span>
@@ -1079,32 +1079,32 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 @[640px]:grid-cols-2 gap-3">
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">中文名 (name_zh)</span>
+                    <span className="text-wb-muted">中文名 (name_zh)</span>
                     <input
                       ref={nameInputRef}
                       type="text"
                       value={activeRecord.name ?? ''}
                       placeholder="填写名称（草稿可暂留空）"
                       onChange={(e) => handlePatchActiveRecord({ name: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-white focus:outline-none focus:border-amber-400"
+                      className="w-full px-3 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink-strong focus:outline-none focus:border-wb-accent-border"
                     />
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">英文名 (name_en)</span>
+                    <span className="text-wb-muted">英文名 (name_en)</span>
                     <input
                       type="text"
                       value={typeof activeRecord.name_en === 'string' ? activeRecord.name_en : ''}
                       placeholder="可选英文名"
                       onChange={(e) => handlePatchActiveRecord({ name_en: e.target.value })}
-                      className="w-full px-3 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-3 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                     />
                   </label>
                 </div>
 
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">内部备注 (notes)</span>
+                  <span className="text-wb-muted">内部备注 (notes)</span>
                   <textarea
                     rows={4}
                     value={
@@ -1123,13 +1123,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                     }
                     placeholder="填写内部备注、标签、条目设定说明或协作注释..."
                     onChange={(e) => handlePatchActiveRecord({ notes: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100 resize-y"
+                    className="w-full px-3 py-2 rounded-lg bg-wb-well border border-wb-border text-wb-ink resize-y"
                   />
                 </label>
               </div>
 
               {/* Collection-specific detail section */}
-              <div className="p-4 rounded-xl bg-[#111622] border border-white/10">
+              <div className="p-4 rounded-xl bg-wb-panel border border-wb-border">
                 <DatabaseEntityDetailSections
                   collection={activeCollection}
                   record={activeRecord}
@@ -1140,29 +1140,29 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               </div>
 
               {/* Reference & Impact Inspector */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                <div className="p-4 rounded-xl bg-[#111622] border border-white/10 space-y-2.5">
-                  <div className="flex items-center gap-2 text-slate-200 font-medium">
-                    <GitBranch className="w-3.5 h-3.5 text-amber-400" />
+              <div className="grid grid-cols-1 @[1024px]:grid-cols-2 gap-4 text-xs">
+                <div className="p-4 rounded-xl bg-wb-panel border border-wb-border space-y-2.5">
+                  <div className="flex items-center gap-2 text-wb-ink-2 font-medium">
+                    <GitBranch className="w-3.5 h-3.5 text-wb-accent-text" />
                     <span>本条主动引用 ({activeOutgoingRefs.length})</span>
                   </div>
                   {activeOutgoingRefs.length === 0 ? (
-                    <div className="text-[11px] text-slate-500">尚未关联其他数据库记录或楼层</div>
+                    <div className="text-[11px] text-wb-dim">尚未关联其他数据库记录或楼层</div>
                   ) : (
                     <div className="space-y-1.5">
                       {activeOutgoingRefs.map((ref, idx) => (
                         <div
                           key={`${ref.field}_${ref.targetId}_${idx}`}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/10"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-wb-well border border-wb-border"
                         >
                           <div className="min-w-0 truncate">
-                            <span className="font-mono-tabular text-slate-500 mr-2">
+                            <span className="font-mono-tabular text-wb-dim mr-2">
                               {ref.field}
                             </span>
-                            <span className={ref.missing ? 'text-rose-300' : 'text-slate-200'}>
+                            <span className={ref.missing ? 'text-wb-danger-text' : 'text-wb-ink-2'}>
                               {ref.resolvedName || (ref.missing ? '缺失对象' : ref.targetId)}
                             </span>
-                            <span className="ml-1.5 font-mono-tabular text-slate-400">
+                            <span className="ml-1.5 font-mono-tabular text-wb-muted">
                               ({ref.targetId})
                             </span>
                           </div>
@@ -1172,7 +1172,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                               onClick={() =>
                                 handleJumpToEntity(ref.resolvedCollection!, ref.targetId)
                               }
-                              className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[11px] text-wb-accent-text hover:text-wb-accent-text cursor-pointer shrink-0"
                             >
                               <span>查看</span>
                               <ArrowUpRight className="w-3 h-3" />
@@ -1182,7 +1182,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onJumpToMapFloor(ref.targetId)}
-                              className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[11px] text-wb-accent-text hover:text-wb-accent-text cursor-pointer shrink-0"
                             >
                               <span>前往楼层</span>
                               <Layers className="w-3 h-3" />
@@ -1194,13 +1194,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   )}
                 </div>
 
-                <div className="p-4 rounded-xl bg-[#111622] border border-white/10 space-y-2.5">
-                  <div className="flex items-center gap-2 text-slate-200 font-medium">
-                    <GitBranch className="w-3.5 h-3.5 text-emerald-400" />
+                <div className="p-4 rounded-xl bg-wb-panel border border-wb-border space-y-2.5">
+                  <div className="flex items-center gap-2 text-wb-ink-2 font-medium">
+                    <GitBranch className="w-3.5 h-3.5 text-wb-ok-text" />
                     <span>被全项目引用 ({activeIncomingRefs.length})</span>
                   </div>
                   {activeIncomingRefs.length === 0 ? (
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-wb-dim">
                       当前无其他数据表或地图格位引用该记录
                     </div>
                   ) : (
@@ -1208,14 +1208,14 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                       {activeIncomingRefs.map((ref, idx) => (
                         <div
                           key={`${ref.sourceKind}_${ref.sourceId}_${ref.field}_${idx}`}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/10"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-wb-well border border-wb-border"
                         >
                           <div className="min-w-0 truncate">
-                            <span className="text-slate-400 mr-1.5">
+                            <span className="text-wb-muted mr-1.5">
                               [{ref.sourceCollectionLabel}]
                             </span>
-                            <span className="text-slate-100">{ref.sourceName}</span>
-                            <span className="ml-1.5 font-mono-tabular text-slate-500">
+                            <span className="text-wb-ink">{ref.sourceName}</span>
+                            <span className="ml-1.5 font-mono-tabular text-wb-dim">
                               · {ref.field}
                             </span>
                           </div>
@@ -1225,7 +1225,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                               onClick={() =>
                                 handleJumpToEntity(ref.sourceCollection!, ref.sourceId)
                               }
-                              className="inline-flex items-center gap-0.5 text-[11px] text-amber-300 hover:text-amber-200 cursor-pointer shrink-0"
+                              className="inline-flex items-center gap-0.5 text-[11px] text-wb-accent-text hover:text-wb-accent-text cursor-pointer shrink-0"
                             >
                               <span>跳转</span>
                               <ArrowUpRight className="w-3 h-3" />
@@ -1236,7 +1236,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onJumpToMapFloor(ref.floorId!)}
-                                className="inline-flex items-center gap-0.5 text-[11px] text-emerald-300 hover:text-emerald-200 cursor-pointer shrink-0"
+                                className="inline-flex items-center gap-0.5 text-[11px] text-wb-ok-text hover:text-wb-ok-text cursor-pointer shrink-0"
                               >
                                 <span>去地图查看</span>
                                 <Layers className="w-3 h-3" />
@@ -1325,29 +1325,29 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
 
       {/* Batch Edit Field Modal */}
       {batchEditOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
           <form
             onSubmit={handleApplyBatchEdit}
-            className="w-full max-w-lg rounded-xl border border-white/15 bg-[#111622] shadow-2xl overflow-hidden text-xs"
+            className="w-full max-w-lg rounded-xl border border-wb-border-strong bg-wb-panel shadow-2xl overflow-hidden text-xs"
           >
-            <div className="px-5 py-3.5 border-b border-white/10 bg-[#0d111a]">
-              <h3 className="text-sm font-semibold text-white">
+            <div className="px-5 py-3.5 border-b border-wb-border bg-wb-bar">
+              <h3 className="text-sm font-semibold text-wb-ink-strong">
                 批量修改字段（已选 {checkedIds.length} 条{activeColDesc.label}）
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-wb-muted mt-0.5">
                 仅填写需要统一修改的字段；留空的字段将保持原值不变。操作支持单步撤销。
               </p>
             </div>
             <div className="p-5 space-y-3 max-h-[70vh] overflow-y-auto">
               <div className="grid grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">草稿状态 (draft_status)</span>
+                  <span className="text-wb-muted">草稿状态 (draft_status)</span>
                   <select
                     value={batchDraftStatus}
                     onChange={(e) =>
                       setBatchDraftStatus(e.target.value as '' | RecordDraftStatus)
                     }
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="">（保持原值）</option>
                     <option value="confirmed">已定稿</option>
@@ -1356,13 +1356,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 </label>
 
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">稀有度 (rarity)</span>
+                  <span className="text-wb-muted">稀有度 (rarity)</span>
                   <input
                     type="text"
                     value={batchRarity}
                     placeholder="留空不修改"
                     onChange={(e) => setBatchRarity(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
               </div>
@@ -1370,11 +1370,11 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               {(activeCollection === 'items' || activeCollection === 'materials') && (
                 <>
                   <label className="space-y-1 block">
-                    <span className="text-slate-400">统一分类 (category)</span>
+                    <span className="text-wb-muted">统一分类 (category)</span>
                     <select
                       value={batchCategory}
                       onChange={(e) => setBatchCategory(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="">（保持原值）</option>
                       {ITEM_MATERIAL_CATEGORIES.map((c) => (
@@ -1386,13 +1386,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   </label>
                   <div className="grid grid-cols-2 gap-3">
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">不可出售 (unsellable)</span>
+                      <span className="text-wb-muted">不可出售 (unsellable)</span>
                       <select
                         value={batchUnsellable}
                         onChange={(e) =>
                           setBatchUnsellable(e.target.value as '' | 'true' | 'false')
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="">（保持原值）</option>
                         <option value="true">设为不可出售</option>
@@ -1400,13 +1400,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">不可丢弃 (undroppable)</span>
+                      <span className="text-wb-muted">不可丢弃 (undroppable)</span>
                       <select
                         value={batchUndroppable}
                         onChange={(e) =>
                           setBatchUndroppable(e.target.value as '' | 'true' | 'false')
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="">（保持原值）</option>
                         <option value="true">设为不可丢弃</option>
@@ -1419,13 +1419,13 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
 
               {activeCollection === 'monsters' && (
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">所属区域 (region)</span>
+                  <span className="text-wb-muted">所属区域 (region)</span>
                   <input
                     type="text"
                     value={batchRegion}
                     placeholder="留空不修改"
                     onChange={(e) => setBatchRegion(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
               )}
@@ -1442,28 +1442,28 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                   value={batchCustomKey}
                   placeholder="自定义扩展字段键名 (key，可选)"
                   onChange={(e) => setBatchCustomKey(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                  className="px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                 />
                 <input
                   type="text"
                   value={batchCustomValue}
                   placeholder="自定义字段值"
                   onChange={(e) => setBatchCustomValue(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                  className="px-2.5 py-1.5 rounded-lg bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                 />
               </div>
             </div>
-            <div className="px-5 py-3.5 border-t border-white/10 bg-[#0d111a] flex justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-wb-border bg-wb-bar flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setBatchEditOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
               >
                 取消
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 font-semibold text-slate-950 cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-wb-accent hover:bg-wb-accent-hover font-semibold text-wb-accent-fg cursor-pointer"
               >
                 应用批量修改
               </button>
@@ -1474,37 +1474,37 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
 
       {/* Safe Delete Impact Confirmation Modal */}
       {deleteDialogIds && deleteImpact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
-          <div className="w-full max-w-xl rounded-xl border border-white/15 bg-[#111622] shadow-2xl overflow-hidden text-xs">
-            <div className="px-5 py-3.5 border-b border-white/10 bg-[#0d111a]">
-              <h3 className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+          <div className="w-full max-w-xl rounded-xl border border-wb-border-strong bg-wb-panel shadow-2xl overflow-hidden text-xs">
+            <div className="px-5 py-3.5 border-b border-wb-border bg-wb-bar">
+              <h3 className="text-sm font-semibold text-wb-ink-strong">
                 删除前引用影响检查（{deleteDialogIds.length} 条记录）
               </h3>
-              <p className="text-[11px] font-mono-tabular text-slate-400 mt-0.5">
+              <p className="text-[11px] font-mono-tabular text-wb-muted mt-0.5">
                 待删 ID: {deleteDialogIds.join(', ')}
               </p>
             </div>
 
             <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
               {deleteImpact.references.length === 0 ? (
-                <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-500/30 text-emerald-200">
+                <div className="p-3 rounded-lg bg-wb-ok-soft border border-wb-ok-border text-wb-ok-text">
                   全项目未检测到任何数据库或地图格位引用此记录，可安全直接删除。
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="p-3 rounded-lg bg-rose-950/35 border border-rose-500/40 text-rose-200">
+                  <div className="p-3 rounded-lg bg-wb-danger-soft border border-wb-danger-border text-wb-danger-text">
                     检测到 <strong>{deleteImpact.references.length}</strong> 处正在引用即将删除的记录，删除后这些对象或地图格位将受影响：
                   </div>
                   <div className="max-h-52 overflow-y-auto space-y-1.5">
                     {deleteImpact.references.map((ref, i) => (
                       <div
                         key={i}
-                        className="px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/10 flex items-center justify-between gap-2"
+                        className="px-2.5 py-1.5 rounded bg-wb-well border border-wb-border flex items-center justify-between gap-2"
                       >
-                        <span className="text-slate-200 truncate">
+                        <span className="text-wb-ink-2 truncate">
                           [{ref.sourceCollectionLabel}] {ref.sourceName}
                         </span>
-                        <span className="font-mono-tabular text-slate-400 shrink-0">
+                        <span className="font-mono-tabular text-wb-muted shrink-0">
                           {ref.field}
                         </span>
                       </div>
@@ -1514,11 +1514,11 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-white/10 bg-[#0d111a] flex flex-wrap justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-wb-border bg-wb-bar flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteDialogIds(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg border border-wb-border-strong bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-2 cursor-pointer"
               >
                 取消
               </button>
@@ -1526,7 +1526,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleConfirmDelete(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg border border-wb-accent-border bg-wb-accent-soft hover:bg-wb-accent-soft text-wb-accent-text cursor-pointer"
                 >
                   仅删除记录（保留悬空引用提醒）
                 </button>
@@ -1534,7 +1534,7 @@ export const DatabaseWorkspaceView: React.FC<DatabaseWorkspaceViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleConfirmDelete(true)}
-                className="px-4 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 font-semibold text-white cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 font-semibold text-white cursor-pointer"
               >
                 {deleteImpact.references.length > 0 ? '确认删除并同步清理引用' : '确认删除'}
               </button>

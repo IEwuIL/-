@@ -2,6 +2,191 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+  --color-wb-stage: var(--wb-stage);
+  --color-wb-bg: var(--wb-bg);
+  --color-wb-panel: var(--wb-panel);
+  --color-wb-bar: var(--wb-bar);
+  --color-wb-well: var(--wb-well);
+  --color-wb-hover: var(--wb-overlay-soft);
+  --color-wb-hover-strong: var(--wb-overlay-med);
+  --color-wb-backdrop: var(--wb-backdrop);
+
+  --color-wb-border: var(--wb-border);
+  --color-wb-border-strong: var(--wb-border-strong);
+  --color-wb-border-subtle: var(--wb-border-subtle);
+
+  --color-wb-ink-strong: var(--wb-ink-strong);
+  --color-wb-ink: var(--wb-ink);
+  --color-wb-ink-2: var(--wb-ink-2);
+  --color-wb-ink-3: var(--wb-ink-3);
+  --color-wb-muted: var(--wb-ink-muted);
+  --color-wb-dim: var(--wb-ink-dim);
+
+  --color-wb-accent: var(--wb-accent);
+  --color-wb-accent-hover: var(--wb-accent-hover);
+  --color-wb-accent-fg: var(--wb-accent-fg);
+  --color-wb-accent-soft: var(--wb-accent-soft);
+  --color-wb-accent-text: var(--wb-accent-text);
+  --color-wb-accent-border: var(--wb-accent-border);
+
+  --color-wb-ok-text: var(--wb-ok-text);
+  --color-wb-ok-soft: var(--wb-ok-soft);
+  --color-wb-ok-border: var(--wb-ok-border);
+
+  --color-wb-info-solid: var(--wb-info-solid);
+  --color-wb-info-text: var(--wb-info-text);
+  --color-wb-info-soft: var(--wb-info-soft);
+  --color-wb-info-border: var(--wb-info-border);
+
+  --color-wb-danger-text: var(--wb-danger-text);
+  --color-wb-danger-soft: var(--wb-danger-soft);
+  --color-wb-danger-border: var(--wb-danger-border);
+
+  --color-wb-purple-text: var(--wb-purple-text);
+  --color-wb-purple-soft: var(--wb-purple-soft);
+  --color-wb-purple-border: var(--wb-purple-border);
+}
+
+:root,
+:root[data-theme="nier"] {
+  --wb-stage: #beb8a2;
+  --wb-bg: #dad4be;
+  --wb-panel: #e3decb;
+  --wb-bar: #d0cab3;
+  --wb-well: #ece7d6;
+  --wb-overlay-soft: rgba(66, 61, 49, 0.07);
+  --wb-overlay-med: rgba(66, 61, 49, 0.14);
+  --wb-backdrop: rgba(46, 43, 35, 0.56);
+
+  --wb-border: rgba(75, 70, 56, 0.28);
+  --wb-border-strong: rgba(75, 70, 56, 0.45);
+  --wb-border-subtle: rgba(75, 70, 56, 0.16);
+
+  --wb-ink-strong: #26231c;
+  --wb-ink: #38342a;
+  --wb-ink-2: #484337;
+  --wb-ink-3: #595345;
+  --wb-ink-muted: #6c6555;
+  --wb-ink-dim: #7f7866;
+
+  --wb-accent: #454137;
+  --wb-accent-hover: #2f2c25;
+  --wb-accent-fg: #ece6d0;
+  --wb-accent-soft: rgba(69, 65, 55, 0.14);
+  --wb-accent-text: #5f4510;
+  --wb-accent-border: rgba(69, 65, 55, 0.48);
+
+  --wb-ok-text: #2a5937;
+  --wb-ok-soft: rgba(42, 89, 55, 0.12);
+  --wb-ok-border: rgba(42, 89, 55, 0.35);
+
+  --wb-info-solid: #335269;
+  --wb-info-text: #244863;
+  --wb-info-soft: rgba(36, 72, 99, 0.12);
+  --wb-info-border: rgba(36, 72, 99, 0.36);
+
+  --wb-danger-text: #8c2626;
+  --wb-danger-soft: rgba(140, 38, 38, 0.12);
+  --wb-danger-border: rgba(140, 38, 38, 0.38);
+
+  --wb-purple-text: #563a6b;
+  --wb-purple-soft: rgba(86, 58, 107, 0.12);
+  --wb-purple-border: rgba(86, 58, 107, 0.36);
+}
+
+:root[data-theme="light"] {
+  --wb-stage: #dce2ec;
+  --wb-bg: #f1f4f8;
+  --wb-panel: #ffffff;
+  --wb-bar: #f8fafc;
+  --wb-well: #f1f5f9;
+  --wb-overlay-soft: rgba(15, 23, 42, 0.045);
+  --wb-overlay-med: rgba(15, 23, 42, 0.09);
+  --wb-backdrop: rgba(15, 23, 42, 0.45);
+
+  --wb-border: rgba(15, 23, 42, 0.13);
+  --wb-border-strong: rgba(15, 23, 42, 0.22);
+  --wb-border-subtle: rgba(15, 23, 42, 0.07);
+
+  --wb-ink-strong: #0f172a;
+  --wb-ink: #1e293b;
+  --wb-ink-2: #334155;
+  --wb-ink-3: #475569;
+  --wb-ink-muted: #64748b;
+  --wb-ink-dim: #64748b;
+
+  --wb-accent: #d97706;
+  --wb-accent-hover: #b45309;
+  --wb-accent-fg: #ffffff;
+  --wb-accent-soft: rgba(217, 119, 6, 0.12);
+  --wb-accent-text: #b45309;
+  --wb-accent-border: rgba(217, 119, 6, 0.42);
+
+  --wb-ok-text: #15803d;
+  --wb-ok-soft: rgba(21, 128, 61, 0.11);
+  --wb-ok-border: rgba(21, 128, 61, 0.35);
+
+  --wb-info-solid: #0284c7;
+  --wb-info-text: #0369a1;
+  --wb-info-soft: rgba(2, 132, 199, 0.11);
+  --wb-info-border: rgba(2, 132, 199, 0.35);
+
+  --wb-danger-text: #be123c;
+  --wb-danger-soft: rgba(190, 18, 60, 0.1);
+  --wb-danger-border: rgba(190, 18, 60, 0.35);
+
+  --wb-purple-text: #7e22ce;
+  --wb-purple-soft: rgba(126, 34, 206, 0.1);
+  --wb-purple-border: rgba(126, 34, 206, 0.35);
+}
+
+:root[data-theme="dark"] {
+  --wb-stage: #05070b;
+  --wb-bg: #0b0e14;
+  --wb-panel: #111622;
+  --wb-bar: #0d111a;
+  --wb-well: #0a0d14;
+  --wb-overlay-soft: rgba(255, 255, 255, 0.05);
+  --wb-overlay-med: rgba(255, 255, 255, 0.1);
+  --wb-backdrop: rgba(0, 0, 0, 0.75);
+
+  --wb-border: rgba(255, 255, 255, 0.11);
+  --wb-border-strong: rgba(255, 255, 255, 0.18);
+  --wb-border-subtle: rgba(255, 255, 255, 0.07);
+
+  --wb-ink-strong: #ffffff;
+  --wb-ink: #f1f5f9;
+  --wb-ink-2: #e2e8f0;
+  --wb-ink-3: #cbd5e1;
+  --wb-ink-muted: #94a3b8;
+  --wb-ink-dim: #64748b;
+
+  --wb-accent: #f59e0b;
+  --wb-accent-hover: #fbbf24;
+  --wb-accent-fg: #0f172a;
+  --wb-accent-soft: rgba(245, 158, 11, 0.16);
+  --wb-accent-text: #fcd34d;
+  --wb-accent-border: rgba(245, 158, 11, 0.45);
+
+  --wb-ok-text: #6ee7b7;
+  --wb-ok-soft: rgba(16, 185, 129, 0.15);
+  --wb-ok-border: rgba(16, 185, 129, 0.38);
+
+  --wb-info-solid: #0ea5e9;
+  --wb-info-text: #7dd3fc;
+  --wb-info-soft: rgba(14, 165, 233, 0.15);
+  --wb-info-border: rgba(56, 189, 248, 0.38);
+
+  --wb-danger-text: #fda4af;
+  --wb-danger-soft: rgba(244, 63, 94, 0.15);
+  --wb-danger-border: rgba(244, 63, 94, 0.38);
+
+  --wb-purple-text: #d8b4fe;
+  --wb-purple-soft: rgba(168, 85, 247, 0.16);
+  --wb-purple-border: rgba(192, 132, 252, 0.38);
+}
+
 @layer base {
   html,
   body,
@@ -10,12 +195,44 @@
     margin: 0;
     padding: 0;
     font-family: "Plus Jakarta Sans", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-    background-color: #0b0e14;
-    color: #f1f5f9;
+    background-color: var(--wb-stage);
+    color: var(--wb-ink);
   }
 
   .font-mono-tabular {
     font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* NieR:Automata YoRHa aesthetic micro-geometry & calm parchment grain */
+:root[data-theme="nier"] .wb-shell {
+  background-image:
+    linear-gradient(rgba(69, 65, 55, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(69, 65, 55, 0.03) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+:root[data-theme="nier"] .rounded-xl {
+  border-radius: 3px;
+}
+
+:root[data-theme="nier"] .rounded-lg {
+  border-radius: 2px;
+}
+
+:root[data-theme="nier"] .rounded-md {
+  border-radius: 2px;
+}
+
+:root[data-theme="nier"] header,
+:root[data-theme="nier"] aside,
+:root[data-theme="nier"] section {
+  letter-spacing: 0.01em;
+}
+
+/* Theme-matched clean scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--wb-border-strong) transparent;
 }

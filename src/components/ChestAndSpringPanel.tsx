@@ -315,10 +315,10 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
   return (
     <div className="flex h-full min-h-0 overflow-hidden">
       {/* Left List */}
-      <aside className="w-72 shrink-0 border-r border-white/10 bg-[#0d111a] flex flex-col min-h-0">
-        <div className="p-3 border-b border-white/10 space-y-2.5">
+      <aside className="w-72 shrink-0 border-r border-wb-border bg-wb-bar flex flex-col min-h-0">
+        <div className="p-3 border-b border-wb-border space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200">
+            <span className="text-xs font-semibold text-wb-ink-2">
               {mode === 'springs'
                 ? `圣泉节点 (${filtered.length})`
                 : `宝箱与节点 (${filtered.length})`}
@@ -327,7 +327,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleCreateChest('normal')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建宝箱</span>
@@ -336,7 +336,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleCreateSpring('isis')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-info-solid hover:opacity-90 text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>新建圣泉</span>
@@ -352,8 +352,8 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                   onClick={() => setTierFilter('all')}
                   className={`px-2 py-0.5 rounded border cursor-pointer ${
                     tierFilter === 'all'
-                      ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                      : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                      ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                      : 'bg-wb-well border-wb-border text-wb-muted'
                   }`}
                 >
                   全部
@@ -365,8 +365,8 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                     onClick={() => setTierFilter(tier)}
                     className={`px-2 py-0.5 rounded border cursor-pointer ${
                       tierFilter === tier
-                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                        : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                        ? 'bg-wb-accent-soft border-wb-accent-border text-wb-accent-text'
+                        : 'bg-wb-well border-wb-border text-wb-muted'
                     }`}
                   >
                     {CHEST_TIER_META[tier].label.replace('宝箱', '')}
@@ -379,7 +379,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                     key={tier}
                     type="button"
                     onClick={() => handleCreateChest(tier)}
-                    className="px-1.5 py-0.5 rounded border border-white/10 bg-[#0a0d14] hover:bg-white/5 text-[11px] text-slate-300 cursor-pointer"
+                    className="px-1.5 py-0.5 rounded border border-wb-border bg-wb-well hover:bg-wb-hover text-[11px] text-wb-ink-3 cursor-pointer"
                   >
                     +{CHEST_TIER_META[tier].label.replace('宝箱', '')}
                   </button>
@@ -391,14 +391,14 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
               <button
                 type="button"
                 onClick={() => handleCreateSpring('isis')}
-                className="px-2 py-1.5 rounded border border-sky-500/35 bg-sky-500/10 hover:bg-sky-500/20 text-[11px] text-sky-200 cursor-pointer"
+                className="px-2 py-1.5 rounded border border-wb-info-border bg-wb-info-soft hover:bg-wb-info-soft text-[11px] text-wb-info-text cursor-pointer"
               >
                 +伊西斯圣泉 (HP)
               </button>
               <button
                 type="button"
                 onClick={() => handleCreateSpring('nut')}
-                className="px-2 py-1.5 rounded border border-purple-500/35 bg-purple-500/10 hover:bg-purple-500/20 text-[11px] text-purple-200 cursor-pointer"
+                className="px-2 py-1.5 rounded border border-wb-purple-border bg-wb-purple-soft hover:bg-wb-purple-soft text-[11px] text-wb-purple-text cursor-pointer"
               >
                 +努特圣泉 (PP)
               </button>
@@ -406,9 +406,9 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-white/5">
+        <div className="flex-1 overflow-y-auto divide-y divide-wb-border-subtle">
           {filtered.length === 0 ? (
-            <div className="p-4 text-xs text-slate-500">
+            <div className="p-4 text-xs text-wb-dim">
               {mode === 'springs'
                 ? '暂无圣泉节点，请点击上方快捷创建「伊西斯圣泉」或「努特圣泉」。'
                 : '暂无匹配宝箱或节点，请点击上方按钮创建。'}
@@ -429,31 +429,31 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                   onClick={() => onSelectId(node.id)}
                   className={`w-full text-left px-3 py-2.5 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-amber-500/12 border-l-2 border-amber-400'
-                      : 'hover:bg-white/[0.03]'
+                      ? 'bg-wb-accent-soft border-l-2 border-wb-accent-border'
+                      : 'hover:bg-wb-hover'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-100 truncate flex items-center gap-1.5">
+                    <span className="text-xs font-medium text-wb-ink truncate flex items-center gap-1.5">
                       {mode === 'springs' ? (
-                        <Droplets className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                        <Droplets className="w-3.5 h-3.5 text-wb-info-text shrink-0" />
                       ) : (
-                        <Package className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <Package className="w-3.5 h-3.5 text-wb-accent-text shrink-0" />
                       )}
                       <span>{node.name || '（未命名）'}</span>
                     </span>
-                    <span className="text-[10px] font-mono-tabular text-amber-300 shrink-0">
+                    <span className="text-[10px] font-mono-tabular text-wb-accent-text shrink-0">
                       {node.id}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5 flex items-center justify-between">
+                  <div className="text-[11px] text-wb-muted mt-0.5 flex items-center justify-between">
                     <span>{tierLabel}</span>
                     {mode === 'springs' ? (
-                      <span className={node.depleted ? 'text-rose-400' : 'text-emerald-400'}>
+                      <span className={node.depleted ? 'text-wb-danger-text' : 'text-wb-ok-text'}>
                         {node.depleted ? '已枯竭' : '可用'}
                       </span>
                     ) : (
-                      <span className="font-mono-tabular text-slate-500">
+                      <span className="font-mono-tabular text-wb-dim">
                         固定 {(node.fixed_rewards ?? []).length} · 奖池 {(node.random_loot_pool ?? []).length}
                       </span>
                     )}
@@ -468,13 +468,13 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
       {/* Main Editor */}
       <div className="flex-1 min-w-0 overflow-y-auto p-5 space-y-5">
         {!active ? (
-          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-slate-400">
+          <div className="h-full flex flex-col items-center justify-center text-center space-y-3 text-wb-muted">
             {mode === 'springs' ? (
-              <Droplets className="w-8 h-8 text-sky-400/70" />
+              <Droplets className="w-8 h-8 text-wb-info-text" />
             ) : (
-              <Package className="w-8 h-8 text-amber-400/70" />
+              <Package className="w-8 h-8 text-wb-accent-text" />
             )}
-            <div className="text-sm font-medium text-slate-200">
+            <div className="text-sm font-medium text-wb-ink-2">
               {mode === 'springs' ? '尚未选择或创建圣泉' : '尚未选择或创建宝箱'}
             </div>
             <p className="text-xs max-w-md">
@@ -485,17 +485,17 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-wb-border">
               <div className="space-y-1">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                  <span className="text-xs font-mono-tabular px-2 py-0.5 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text">
                     {active.id}
                   </span>
-                  <h2 className="text-base font-semibold text-white">
+                  <h2 className="text-base font-semibold text-wb-ink-strong">
                     {active.name || '（未命名）'}
                   </h2>
                 </div>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-wb-muted">
                   {mode === 'springs'
                     ? CANON_SPRING_PRESETS[active.spring_kind === 'nut' ? 'nut' : 'isis'].summary
                     : CHEST_TIER_META[active.chest_tier || 'normal']?.roleDescription ||
@@ -506,7 +506,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => handleClone(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-white/12 bg-white/5 hover:bg-white/10 text-xs text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong text-xs text-wb-ink-2 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>复制</span>
@@ -514,7 +514,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => setDeleteTargetId(active.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-xs text-rose-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-wb-danger-border bg-wb-danger-soft hover:bg-wb-danger-soft text-xs text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>删除</span>
@@ -523,13 +523,13 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
             </div>
 
             {activeIssues.length > 0 && (
-              <div className="p-3 rounded-lg border border-rose-500/35 bg-rose-950/30 text-xs space-y-1">
-                <div className="font-semibold text-rose-200 flex items-center gap-1.5">
+              <div className="p-3 rounded-lg border border-wb-danger-border bg-wb-danger-soft text-xs space-y-1">
+                <div className="font-semibold text-wb-danger-text flex items-center gap-1.5">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   <span>规则与引用校验 ({activeIssues.length})</span>
                 </div>
                 {activeIssues.map((iss) => (
-                  <div key={iss.id} className="text-rose-100/90">
+                  <div key={iss.id} className="text-wb-danger-text">
                     [{iss.severity}] {iss.title} — {iss.detail}
                   </div>
                 ))}
@@ -537,22 +537,22 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
             )}
 
             {/* Common Base Fields */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+              <div className="grid grid-cols-1 @[640px]:grid-cols-4 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">名称</span>
+                  <span className="text-wb-muted">名称</span>
                   <input
                     type="text"
                     value={active.name}
                     onChange={(e) => patchActive({ name: e.target.value })}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   />
                 </label>
 
                 {mode === 'chests' ? (
                   <>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">节点类型 (node_kind)</span>
+                      <span className="text-wb-muted">节点类型 (node_kind)</span>
                       <select
                         value={active.node_kind || 'chest'}
                         onChange={(e) =>
@@ -560,7 +560,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             node_kind: e.target.value as ResourceNodeRecord['node_kind'],
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="chest">宝箱 (chest)</option>
                         <option value="resource">资源点 (resource)</option>
@@ -569,7 +569,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       </select>
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">宝箱阶位 (chest_tier)</span>
+                      <span className="text-wb-muted">宝箱阶位 (chest_tier)</span>
                       <select
                         value={active.chest_tier || 'normal'}
                         onChange={(e) => {
@@ -583,7 +583,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             is_boss_reward: nextTier === 'boss_red',
                           });
                         }}
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         {CHEST_TIERS.map((tier) => (
                           <option key={tier} value={tier}>
@@ -596,7 +596,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 ) : (
                   <>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">圣泉神系 (spring_kind)</span>
+                      <span className="text-wb-muted">圣泉神系 (spring_kind)</span>
                       <select
                         value={active.spring_kind || 'isis'}
                         onChange={(e) => {
@@ -611,14 +611,14 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             tint_color: spec.tint_color,
                           });
                         }}
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="isis">伊西斯圣泉 (HP 100%)</option>
                         <option value="nut">努特圣泉 (PP 100%)</option>
                       </select>
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">恢复类型 (recovery_type)</span>
+                      <span className="text-wb-muted">恢复类型 (recovery_type)</span>
                       <select
                         value={active.recovery_type || 'hp_percent'}
                         onChange={(e) =>
@@ -626,7 +626,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             recovery_type: e.target.value as ResourceNodeRecord['recovery_type'],
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       >
                         <option value="hp_percent">按百分比恢复 HP (hp_percent)</option>
                         <option value="pp_percent">按百分比恢复 PP (pp_percent)</option>
@@ -640,13 +640,13 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 )}
 
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">定稿状态</span>
+                  <span className="text-wb-muted">定稿状态</span>
                   <select
                     value={active.draft_status || 'draft'}
                     onChange={(e) =>
                       patchActive({ draft_status: e.target.value as 'draft' | 'confirmed' })
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     <option value="draft">草稿 (draft)</option>
                     <option value="confirmed">已确定 (confirmed)</option>
@@ -654,12 +654,12 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 </label>
               </div>
               <label className="space-y-1 block">
-                <span className="text-slate-400">说明与投放备注</span>
+                <span className="text-wb-muted">说明与投放备注</span>
                 <textarea
                   rows={2}
                   value={active.description ?? ''}
                   onChange={(e) => patchActive({ description: e.target.value })}
-                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                  className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                 />
               </label>
             </section>
@@ -667,11 +667,11 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
             {/* Chest Specific Sections */}
             {mode === 'chests' && (
               <>
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-                  <div className="font-semibold text-slate-200">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+                  <div className="font-semibold text-wb-ink-2">
                     开启条件、关联遭遇与阶位属性
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 @[768px]:grid-cols-2 gap-3">
                     <IdReferencePicker
                       label="开启所需钥匙道具 (required_key_item_id)"
                       project={project}
@@ -691,7 +691,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       onJumpToEntity={onJumpToEntity}
                     />
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 @[768px]:grid-cols-3 gap-3">
                     <IdReferencePicker
                       label="前置击败遭遇 (required_defeat_encounter_id)"
                       project={project}
@@ -709,17 +709,17 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       onJumpToEntity={onJumpToEntity}
                     />
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">奖励稀有度定位 (rarity)</span>
+                      <span className="text-wb-muted">奖励稀有度定位 (rarity)</span>
                       <input
                         type="text"
                         value={active.rarity ?? ''}
                         onChange={(e) => patchActive({ rarity: e.target.value })}
                         placeholder="如 common / rare / epic / artifact"
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       />
                     </label>
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">开启解锁文本条件</span>
+                      <span className="text-wb-muted">开启解锁文本条件</span>
                       <input
                         type="text"
                         value={active.trigger_conditions?.unlock_condition_text ?? ''}
@@ -732,7 +732,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                           })
                         }
                         placeholder="如 Boss 战后散布 / 持有彩匙..."
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       />
                     </label>
                   </div>
@@ -764,9 +764,9 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 </section>
 
                 {/* Fixed Gold + Fixed Rewards */}
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-wb-ink-2">
                       固定金币与固定奖励 (fixed_gold & fixed_rewards)
                     </span>
                     <button
@@ -778,14 +778,14 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                         ];
                         patchActive({ fixed_rewards: next });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-accent-soft hover:bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>添加固定物品</span>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 @[640px]:grid-cols-2 gap-3">
                     <NullableNumberInput
                       label="固定金币 (fixed_gold，待定留空)"
                       value={active.fixed_gold}
@@ -808,9 +808,9 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                   {(active.fixed_rewards ?? []).map((fx, idx) => (
                     <div
                       key={idx}
-                      className="p-2.5 rounded bg-[#090d14] border border-white/10 grid grid-cols-1 md:grid-cols-12 gap-2 items-end"
+                      className="p-2.5 rounded bg-wb-well border border-wb-border grid grid-cols-1 @[768px]:grid-cols-12 gap-2 items-end"
                     >
-                      <div className="md:col-span-6">
+                      <div className="@[768px]:col-span-6">
                         <IdReferencePicker
                           label="奖励物品 (item / equipment / material)"
                           project={project}
@@ -826,7 +826,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                           onJumpToEntity={onJumpToEntity}
                         />
                       </div>
-                      <div className="md:col-span-2">
+                      <div className="@[768px]:col-span-2">
                         <NullableNumberInput
                           label="数量"
                           value={fx.quantity}
@@ -839,8 +839,8 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                           }}
                         />
                       </div>
-                      <label className="md:col-span-3 space-y-1 block">
-                        <span className="text-slate-400">备注</span>
+                      <label className="@[768px]:col-span-3 space-y-1 block">
+                        <span className="text-wb-muted">备注</span>
                         <input
                           type="text"
                           value={fx.notes ?? ''}
@@ -850,10 +850,10 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             );
                             patchActive({ fixed_rewards: next });
                           }}
-                          className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                          className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                         />
                       </label>
-                      <div className="md:col-span-1 flex justify-end pb-1">
+                      <div className="@[768px]:col-span-1 flex justify-end pb-1">
                         <button
                           type="button"
                           onClick={() =>
@@ -863,7 +863,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               ),
                             })
                           }
-                          className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                          className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -873,9 +873,9 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 </section>
 
                 {/* Random Loot Pool */}
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-200">
+                    <span className="font-semibold text-wb-ink-2">
                       随机奖池 (random_loot_pool · 未定概率/权重保留 null)
                     </span>
                     <button
@@ -895,24 +895,24 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                         ];
                         patchActive({ random_loot_pool: next });
                       }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>添加奖池条目</span>
                     </button>
                   </div>
                   {(active.random_loot_pool ?? []).length === 0 ? (
-                    <div className="text-slate-500">
+                    <div className="text-wb-dim">
                       暂无随机奖池条目（需要随机掉落时可点击右侧添加，权重和概率支持留空待定）。
                     </div>
                   ) : (
                     (active.random_loot_pool ?? []).map((lp, idx) => (
                       <div
                         key={idx}
-                        className="p-2.5 rounded bg-[#090d14] border border-white/10 space-y-2"
+                        className="p-2.5 rounded bg-wb-well border border-wb-border space-y-2"
                       >
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-                          <div className="md:col-span-5">
+                        <div className="grid grid-cols-1 @[768px]:grid-cols-12 gap-2 items-end">
+                          <div className="@[768px]:col-span-5">
                             <IdReferencePicker
                               label="奖池物品"
                               project={project}
@@ -928,7 +928,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               onJumpToEntity={onJumpToEntity}
                             />
                           </div>
-                          <div className="md:col-span-2">
+                          <div className="@[768px]:col-span-2">
                             <NullableNumberInput
                               label="权重 (weight)"
                               value={lp.weight}
@@ -941,7 +941,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               }}
                             />
                           </div>
-                          <div className="md:col-span-2">
+                          <div className="@[768px]:col-span-2">
                             <NullableNumberInput
                               label="掉率 (0~1)"
                               value={lp.drop_rate}
@@ -955,7 +955,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               }}
                             />
                           </div>
-                          <div className="md:col-span-1">
+                          <div className="@[768px]:col-span-1">
                             <NullableNumberInput
                               label="最少"
                               value={lp.min_qty}
@@ -968,7 +968,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               }}
                             />
                           </div>
-                          <div className="md:col-span-1">
+                          <div className="@[768px]:col-span-1">
                             <NullableNumberInput
                               label="最多"
                               value={lp.max_qty}
@@ -981,7 +981,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               }}
                             />
                           </div>
-                          <div className="md:col-span-1 flex justify-end pb-1">
+                          <div className="@[768px]:col-span-1 flex justify-end pb-1">
                             <button
                               type="button"
                               onClick={() =>
@@ -991,7 +991,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                                   ),
                                 })
                               }
-                              className="p-1 text-slate-500 hover:text-rose-400 cursor-pointer"
+                              className="p-1 text-wb-dim hover:text-wb-danger-text cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1007,7 +1007,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             patchActive({ random_loot_pool: next });
                           }}
                           placeholder="抽取前提条件（可选，如 仅高阶层出现）"
-                          className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/10 text-slate-200"
+                          className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-2"
                         />
                       </div>
                     ))
@@ -1019,11 +1019,11 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
             {/* Spring Specific Sections */}
             {mode === 'springs' && (
               <>
-                <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
-                  <div className="font-semibold text-slate-200">
+                <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
+                  <div className="font-semibold text-wb-ink-2">
                     圣泉恢复规则、枯竭状态与丰饶额外饮用次数
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 @[640px]:grid-cols-4 gap-3">
                     <NullableNumberInput
                       label="恢复数值 (如 100)"
                       value={active.recovery_value}
@@ -1042,7 +1042,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       min={0}
                       onChange={(v) => patchActive({ remaining_drinks: v })}
                     />
-                    <label className="flex items-center gap-2 p-2.5 rounded bg-[#0a0d14] border border-white/12 cursor-pointer self-end">
+                    <label className="flex items-center gap-2 p-2.5 rounded bg-wb-well border border-wb-border cursor-pointer self-end">
                       <input
                         type="checkbox"
                         checked={Boolean(active.depleted)}
@@ -1052,7 +1052,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                     </label>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-white/10">
+                  <div className="grid grid-cols-1 @[768px]:grid-cols-3 gap-3 pt-2 border-t border-wb-border">
                     <IdReferencePicker
                       label="关联增益祭坛 (如 丰饶祭坛 Hapi)"
                       project={project}
@@ -1083,7 +1083,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       }
                     />
                     <label className="space-y-1 block">
-                      <span className="text-slate-400">额外次数规则备注</span>
+                      <span className="text-wb-muted">额外次数规则备注</span>
                       <input
                         type="text"
                         value={active.extra_drink_rule?.rule_notes ?? ''}
@@ -1095,23 +1095,23 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                             },
                           })
                         }
-                        className="w-full px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                       />
                     </label>
                   </div>
                 </section>
 
                 {/* Alabaster Flask & Container Linkage */}
-                <section className="p-3.5 rounded-lg border border-sky-500/25 bg-[#0d111a] space-y-3 text-xs">
+                <section className="p-3.5 rounded-lg border border-wb-info-border bg-wb-bar space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-sky-200">
-                      <FlaskConical className="w-4 h-4 text-sky-400" />
+                    <div className="flex items-center gap-2 font-semibold text-wb-info-text">
+                      <FlaskConical className="w-4 h-4 text-wb-info-text" />
                       <span>关联容器道具（如 雪花石膏瓶 · 直接引用圣泉规则，不重复写死数值）</span>
                     </div>
                     <button
                       type="button"
                       onClick={handleCreateLinkedFlask}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-wb-info-soft hover:bg-wb-info-soft border border-wb-info-border text-wb-info-text cursor-pointer"
                     >
                       <Plus className="w-3 h-3" />
                       <span>快速创建「雪花石膏瓶」并关联</span>
@@ -1122,7 +1122,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                     <select
                       value={itemToLinkId}
                       onChange={(e) => setItemToLinkId(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                      className="flex-1 px-2.5 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                     >
                       <option value="">选择已有道具关联到此圣泉...</option>
                       {unlinkedCandidateItems.map((it) => (
@@ -1135,14 +1135,14 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       type="button"
                       disabled={!itemToLinkId}
                       onClick={handleLinkExistingItem}
-                      className="px-3 py-1.5 rounded border border-white/12 bg-white/5 hover:bg-white/10 disabled:opacity-40 text-slate-200 cursor-pointer"
+                      className="px-3 py-1.5 rounded border border-wb-border bg-wb-hover hover:bg-wb-hover-strong disabled:opacity-40 text-wb-ink-2 cursor-pointer"
                     >
                       建立引用
                     </button>
                   </div>
 
                   {linkedFlaskItems.length === 0 ? (
-                    <div className="text-slate-500">
+                    <div className="text-wb-dim">
                       暂无道具引用此圣泉。你可以从上方选择「雪花石膏瓶」或快捷新建。
                     </div>
                   ) : (
@@ -1152,33 +1152,33 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                         return (
                           <div
                             key={it.id}
-                            className="p-2.5 rounded bg-[#090d14] border border-white/10 flex flex-wrap items-center justify-between gap-2"
+                            className="p-2.5 rounded bg-wb-well border border-wb-border flex flex-wrap items-center justify-between gap-2"
                           >
                             <div className="space-y-0.5">
                               <div className="flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => onJumpToEntity('items', it.id)}
-                                  className="font-medium text-amber-200 hover:text-amber-100 cursor-pointer inline-flex items-center gap-1"
+                                  className="font-medium text-wb-accent-text hover:text-wb-accent-text cursor-pointer inline-flex items-center gap-1"
                                 >
                                   <span>{it.name || it.id}</span>
-                                  <span className="font-mono-tabular text-slate-400">
+                                  <span className="font-mono-tabular text-wb-muted">
                                     ({it.id})
                                   </span>
                                   <ExternalLink className="w-3 h-3" />
                                 </button>
-                                <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">
+                                <span className="px-1.5 py-0.5 rounded bg-wb-info-soft text-wb-info-text text-[10px]">
                                   {isDirect ? '直接绑定节点 ID' : '按圣泉类型匹配'}
                                 </span>
                                 {it.reuses_target_recovery_rule && (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">
+                                  <span className="px-1.5 py-0.5 rounded bg-wb-ok-soft text-wb-ok-text text-[10px]">
                                     复用目标圣泉恢复规则
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-slate-400">
+                              <div className="text-[11px] text-wb-muted">
                                 单次探索上限:{' '}
-                                <span className="font-mono-tabular text-slate-200">
+                                <span className="font-mono-tabular text-wb-ink-2">
                                   {it.single_run_use_limit ?? '待定'}
                                 </span>{' '}
                                 · {it.effect_description || it.usage || '无说明'}
@@ -1188,7 +1188,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleUnlinkItem(it)}
-                                className="px-2 py-1 rounded border border-white/10 text-slate-400 hover:text-rose-300 cursor-pointer"
+                                className="px-2 py-1 rounded border border-wb-border text-wb-muted hover:text-wb-danger-text cursor-pointer"
                               >
                                 解除绑定
                               </button>
@@ -1203,9 +1203,9 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
             )}
 
             {/* Shared Map Positions */}
-            <section className="p-3.5 rounded-lg border border-white/10 bg-[#0d111a] space-y-3 text-xs">
+            <section className="p-3.5 rounded-lg border border-wb-border bg-wb-bar space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-200">
+                <span className="font-semibold text-wb-ink-2">
                   地图固定放置坐标 (map_positions) 与涉及楼层
                 </span>
                 <button
@@ -1222,7 +1222,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                     );
                     patchActive({ map_positions: nextPos, floor_ids: nextFloors });
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/5 hover:bg-white/10 border border-white/12 text-slate-200 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-wb-hover hover:bg-wb-hover-strong border border-wb-border text-wb-ink-2 cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   <span>添加坐标</span>
@@ -1238,7 +1238,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-5 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-slate-100"
+                    className="col-span-5 px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink"
                   >
                     {project.map.floors.map((f) => (
                       <option key={f.floor_id} value={f.floor_id}>
@@ -1255,7 +1255,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                    className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                     placeholder="行"
                   />
                   <input
@@ -1267,13 +1267,13 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                       );
                       patchActive({ map_positions: next });
                     }}
-                    className="col-span-2 px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 font-mono-tabular text-slate-100"
+                    className="col-span-2 px-2 py-1.5 rounded bg-wb-well border border-wb-border font-mono-tabular text-wb-ink"
                     placeholder="列"
                   />
                   <button
                     type="button"
                     onClick={() => onJumpToMapFloor(pos.floor_id)}
-                    className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-white/12 text-amber-300 hover:bg-white/5 cursor-pointer"
+                    className="col-span-2 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-wb-border text-wb-accent-text hover:bg-wb-hover cursor-pointer"
                   >
                     <span>看图</span>
                     <ExternalLink className="w-3 h-3" />
@@ -1285,7 +1285,7 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                         map_positions: (active.map_positions ?? []).filter((_, i) => i !== idx),
                       })
                     }
-                    className="col-span-1 flex justify-center text-slate-500 hover:text-rose-400 cursor-pointer"
+                    className="col-span-1 flex justify-center text-wb-dim hover:text-wb-danger-text cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1303,13 +1303,13 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
       </div>
 
       {deleteTargetId && deleteImpact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-xl border border-white/15 bg-[#111622] p-5 space-y-4 text-xs">
-            <h3 className="text-sm font-semibold text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-wb-backdrop p-4">
+          <div className="w-full max-w-md rounded-xl border border-wb-border-strong bg-wb-panel p-5 space-y-4 text-xs">
+            <h3 className="text-sm font-semibold text-wb-ink-strong">
               确认删除「{deleteTargetId}」？
             </h3>
             {deleteImpact.references.length > 0 ? (
-              <div className="p-3 rounded bg-amber-950/40 border border-amber-500/35 text-amber-200 space-y-1 max-h-40 overflow-y-auto">
+              <div className="p-3 rounded bg-wb-accent-soft border border-wb-accent-border text-wb-accent-text space-y-1 max-h-40 overflow-y-auto">
                 <div>当前有 {deleteImpact.references.length} 处对象引用了该节点：</div>
                 {deleteImpact.references.map((r, idx) => (
                   <div key={idx}>
@@ -1318,20 +1318,20 @@ export const ChestAndSpringPanel: React.FC<ChestAndSpringPanelProps> = ({
                 ))}
               </div>
             ) : (
-              <div className="text-slate-400">未检测到其他对象引用此节点。</div>
+              <div className="text-wb-muted">未检测到其他对象引用此节点。</div>
             )}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteTargetId(null)}
-                className="px-3 py-1.5 rounded border border-white/15 text-slate-300 cursor-pointer"
+                className="px-3 py-1.5 rounded border border-wb-border-strong text-wb-ink-3 cursor-pointer"
               >
                 取消
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDelete}
-                className="px-3 py-1.5 rounded bg-rose-500 hover:bg-rose-400 text-slate-950 font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-semibold cursor-pointer"
               >
                 确认删除
               </button>

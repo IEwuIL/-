@@ -25,6 +25,7 @@ import {
   PuzzlePhaseNode,
   PuzzlePhaseOperableObject,
 } from '../workbench/types';
+import { ConfirmActionModal } from './ConfirmActionModal';
 
 const BRANCH_KIND_LABELS: Record<PuzzlePhaseBranch['ending_kind'], string> = {
   continue: '进入下一阶段',
@@ -59,6 +60,13 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
   );
   const [selectedStageId, setSelectedStageId] = useState<string | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'stages' | 'rules'>('stages');
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'puzzle'; puzzleId: string; name: string }
+    | { kind: 'stage'; puzzleId: string; stageId: string; name: string }
+    | { kind: 'operable_object'; puzzleId: string; stageId: string; objId: string; name: string }
+    | { kind: 'branch'; puzzleId: string; stageId: string; branchId: string; name: string }
+    | null
+  >(null);
 
   const selectedPuzzle = pd.puzzles.find((p) => p.id === selectedPuzzleId) ?? null;
   const activeStage =
@@ -179,15 +187,15 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[290px_1fr_420px] gap-4 h-full min-h-0">
+    <div className="grid grid-cols-1 @[1240px]:grid-cols-[290px_1fr_420px] gap-4 h-full min-h-0">
       {/* Left: Puzzles List */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-3.5 flex flex-col gap-3 min-h-0 overflow-y-auto text-xs">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">谜题方案 ({pd.puzzles.length})</h2>
+          <h2 className="text-sm font-semibold text-wb-ink-strong">谜题方案 ({pd.puzzles.length})</h2>
           <button
             type="button"
             onClick={handleCreatePuzzle}
-            className="flex items-center gap-1 px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1 rounded bg-wb-accent hover:bg-wb-accent-hover text-wb-accent-fg font-semibold cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>新建谜题</span>
@@ -195,7 +203,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
         </div>
 
         {pd.puzzles.length === 0 ? (
-          <p className="text-slate-500 py-4 leading-relaxed">
+          <p className="text-wb-dim py-4 leading-relaxed">
             暂无预设谜题（默认不预填任何具体谜题内容）。点击「新建谜题」开始创建多阶段、多分支流程与规则说明。
           </p>
         ) : (
@@ -212,8 +220,8 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                   }}
                   className={`w-full text-left p-2.5 rounded-lg border space-y-1 cursor-pointer ${
                     puz.id === selectedPuzzleId
-                      ? 'bg-amber-500/15 border-amber-400 text-white'
-                      : 'bg-[#0a0d14] border-white/8 text-slate-300 hover:border-white/20'
+                      ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                      : 'bg-wb-well border-wb-border-subtle text-wb-ink-3 hover:border-wb-border-strong'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -222,7 +230,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                       {stMeta.label}
                     </span>
                   </div>
-                  <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                  <div className="text-[11px] text-wb-muted flex items-center justify-between">
                     <span>{puz.phases.length} 个阶段</span>
                     <span className="font-mono-tabular">{puz.id}</span>
                   </div>
@@ -234,18 +242,18 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
       </aside>
 
       {/* Center: Visual Multi-Stage & Multi-Branch Flow */}
-      <section className="bg-[#111622] border border-white/10 rounded-xl p-4 flex flex-col gap-3 min-h-[480px] overflow-y-auto">
+      <section className="bg-wb-panel border border-wb-border rounded-xl p-4 flex flex-col gap-3 min-h-[480px] overflow-y-auto">
         {!selectedPuzzle ? (
-          <div className="flex flex-col items-center justify-center flex-1 text-xs text-slate-500 space-y-2">
-            <GitBranch className="w-7 h-7 text-slate-600" />
+          <div className="flex flex-col items-center justify-center flex-1 text-xs text-wb-dim space-y-2">
+            <GitBranch className="w-7 h-7 text-wb-dim" />
             <p>请在左侧选择或新建一个谜题，拆分多阶段节点、状态映射与分支走向。</p>
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-wb-border pb-2.5">
               <div>
-                <h2 className="text-sm font-semibold text-white">{selectedPuzzle.name} · 阶段与分支流程图</h2>
-                <p className="text-[11px] text-slate-400">
+                <h2 className="text-sm font-semibold text-wb-ink-strong">{selectedPuzzle.name} · 阶段与分支流程图</h2>
+                <p className="text-[11px] text-wb-muted">
                   支持拆分为连续阶段，并在任意阶段挂载分支条件、分支结局或失败重置跳转。
                 </p>
               </div>
@@ -253,7 +261,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleAddStage}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold cursor-pointer"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-wb-info-solid hover:opacity-90 text-white text-xs font-semibold cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>新增阶段</span>
@@ -262,25 +270,21 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                   type="button"
                   title="复制谜题"
                   onClick={() => handleDuplicatePuzzle(selectedPuzzle)}
-                  className="p-1.5 rounded bg-white/5 hover:bg-white/15 text-slate-300 cursor-pointer"
+                  className="p-1.5 rounded bg-wb-hover hover:bg-wb-hover-strong text-wb-ink-3 cursor-pointer"
                 >
                   <Copy className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   title="删除谜题"
-                  onClick={() => {
-                    onCommitWorkbenchChange(
-                      (prev) =>
-                        updatePuzzleDesignData(prev, (cur) => ({
-                          ...cur,
-                          puzzles: cur.puzzles.filter((p) => p.id !== selectedPuzzle.id),
-                        })),
-                      { label: `删除谜题 ${selectedPuzzle.name}`, scope: 'project' }
-                    );
-                    setSelectedPuzzleId(null);
-                  }}
-                  className="p-1.5 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
+                  onClick={() =>
+                    setPendingDelete({
+                      kind: 'puzzle',
+                      puzzleId: selectedPuzzle.id,
+                      name: selectedPuzzle.name,
+                    })
+                  }
+                  className="p-1.5 rounded bg-wb-danger-soft hover:bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -300,41 +304,41 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                       }}
                       className={`rounded-xl border p-3 cursor-pointer transition-colors ${
                         isSel
-                          ? 'bg-[#172136] border-amber-400'
-                          : 'bg-[#0a0d14] border-white/10 hover:border-white/25'
+                          ? 'bg-wb-hover-strong border-wb-accent-border'
+                          : 'bg-wb-well border-wb-border hover:border-wb-border-strong'
                       }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-200 font-mono-tabular text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded bg-wb-accent-soft text-wb-accent-text font-mono-tabular text-[11px] font-semibold">
                             阶段 #{idx + 1}
                           </span>
-                          <span className="text-sm font-semibold text-white">{stg.name}</span>
+                          <span className="text-sm font-semibold text-wb-ink-strong">{stg.name}</span>
                         </div>
                         {linkedState && (
-                          <span className="flex items-center gap-1 text-[11px] text-sky-300">
+                          <span className="flex items-center gap-1 text-[11px] text-wb-info-text">
                             <Layers className="w-3 h-3" />
                             地图状态：{linkedState.name}
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-2 grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px]">
-                        <div className="bg-[#111622] rounded p-2 border border-white/5">
-                          <div className="text-slate-400">可操作对象 / 机关</div>
-                          <div className="text-slate-200 mt-0.5">
+                      <div className="mt-2 grid grid-cols-1 @[768px]:grid-cols-3 gap-2 text-[11px]">
+                        <div className="bg-wb-panel rounded p-2 border border-wb-border-subtle">
+                          <div className="text-wb-muted">可操作对象 / 机关</div>
+                          <div className="text-wb-ink-2 mt-0.5">
                             {stg.operable_objects.length} 个操作对象 · {stg.triggerable_gimmick_ids.length} 个关联机关
                           </div>
                         </div>
-                        <div className="bg-[#111622] rounded p-2 border border-white/5">
-                          <div className="text-slate-400">触发条件与成功判定</div>
-                          <div className="text-slate-200 mt-0.5 truncate">
+                        <div className="bg-wb-panel rounded p-2 border border-wb-border-subtle">
+                          <div className="text-wb-muted">触发条件与成功判定</div>
+                          <div className="text-wb-ink-2 mt-0.5 truncate">
                             {stg.trigger_condition || stg.success_condition || '（待配置）'}
                           </div>
                         </div>
-                        <div className="bg-[#111622] rounded p-2 border border-white/5">
-                          <div className="text-slate-400">状态变化 / 失败处理</div>
-                          <div className="text-slate-200 mt-0.5 truncate">
+                        <div className="bg-wb-panel rounded p-2 border border-wb-border-subtle">
+                          <div className="text-wb-muted">状态变化 / 失败处理</div>
+                          <div className="text-wb-ink-2 mt-0.5 truncate">
                             {stg.state_changes || stg.failure_condition || '（待配置）'}
                           </div>
                         </div>
@@ -349,10 +353,10 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                                 key={br.id}
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] ${
                                   br.ending_kind === 'fail_reset'
-                                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-200'
+                                    ? 'bg-wb-danger-soft border-wb-danger-border text-wb-danger-text'
                                     : br.ending_kind === 'alternate_ending'
-                                    ? 'bg-purple-500/15 border-purple-500/35 text-purple-200'
-                                    : 'bg-sky-500/15 border-sky-500/35 text-sky-200'
+                                    ? 'bg-wb-purple-soft border-wb-purple-border text-wb-purple-text'
+                                    : 'bg-wb-info-soft border-wb-info-border text-wb-info-text'
                                 }`}
                               >
                                 <GitBranch className="w-3 h-3" />
@@ -374,17 +378,17 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
       </section>
 
       {/* Right: Stage Inspector or Full Design Rules Document */}
-      <aside className="bg-[#111622] border border-white/10 rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
+      <aside className="bg-wb-panel border border-wb-border rounded-xl p-4 overflow-y-auto space-y-3 text-xs">
         {!selectedPuzzle ? (
-          <p className="text-slate-400">请选择或新建谜题。</p>
+          <p className="text-wb-muted">请选择或新建谜题。</p>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-1 bg-[#0a0d14] p-1 rounded-lg border border-white/8">
+            <div className="grid grid-cols-2 gap-1 bg-wb-well p-1 rounded-lg border border-wb-border-subtle">
               <button
                 type="button"
                 onClick={() => setInspectorMode('stages')}
                 className={`py-1.5 rounded font-medium cursor-pointer ${
-                  inspectorMode === 'stages' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300'
+                  inspectorMode === 'stages' ? 'bg-wb-accent text-wb-accent-fg font-semibold' : 'text-wb-ink-3'
                 }`}
               >
                 当前阶段与分支配置
@@ -393,7 +397,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                 type="button"
                 onClick={() => setInspectorMode('rules')}
                 className={`py-1.5 rounded font-medium cursor-pointer ${
-                  inspectorMode === 'rules' ? 'bg-amber-500 text-slate-950 font-semibold' : 'text-slate-300'
+                  inspectorMode === 'rules' ? 'bg-wb-accent text-wb-accent-fg font-semibold' : 'text-wb-ink-3'
                 }`}
               >
                 谜题设计文档与规则
@@ -403,16 +407,16 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
             {inspectorMode === 'rules' && (
               <div className="space-y-2.5">
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-slate-400 space-y-1">
+                  <label className="text-wb-muted space-y-1">
                     <span>谜题名称</span>
                     <input
                       type="text"
                       value={selectedPuzzle.name}
                       onChange={(e) => updatePuzzle(selectedPuzzle.id, { name: e.target.value })}
-                      className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
-                  <label className="text-slate-400 space-y-1">
+                  <label className="text-wb-muted space-y-1">
                     <span>设计状态</span>
                     <select
                       value={selectedPuzzle.design_status}
@@ -421,7 +425,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                           design_status: e.target.value as DesignDocStatus,
                         })
                       }
-                      className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     >
                       {(Object.keys(DESIGN_STATUS_LABELS) as DesignDocStatus[]).map((ds) => (
                         <option key={ds} value={ds}>
@@ -432,7 +436,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                   </label>
                 </div>
 
-                <label className="block text-slate-400 space-y-1">
+                <label className="block text-wb-muted space-y-1">
                   <span>初始进入阶段 (initial_phase_id)</span>
                   <select
                     value={selectedPuzzle.initial_phase_id ?? ''}
@@ -441,7 +445,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                         initial_phase_id: e.target.value || undefined,
                       })
                     }
-                    className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="">默认第一阶段</option>
                     {selectedPuzzle.phases.map((ph) => (
@@ -453,7 +457,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                 </label>
 
                 <div className="space-y-1">
-                  <span className="text-slate-400">关联楼层与特殊房间</span>
+                  <span className="text-wb-muted">关联楼层与特殊房间</span>
                   <div className="flex flex-wrap gap-1">
                     {project.map.floors.map((fl) => {
                       const active = selectedPuzzle.floor_ids.includes(fl.floor_id);
@@ -469,8 +473,8 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                           }}
                           className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
                             active
-                              ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                              : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                              ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                              : 'bg-wb-well border-wb-border text-wb-muted'
                           }`}
                         >
                           {formatFloorTag(fl.floor_level)}
@@ -494,7 +498,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                     ['notes', '其他设计备注 (notes)'],
                   ] as const
                 ).map(([fieldKey, label]) => (
-                  <label key={fieldKey} className="block text-slate-400 space-y-1">
+                  <label key={fieldKey} className="block text-wb-muted space-y-1">
                     <span>{label}</span>
                     <textarea
                       rows={2}
@@ -502,7 +506,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                       onChange={(e) =>
                         updatePuzzle(selectedPuzzle.id, { [fieldKey]: e.target.value })
                       }
-                      className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
                 ))}
@@ -516,33 +520,34 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                     type="text"
                     value={activeStage.name}
                     onChange={(e) => updateStage(activeStage.id, { name: e.target.value })}
-                    className="flex-1 px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white font-semibold"
+                    className="flex-1 px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong font-semibold"
                   />
                   {selectedPuzzle.phases.length > 1 && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const rem = selectedPuzzle.phases
-                          .filter((s) => s.id !== activeStage.id)
-                          .map((s, idx) => ({ ...s, stage_order: idx + 1 }));
-                        updatePuzzle(selectedPuzzle.id, { phases: rem });
-                        setSelectedStageId(rem[0]?.id ?? null);
-                      }}
-                      className="p-1.5 rounded bg-rose-500/15 text-rose-300 cursor-pointer"
+                      onClick={() =>
+                        setPendingDelete({
+                          kind: 'stage',
+                          puzzleId: selectedPuzzle.id,
+                          stageId: activeStage.id,
+                          name: activeStage.name,
+                        })
+                      }
+                      className="p-1.5 rounded bg-wb-danger-soft text-wb-danger-text cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
 
-                <label className="block text-slate-400 space-y-1">
+                <label className="block text-wb-muted space-y-1">
                   <span>阶段关联地图状态预设 (scene_state_id)</span>
                   <select
                     value={activeStage.scene_state_id ?? ''}
                     onChange={(e) =>
                       updateStage(activeStage.id, { scene_state_id: e.target.value || undefined })
                     }
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2 py-1.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   >
                     <option value="">不切换特殊地图状态</option>
                     {pd.map_states.map((st) => (
@@ -554,9 +559,9 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                 </label>
 
                 {/* Operable Objects */}
-                <div className="bg-[#0a0d14] border border-white/10 rounded-lg p-2.5 space-y-1.5">
+                <div className="bg-wb-well border border-wb-border rounded-lg p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-300 font-medium">
+                    <span className="text-wb-ink-3 font-medium">
                       本阶段可操作对象 ({activeStage.operable_objects.length})
                     </span>
                     <button
@@ -573,13 +578,13 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                           operable_objects: [...activeStage.operable_objects, obj],
                         });
                       }}
-                      className="text-sky-300 hover:underline cursor-pointer"
+                      className="text-wb-info-text hover:underline cursor-pointer"
                     >
                       + 添加对象
                     </button>
                   </div>
                   {activeStage.operable_objects.map((op) => (
-                    <div key={op.id} className="flex items-center gap-1.5 bg-[#111622] p-1.5 rounded">
+                    <div key={op.id} className="flex items-center gap-1.5 bg-wb-panel p-1.5 rounded">
                       <select
                         value={op.kind}
                         onChange={(e) =>
@@ -591,7 +596,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                             ),
                           })
                         }
-                        className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-sky-300"
+                        className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-info-text"
                       >
                         <option value="gimmick">机关</option>
                         <option value="cell">格子</option>
@@ -607,7 +612,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                             ),
                           })
                         }
-                        className="w-24 px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-white"
+                        className="w-24 px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                       />
                       <input
                         type="text"
@@ -620,18 +625,20 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                             ),
                           })
                         }
-                        className="flex-1 px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-300 font-mono-tabular"
+                        className="flex-1 px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-3 font-mono-tabular"
                       />
                       <button
                         type="button"
                         onClick={() =>
-                          updateStage(activeStage.id, {
-                            operable_objects: activeStage.operable_objects.filter(
-                              (x) => x.id !== op.id
-                            ),
+                          setPendingDelete({
+                            kind: 'operable_object',
+                            puzzleId: selectedPuzzle.id,
+                            stageId: activeStage.id,
+                            objId: op.id,
+                            name: op.label || op.id,
                           })
                         }
-                        className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                        className="text-wb-dim hover:text-wb-danger-text cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -642,7 +649,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                 {/* Triggerable Gimmicks */}
                 {allGimmicks.length > 0 && (
                   <div className="space-y-1">
-                    <span className="text-slate-400">可触发/关联机关 ({activeStage.triggerable_gimmick_ids.length})</span>
+                    <span className="text-wb-muted">可触发/关联机关 ({activeStage.triggerable_gimmick_ids.length})</span>
                     <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
                       {allGimmicks.map((item) => {
                         const active = activeStage.triggerable_gimmick_ids.includes(item.gimmick.id);
@@ -660,8 +667,8 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                             }}
                             className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
                               active
-                                ? 'bg-amber-500/20 border-amber-400 text-amber-100'
-                                : 'bg-[#0a0d14] border-white/10 text-slate-400'
+                                ? 'bg-wb-accent-soft border-wb-accent-border text-wb-ink-strong'
+                                : 'bg-wb-well border-wb-border text-wb-muted'
                             }`}
                           >
                             [{formatFloorTag(item.floor_level)}] {item.gimmick.name}
@@ -672,7 +679,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                   </div>
                 )}
 
-                <label className="block text-slate-400 space-y-1">
+                <label className="block text-wb-muted space-y-1">
                   <span>触发条件</span>
                   <input
                     type="text"
@@ -680,11 +687,11 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                     onChange={(e) =>
                       updateStage(activeStage.id, { trigger_condition: e.target.value })
                     }
-                    className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   />
                 </label>
 
-                <label className="block text-slate-400 space-y-1">
+                <label className="block text-wb-muted space-y-1">
                   <span>阶段内状态变化</span>
                   <input
                     type="text"
@@ -692,12 +699,12 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                     onChange={(e) =>
                       updateStage(activeStage.id, { state_changes: e.target.value })
                     }
-                    className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                    className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                   />
                 </label>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-slate-400 space-y-1">
+                  <label className="text-wb-muted space-y-1">
                     <span>阶段成功条件</span>
                     <input
                       type="text"
@@ -705,10 +712,10 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                       onChange={(e) =>
                         updateStage(activeStage.id, { success_condition: e.target.value })
                       }
-                      className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
-                  <label className="text-slate-400 space-y-1">
+                  <label className="text-wb-muted space-y-1">
                     <span>失败判定/惩罚</span>
                     <input
                       type="text"
@@ -716,15 +723,15 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                       onChange={(e) =>
                         updateStage(activeStage.id, { failure_condition: e.target.value })
                       }
-                      className="w-full px-2 py-1 rounded bg-[#0a0d14] border border-white/12 text-white"
+                      className="w-full px-2 py-1 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                     />
                   </label>
                 </div>
 
                 {/* Multi-Branch Transitions */}
-                <div className="bg-[#0a0d14] border border-sky-500/25 rounded-lg p-2.5 space-y-2">
+                <div className="bg-wb-well border border-wb-info-border rounded-lg p-2.5 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-sky-300 font-medium">
+                    <span className="text-wb-info-text font-medium">
                       多分支流转与结局条件 ({activeStage.branches.length})
                     </span>
                     <button
@@ -739,13 +746,13 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                         };
                         updateStage(activeStage.id, { branches: [...activeStage.branches, br] });
                       }}
-                      className="text-sky-300 hover:underline cursor-pointer"
+                      className="text-wb-info-text hover:underline cursor-pointer"
                     >
                       + 添加分支
                     </button>
                   </div>
                   {activeStage.branches.map((br) => (
-                    <div key={br.id} className="bg-[#111622] border border-white/8 rounded p-2 space-y-1.5">
+                    <div key={br.id} className="bg-wb-panel border border-wb-border-subtle rounded p-2 space-y-1.5">
                       <div className="flex items-center gap-1.5">
                         <input
                           type="text"
@@ -758,7 +765,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                               ),
                             })
                           }
-                          className="flex-1 px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/12 text-white"
+                          className="flex-1 px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-strong"
                         />
                         <select
                           value={br.ending_kind}
@@ -774,7 +781,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                               ),
                             })
                           }
-                          className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/12 text-sky-200"
+                          className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-info-text"
                         >
                           {(Object.keys(BRANCH_KIND_LABELS) as PuzzlePhaseBranch['ending_kind'][]).map(
                             (bk) => (
@@ -787,11 +794,15 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                         <button
                           type="button"
                           onClick={() =>
-                            updateStage(activeStage.id, {
-                              branches: activeStage.branches.filter((x) => x.id !== br.id),
+                            setPendingDelete({
+                              kind: 'branch',
+                              puzzleId: selectedPuzzle.id,
+                              stageId: activeStage.id,
+                              branchId: br.id,
+                              name: br.label || br.id,
                             })
                           }
-                          className="text-slate-500 hover:text-rose-400 cursor-pointer"
+                          className="text-wb-dim hover:text-wb-danger-text cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -807,7 +818,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                             ),
                           })
                         }
-                        className="w-full px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-200"
+                        className="w-full px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-2"
                       />
                       <div className="grid grid-cols-2 gap-1.5">
                         <select
@@ -821,7 +832,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                               ),
                             })
                           }
-                          className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-300"
+                          className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-3"
                         >
                           <option value="">无后续阶段（结局/终止）</option>
                           {selectedPuzzle.phases.map((st) => (
@@ -841,7 +852,7 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
                               ),
                             })
                           }
-                          className="px-1.5 py-0.5 rounded bg-[#0a0d14] border border-white/10 text-slate-300"
+                          className="px-1.5 py-0.5 rounded bg-wb-well border border-wb-border text-wb-ink-3"
                         />
                       </div>
                     </div>
@@ -852,6 +863,87 @@ export const PuzzleStagesPanel: React.FC<PuzzleStagesPanelProps> = ({
           </>
         )}
       </aside>
+
+      <ConfirmActionModal
+        open={Boolean(pendingDelete)}
+        title={
+          pendingDelete?.kind === 'puzzle'
+            ? `删除谜题「${pendingDelete.name}」`
+            : pendingDelete?.kind === 'stage'
+            ? `删除谜题阶段「${pendingDelete.name}」`
+            : pendingDelete?.kind === 'operable_object'
+            ? `移除可操作对象「${pendingDelete.name}」`
+            : `移除分支流转「${pendingDelete?.name ?? ''}」`
+        }
+        description="即将删除该谜题结构节点，是否确认继续？"
+        consequences={[
+          pendingDelete?.kind === 'puzzle'
+            ? '该谜题下的全部阶段、分支流转、设计说明与触发条件都将一并移除。'
+            : pendingDelete?.kind === 'stage'
+            ? '该阶段的可操作对象、条件说明及分支规则将被删除，其余阶段序号将自动重排。'
+            : '该条目将从当前阶段配置中移除。',
+          '支持通过 Ctrl+Z 撤销恢复。',
+        ]}
+        confirmLabel="确认删除"
+        tone="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'puzzle') {
+            onCommitWorkbenchChange(
+              (prev) =>
+                updatePuzzleDesignData(prev, (cur) => ({
+                  ...cur,
+                  puzzles: cur.puzzles.filter((p) => p.id !== pendingDelete.puzzleId),
+                })),
+              { label: `删除谜题 ${pendingDelete.name}`, scope: 'project' }
+            );
+            setSelectedPuzzleId(null);
+          } else {
+            const targetPuzzle = pd.puzzles.find((p) => p.id === pendingDelete.puzzleId);
+            if (targetPuzzle) {
+              if (pendingDelete.kind === 'stage') {
+                const rem = targetPuzzle.phases
+                  .filter((s) => s.id !== pendingDelete.stageId)
+                  .map((s, idx) => ({ ...s, stage_order: idx + 1 }));
+                updatePuzzle(targetPuzzle.id, { phases: rem });
+                setSelectedStageId(rem[0]?.id ?? null);
+              } else if (pendingDelete.kind === 'operable_object') {
+                const targetStage = targetPuzzle.phases.find((s) => s.id === pendingDelete.stageId);
+                if (targetStage) {
+                  updatePuzzle(targetPuzzle.id, {
+                    phases: targetPuzzle.phases.map((s) =>
+                      s.id === targetStage.id
+                        ? {
+                            ...s,
+                            operable_objects: s.operable_objects.filter(
+                              (x) => x.id !== pendingDelete.objId
+                            ),
+                          }
+                        : s
+                    ),
+                  });
+                }
+              } else if (pendingDelete.kind === 'branch') {
+                const targetStage = targetPuzzle.phases.find((s) => s.id === pendingDelete.stageId);
+                if (targetStage) {
+                  updatePuzzle(targetPuzzle.id, {
+                    phases: targetPuzzle.phases.map((s) =>
+                      s.id === targetStage.id
+                        ? {
+                            ...s,
+                            branches: s.branches.filter((x) => x.id !== pendingDelete.branchId),
+                          }
+                        : s
+                    ),
+                  });
+                }
+              }
+            }
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };
